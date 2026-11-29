@@ -1,0 +1,33 @@
+## 13. ファイル名・責務一覧（予定）
+
+| ファイル・グループ | 責務 |
+|---|---|
+| README.md / AGENTS.md | 起動手順・AI開発ルール |
+| .gitignore / .env.example | 秘密情報除外・設定見本 |
+| docs/*.md | 要求、設計、権限、機能、エラー、安全、試験、リリース |
+| Gradle設定・Wrapper・libs.versions.toml | ビルド・依存関係固定 |
+| AndroidManifest.xml / proguard-rules.pro | 権限・サービス登録・リリース最適化 |
+| MainActivity.kt / CommunicationApp.kt | 起動・アプリ初期化 |
+| ui/*Screen.kt | 各画面。画面ごとのViewModel等は実装時追加 |
+| ContactsRepository.kt | 連絡先・グループ管理 |
+| CallGateway.kt / DialerService.kt / CallOutcome.kt | 発着信連携・状態判定 |
+| MessageGateway.kt / SmsGateway.kt / RcsGateway.kt | メッセージ通信方式の抽象化。RCS未対応時は利用不可を返す |
+| AutomationPolicy.kt / OperationState.kt | 承認済み処理の条件判定・停止・状態管理 |
+| DeviceEvidence.kt | 許可済みの端末推定根拠管理 |
+| VoipGateway.kt / LineRepository.kt | 正規VoIP契約と自回線管理 |
+| SyncRepository.kt / RemoteCommandHandler.kt | 端末同期・認可済み外部要求 |
+| PermissionManager.kt / ApprovalPolicy.kt | 権限・承認確認 |
+| AppDatabase.kt / Entities.kt / Daos.kt | DB・テーブル・アクセス |
+| StatisticsRepository.kt / CsvExporter.kt | 日次集計・CSV |
+| strings.xml / themes.xml / network_security_config.xml | 表示文字・外観・通信保護 |
+| Android test / androidTest | 単体・実機試験 |
+| server/pyproject.toml / app/*.py | サーバー依存関係・API・認証・監査・同期・集計 |
+| server/migrations / tests | DB変更履歴・サーバー試験 |
+| desktop/package.json / tsconfig.json / src/*.tsx・*.ts | PC画面・API接続 |
+| mcp/pyproject.toml / server.py / tools_read.py / tools_request.py | AI専用MCP、読み取りと承認付き要求を分離 |
+| integrations/sheets/Code.gs | スプレッドシートから認証済み発信画面を開く |
+| integrations/excel/README.md | Excel連携方式の検証 |
+| contracts/openapi.yaml | API契約 |
+| infra/compose.yaml | 開発環境のコンテナ構成 |
+| .github/workflows/ci.yml | 自動テスト・ビルド |
+ファイル一覧は上のツリーと対応。生成物、追加ライブラリ、テスト詳細、正式パッケージ名は実装後に確定。local.properties、実際の.env、署名鍵、トークンは公開・コミット禁止。
