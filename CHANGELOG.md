@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### Changed（2026-11-29・第3弾 / branch: develop）
+- ファクトチェック修正：Android 17/API 37 安定版、Compose 1.12+（compileSdk37/AGP9）、AGP9.2↔Gradle9.4.1 を反映。
+- **訂正**：CALL_LOG/SMS は hard restricted。直接配布の既定付与は未確認（要検証）。確実経路は ROLE_SMS/ROLE_DIALER。前回記述を撤回（permission_matrix / review_findings C-13 / fact_check 第3回）。
+- RCS を経路区分（公開/特権/キャリア/RCS for Business）で整理、一律不可としない。
+- 基本方針反映（D-008〜D-014）：表示名「すごい電話帳」暫定、applicationId `com.dendentel.app` 暫定、直接配布優先＋Play 対応、役割切替構造、推奨 SDK/ツール（compile37/target36/min26, AGP9.2/Gradle9.4.1/JBR/Kotlin2.3.x）。
+- reports/environment_report.md：G0 具体計画（JBR 使用で JDK 重複回避、API37、承認要操作）。
+- 開発用ブランチ `develop` を作成（D-014）。
+
 ### Added（2026-11-29）
 - AI 共通開発ルール `AGENTS.md` / `CLAUDE.md`。
 - `.gitignore`（鍵・秘密情報・個人情報の除外）、`.env.example`（環境変数雛形）。

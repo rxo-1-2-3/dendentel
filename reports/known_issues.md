@@ -6,18 +6,18 @@
 
 ## 1. 承認待ち（AP：ユーザー決定が必要）
 
-| AP | 事項 | 影響 | 既定/推奨（未確定） |
+| AP | 事項 | 影響 | 状態・既定/推奨 |
 |---|---|---|---|
-| AP-01 | アプリ表示名 | ストア/UI 表示 | 候補：dendentel / すごい電話帳 / でんでんテル |
-| AP-02 | package / applicationId | 公開後変更不可 | 候補：com.dendentel.app / jp.dendentel / io.github.rxo123.dendentel |
-| AP-03 | ツール版の固定（JDK/AGP/Gradle/Kotlin） | ビルド互換 | JDK17 / AGP8.13 / Gradle8.13 / Kotlin2.2.x |
-| AP-04 | minSdk/targetSdk/compileSdk | 対応端末/挙動 | min26 / target36 / compile36 |
-| AP-05 | 配布方式（直接配布/Play/切替） | CALL_LOG/SMS 権限可否 | 未定（Q-043/Q-047） |
-| AP-06 | 数値ポリシー | 自動処理の安全値 | 発信間隔/日次上限/時間帯/再試行/保持期間（無制限を初期値にしない） |
-| AP-07 | 標準電話/SMS アプリ役割の採否 | 役割取得要否 | 独立型/置換型/切替型 未定 |
-| AP-08 | サーバー設置先・認証方式 | 同期/API 基盤 | 未定（B-7） |
-| AP-09 | 正規 VoIP 事業者契約の有無 | F14/F15 実装可否 | 未確保 |
-| AP-10 | 開発ツールの導入実施許可 | G0 環境構築 | environment_report.md に手順 |
+| AP-01 | アプリ表示名 | UI/ストア表示 | **暫定「すごい電話帳」**（D-008）。UI 投入前に最終確認 |
+| AP-02 | package / applicationId | **公開後変更不可** | **暫定「com.dendentel.app」**（D-009）。**コード投入前に最終承認が必要** |
+| AP-03 | ツール版の固定 | ビルド互換 | 推奨 AGP9.2/Gradle9.4.1/JDK17/Kotlin2.3.x/Compose BOM2026.09.00（保守案 AGP8.13系）。**要承認** |
+| AP-04 | minSdk/targetSdk/compileSdk | 対応端末/挙動 | 推奨 min26 / target36 / **compile37**。**要承認** |
+| AP-05 | 配布方式 | 権限/配布 | **決定：直接配布優先＋将来 Play 対応構造**（D-010）。※hard restricted 権限は役割取得で担保（C-13） |
+| AP-06 | 数値ポリシー | 自動処理の安全値 | 発信間隔/日次上限/時間帯/曜日/休日/再試行/保持期間（設定可能・無制限を初期値にしない）。**要承認** |
+| AP-07 | 標準電話/SMS 役割 | 役割取得 | **方針決定：ユーザー選択・切替可能構造**（D-011）。実装詳細は設計時 |
+| AP-08 | サーバー設置先・認証方式 | 同期/API 基盤 | 未定（B-7）。初期はローカル |
+| AP-09 | 正規 VoIP 事業者契約 | F14/F15 可否 | 未確保 |
+| AP-10 | 開発ツール導入許可 | G0 | environment_report.md に具体計画。**導入はユーザー承認後** |
 
 ## 2. 技術的制約（実現可能性・review_findings.md §C 参照）
 
@@ -28,8 +28,10 @@
 | C-3 | 複数端末通話（F15） | 事業者/API 依存・要検証 |
 | C-4 | 自動発信結果判定（F05） | OFFHOOK≠人間応答、判定に限界 |
 | C-5 | 通話/VoIP FGS（API34+） | MANAGE_OWN_CALLS/ROLE_DIALER・RECORD_AUDIO 等条件 |
-| C-6 | CALL_LOG/SMS 権限 | 配布方式依存（AP-05） |
+| C-6/C-13 | CALL_LOG/SMS 権限 | **訂正**：hard restricted。直接配布の既定付与は未確認（要検証）。確実経路は ROLE_SMS/ROLE_DIALER |
 | C-7 | 端末 OS 推定（F12） | 本質的に低精度・断定しない |
+| C-14 | 最新 SDK | Android 17/API 37 安定版。compileSdk37＋AGP9 で最新 Compose |
+| C-1(改) | RCS | 一般配布アプリの個人送信は不可。ビジネス/特権 API は別経路（一律不可としない） |
 
 ## 3. ドキュメント不整合（対応状況）
 

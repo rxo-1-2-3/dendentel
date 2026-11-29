@@ -15,8 +15,8 @@
 | F03 | 重複検出/統合/VCF・CSV・Excel 入出力/バックアップ | 候補 | ContactsRepository.kt, CsvExporter.kt | Kotlin, SAF | （SAF で保存先選択、全ファイル権限は取らない） | CSV 生成 | CSV_001, CSV_002 | POC-015 | 可 |
 | F04 | 手動発信/ダイヤル/着信/通話画面/履歴 | 要求 | DialerScreen.kt, CallScreen.kt, HistoryScreen.kt, CallGateway.kt, DialerService.kt, CallOutcome.kt | Kotlin/Telecom | CALL_PHONE, READ_PHONE_STATE, (READ_CALL_LOG=制限) | 発信要求, 履歴取得 | CALL_001〜005, PERM_001/002 | POC-003, 004 | 条 |
 | F05 | 自動発信/通話結果判定 | 要求/検証 | AutomationPolicy.kt, OperationState.kt, CallGateway.kt, CallOutcome.kt | Kotlin/Telecom | CALL_PHONE, READ_PHONE_STATE, FOREGROUND_SERVICE(_PHONE_CALL), MANAGE_OWN_CALLS | 発信要求, 状態取得, 停止 | CALL_003/004/005 | POC-005, 006 | 条（OFFHOOK≠人間応答） |
-| F06 | SMS 自動送信/応答なし条件連携 | 要求 | SmsGateway.kt, MessageGateway.kt, AutomationPolicy.kt | Kotlin/SmsManager | SEND_SMS（制限） | メッセージ要求 | MSG_001/004/005 | POC-007 | 条（配布方式依存 C-6） |
-| F07 | RCS 自動送信/実送信方式判定/切替 | 検証 | RcsGateway.kt, MessageGateway.kt | Kotlin | ACCESS_RCS_USER_CAPABILITY_EXCHANGE（+特権） | — | MSG_002, MSG_003 | POC-008, 009 | **不**（公開 API 無し→SMS フォールバック C-1） |
+| F06 | SMS 自動送信/応答なし条件連携 | 要求 | SmsGateway.kt, MessageGateway.kt, AutomationPolicy.kt | Kotlin/SmsManager | SEND_SMS（**hard restricted**） | メッセージ要求 | MSG_001/004/005 | POC-007 | 条（hard restricted C-13。確実経路は ROLE_SMS 取得） |
+| F07 | RCS 自動送信/実送信方式判定/切替 | 検証 | RcsGateway.kt, MessageGateway.kt | Kotlin | ACCESS_RCS_USER_CAPABILITY_EXCHANGE（+特権） | — | MSG_002, MSG_003 | POC-008, 009 | **不（一般配布）**／別経路あり（ビジネス/特権 API）。C-1 経路区分参照→初期は SMS 代替 |
 | F08 | RCS/SMS/MMS/不明マーク/送信履歴 | 要求 | MessageGateway.kt, Entities.kt(message_events) | Kotlin/Room | — | 履歴取得 | MSG_003, MSG_006 | POC-009 | 可（取得不能時 UNKNOWN 記録） |
 | F09 | 配信/既読/返信状態 | 検証 | MessageGateway.kt | Kotlin | — | 履歴取得 | MSG_006 | POC-009 | 不/条（取得可能時のみ） |
 | F10 | グループ別文章/テンプレート/セット | 要求 | TemplatesScreen.kt, PresetsScreen.kt, Entities.kt(templates,presets) | Kotlin/Room | — | — | — | — | 可（差し込み欠損時停止 Q-027） |

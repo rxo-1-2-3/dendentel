@@ -50,7 +50,26 @@
 | C-9 | フォアグラウンドサービス/バックグラウンド制限 | **[事実] 設計制約あり** | API34+ で FGS 種別宣言必須。`phoneCall` は MANAGE_OWN_CALLS/ROLE_DIALER、`microphone` は RECORD_AUDIO 付与＋BG 起動制限。Doze メンテナンス窓、while-in-use 権限 FGS は BG 起動不可（API31+）、Android15 で BOOT_COMPLETED 制限、Android16 でジョブ割当変更。→ 自動発信/VoIP は WorkManager 等で制約順守が必要。 |
 | C-10 | ROLE_DIALER / ROLE_SMS | **[事実]** | ROLE_DIALER＝発信手段＋通話履歴の提供（InCallService）。ROLE_SMS＝SMS アプリ要件＋BROADCAST_SMS/BROADCAST_WAP_PUSH の 2 受信機。いずれも RoleManager でユーザー同意。→ 標準置換型（Q-043）を選ぶ場合の前提。 |
 | C-11 | JDK/Gradle/AGP/Kotlin 互換 | **[事実]＋設計案** | AGP8.x は JDK17 必須。AGP8.13↔Gradle8.13、Gradle テスト範囲 AGP8.4〜8.13・Kotlin2.0〜2.2.20。推奨固定は compatibility_matrix.md（要承認 AP-03）。 |
-| C-12 | 最新 Android SDK / target 要件 | **[事実]** | 最新安定版は Android 16＝API 36。Play は 2026-08-31 以降、新規・更新に API 36 要求（直接配布は非拘束）。 |
+| C-12 | 最新 Android SDK / target 要件 | **[事実]（C-14 で更新）** | ※最新安定版は C-14 の通り **Android 17＝API 37**（旧記載「API 36 が最新」は撤回）。Play は 2026-08-31 以降、新規・更新に **API 36** を要求（直接配布は非拘束）＝この target フロアは現行有効。 |
+
+### 第3回ファクトチェック・訂正（2026-11-29）
+
+| ID | 項目 | 判定 | 根拠（要点） |
+|---|---|---|---|
+| C-13 | **【訂正】CALL_LOG/SMS の直接配布時取得** | **[事実]＋[要検証]** | これらは **hard restricted permission**。インストーラ allowlist（setWhitelistedRestrictedPermissions）なしに付与されず、**ユーザー手動 allowlist 不可**。直接配布での既定 allowlist は版/インストーラ依存で未確認（要 G3 POC）。**前回の「直接配布なら実行時許可で利用可」を訂正**。確実な経路は ROLE_SMS/ROLE_DIALER。配布方式に関わらず OS 制限は適用。 |
+| C-14 | 最新 Android は API 37 | **[事実]** | Android 17（API 37）安定版 2026-06-16。compileSdk 37＋AGP 9 で最新 Compose 利用可。Play targetSdk フロアは依然 API 36（2026-08-31〜）。 |
+| C-15 | Compose / ツール互換 | **[事実]** | Compose 1.12+ は compileSdk 37・AGP 9 必須。AGP 9.2 は Gradle 9.4.1・最大 API 37・Kotlin 2.3.x。詳細は compatibility_matrix.md。 |
+
+### C-1 RCS の経路区分（一律不可としない・ユーザー指示反映）
+
+| 経路 | 可否 | 内容 |
+|---|---|---|
+| 公開 API（一般アプリ） | **送信不可** | RcsUceAdapter は能力交換のみ。一般配布アプリに個人 RCS 送信 API は無い。 |
+| 特権 / システム API | 一般配布では不可 | single-registration 等はキャリア認証・特権アプリ限定。 |
+| 通信事業者 / ビジネス API（RCS for Business、旧 RBM） | 別モデルで可能 | 事業者→消費者のビジネスメッセージング。送信者はビジネスエージェント（自分の 090 番号からの個人送信とは別物）。2026 時点で "RCS for Business" に改称・API 健在。 |
+| Google Messages External Messaging API | 一般開発者非開放 | allowlist 制（Samsung 連携等）。 |
+
+→ **結論：一般配布アプリによる「自分の携帯番号からの個人 RCS 自動送信」は現状不可**。ただし RCS 自体はビジネス/特権経路が存在するため「技術的に一律不可能」とは断定しない。要求（F07/F09）は削除せず技術検証待ちで維持。
 
 ### 実現可能性サマリ
 

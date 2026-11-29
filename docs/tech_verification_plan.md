@@ -18,13 +18,13 @@
 
 ## 1. 環境構築手順（G0 の中身・ユーザー作業）
 
-AI は導入を代行せず、手順を提示する。インストールはユーザーが実施。
+AI は導入を代行せず、手順を提示する。インストールはユーザーが実施。**具体計画は `reports/environment_report.md`**。
 
-1. **JDK 17**（Android Gradle Plugin 推奨）を導入（Temurin/Microsoft Build of OpenJDK など）。
-2. **Android Studio**（最新安定版）を導入。初回起動で SDK・Platform-Tools・エミュレータを取得。
-3. 環境変数 `ANDROID_HOME` / `JAVA_HOME` を設定、`adb` を PATH に追加。
-4. **実機 Android**＋本人所有 SIM＋テスト用連絡先を準備。協力者の同意を得る。
-5. **Python 仮想環境**（server/mcp 用）、**Node**（desktop 用）を用意（Node は導入済）。
+1. **Android Studio**（最新安定版・AGP9/API37 対応）を導入。付属 **JBR（JDK17 相当）を使用し、単体 JDK は導入しない**（重複回避）。
+2. SDK Manager で **API 37 Platform・Build-Tools・Platform-Tools・Emulator** を取得。
+3. （任意）環境変数 `ANDROID_HOME` と PATH（`adb`）。`JAVA_HOME` は原則未設定。
+4. **実機 Android**＋本人所有 SIM＋テスト用連絡先を準備。協力者の同意を得る（発信検証は実機）。
+5. **Python 仮想環境**（server/mcp 用・M4）、**Node**（desktop 用・導入済）。
 6. `git` 非公開リポジトリ・`.gitignore`（作成済）で秘密情報を除外。
 
 > いずれも「実装」ではなく準備工程。ここまでに実発信・実送信は一切行わない。

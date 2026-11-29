@@ -15,9 +15,12 @@
 
 ## 2. 完了したこと（2026-11-29）
 - リポジトリ `dendentel`（TEL）確認、docs 全15＋ルート確認。
-- 公式資料ファクトチェック（RCS/権限/配布/FGS/バックグラウンド/役割/版互換/targetSdk）。
+- 公式資料ファクトチェック 第1〜3回（RCS/権限/配布/FGS/バックグラウンド/役割/版互換/targetSdk/Android17/hard restricted/Compose）。
+- **第3回で重要訂正**：CALL_LOG/SMS は hard restricted、直接配布の既定付与は未確認（確実経路は ROLE_SMS/ROLE_DIALER）。Android 17/API 37 安定版化。
+- 基本方針の確定を反映（D-008〜D-014）：表示名「すごい電話帳」暫定、applicationId `com.dendentel.app` 暫定、直接配布優先＋Play 対応構造、役割切替構造、推奨 SDK/ツール。
 - 管理ドキュメント整備（decision_log, master_ledger, 各カタログ, matrix 類, reports）。
-- GitHub への push（コミット c92465c、強制なし）。本レポート分は後続コミットで反映。
+- **開発用ブランチ `develop` を TEL から作成**（D-014）。
+- GitHub への push：c92465c, e5fb65b（TEL・強制なし）。本第3弾は develop にコミット予定。
 
 ## 3. 進行中 / 未完了
 - 未確定仕様の確定待ち（配布方式・表示名・applicationId・対象 Android 版・数値ポリシー）。

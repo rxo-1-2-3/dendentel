@@ -27,10 +27,32 @@
 | 標準 SMS アプリ役割 ROLE_SMS | `[事実]` | SMS アプリ要件＋BROADCAST_SMS/BROADCAST_WAP_PUSH で保護した 2 つの受信機が必要。 |
 | 最新 RCS 関連 API | `[事実]` | 送信用公開 API なし。RcsUceAdapter は能力交換のみ。External Messaging API は allowlist 制。 |
 | RCS 自動送信の実現可能性 | `[事実] 不可` | 公開範囲では不可 → SMS 代替・UNKNOWN 記録。 |
-| 最新 Android SDK | `[事実]` | Android 16 = API 36 が最新安定版。 |
-| minSdk/targetSdk/compileSdk | `[推測/設計案]` | 推奨 min26/target36/compile36（要承認 AP-04）。Play は 2026-08-31〜 target36 要求は `[事実]`。 |
+| 最新 Android SDK | `[事実]` | ※第3回で更新：最新安定版は **Android 17 = API 37**（下記第3回表を正とする）。 |
+| minSdk/targetSdk/compileSdk | `[推測/設計案]` | ※第3回で更新：推奨 min26/target36/**compile37**（要承認 AP-04）。Play は 2026-08-31〜 target36 要求は `[事実]`。 |
 | JDK/Gradle/AGP/Kotlin 互換 | `[事実]＋設計案` | AGP8.x は JDK17 必須、AGP8.13↔Gradle8.13、Kotlin テスト範囲 2.0〜2.2.20。推奨固定は AP-03。 |
 | フォアグラウンドサービス制限 | `[事実]` | API34+ で種別宣言必須。phoneCall は MANAGE_OWN_CALLS/ROLE_DIALER、microphone は RECORD_AUDIO＋BG起動制限。API35 で dataSync 等にタイムアウト。 |
 | バックグラウンド処理制限 | `[事実]` | Doze メンテナンス窓、while-in-use 権限 FGS の BG 起動不可（API31+）、Android15 で BOOT_COMPLETED 制限、Android16 でジョブ割当変更。 |
 
 追加参照先（確認日 2026-11-29）: [fg-service-types](https://developer.android.com/develop/background-work/services/fgs/service-types), [fgs changes](https://developer.android.com/develop/background-work/services/fgs/changes), [RoleManager](https://developer.android.com/reference/android/app/role/RoleManager), [Android roles](https://source.android.com/docs/core/permissions/android-roles), [JDKs in Android](https://developer.android.com/build/jdks), [About AGP](https://developer.android.com/build/releases/about-agp), [Play target API](https://support.google.com/googleplay/android-developer/answer/11926878), [default handlers](https://developer.android.com/guide/topics/permissions/default-handlers).
+
+## 第3回ファクトチェック・訂正（2026-11-29）
+
+| 項目 | 判定 | 要点 |
+|---|---|---|
+| Android 17 / API 37 | `[事実]` | 安定版 2026-06-16。最新安定版は API 37。 |
+| 最新 Android SDK | `[事実]` | compileSdk 37 が最新。Compose 1.12+ は compileSdk 37・AGP 9 必須。 |
+| min/target/compileSdk 推奨 | `[設計案]` | min26 / target36（Play 現行フロア）/ compile37。要承認 AP-04。 |
+| AGP 互換 | `[事実]` | AGP 9.2（最大 API 37）↔ Gradle 9.4.1、Kotlin 2.3.x。AGP 8.13 ↔ Gradle 8.13（保守案）。 |
+| Gradle/JDK/Kotlin | `[事実]＋要検証` | Gradle は JVM17〜25。AGP8.x=JDK17 必須。AGP9 の最低 JDK は未確認（17 で動作想定）。 |
+| Jetpack Compose | `[事実]` | コンパイラは Kotlin 同梱（`plugin.compose`、同一版）。BOM 例 2026.09.00。 |
+| **【訂正】直接配布の hard restricted 権限** | `[事実]＋要検証` | SMS/CALL_LOG は hard restricted。インストーラ allowlist 必須・ユーザー手動不可。直接配布の既定付与は未確認。**前回の「直接配布なら利用可」を訂正**。確実経路は ROLE_SMS/ROLE_DIALER。 |
+| インストーラ権限 allowlist | `[事実]` | setWhitelistedRestrictedPermissions はインストーラのみ。ユーザー不可。Android13 Restricted Settings・Android15 Enhanced Confirmation Mode でサイドロード追加制限。 |
+| SEND_SMS/READ_SMS/READ_CALL_LOG 取得 | `[事実]` | Play はデフォルトハンドラ必須。OS 上は hard restricted（上記）。 |
+| ROLE_DIALER 要件 | `[事実]` | 発信手段＋通話履歴の提供、InCallService、RoleManager で同意。 |
+| ROLE_SMS 要件 | `[事実]` | SMS アプリ要件＋BROADCAST_SMS/BROADCAST_WAP_PUSH の 2 受信機、RoleManager で同意。 |
+| 最新 RCS API（経路区分） | `[事実]` | 公開API=送信不可、特権/キャリアAPI=認証限定、RCS for Business（旧RBM）=ビジネス送信者モデル、External Messaging API=allowlist 制。**一律不可とはしない**（review_findings C-1）。 |
+| Play targetSdk | `[事実]` | 2026-08-31〜 API 36 必須。API 37 は未要求。 |
+
+**OS 制限の明記**：APK 直接配布であっても、hard restricted permission・FGS 種別宣言・バックグラウンド起動制限・Restricted Settings/Enhanced Confirmation Mode 等の **Android OS 制限は等しく適用される**（Play ポリシーを免れるだけ）。
+
+第3回参照先（確認日 2026-11-29）: [Android17 release notes](https://developer.android.com/about/versions/17/release-notes), [AGP9.2 notes](https://developer.android.com/build/releases/agp-9-2-0-release-notes), [Compose compiler](https://developer.android.com/jetpack/compose/compiler), [Compose BOM](https://developer.android.com/jetpack/compose/bom), [PackageInstaller.SessionParams](https://developer.android.com/reference/kotlin/android/content/pm/PackageInstaller.SessionParams), [RCS for Business release notes](https://developers.google.com/business-communications/rcs-business-messaging/guides/release-notes).

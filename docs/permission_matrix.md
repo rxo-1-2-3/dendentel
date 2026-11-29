@@ -6,16 +6,27 @@
 
 ---
 
-## 1. 配布方式による制限付き権限（最重要・C-6）
+## 1. 制限付き権限（hard restricted）— 前回訂正あり（C-6 / C-13）
 
-| 権限 | Play 公開時 | 署名APK 直接配布時 | 根拠 |
+### 1-1. 重要な訂正（2026-11-29 第3回検証）
+前回「署名APK 直接配布なら OS 実行時許可で CALL_LOG/SMS を利用可」と記載したが、これは**不正確。訂正する**。
+
+- `[事実]` SEND_SMS / READ_SMS / RECEIVE_SMS / READ_CALL_LOG / WRITE_CALL_LOG は **hard restricted permission**。
+- `[事実]` hard restricted は、**インストーラが allowlist（`PackageInstaller.SessionParams.setWhitelistedRestrictedPermissions`）しない限り付与されない**。**ユーザーが手動で allowlist することは不可**。
+- `[要検証]` 直接配布（サイドロード / `adb install` / ファイルマネージャ）で既定 allowlist されるかは、**Android 版・インストーラ実装に依存し未確認**。Android 13 Restricted Settings・Android 15 Enhanced Confirmation Mode でサイドロードは追加制限。→ **実機 POC（G3）で要確認**。
+- `[事実]` **配布方式に関わらず OS 制限は適用される**（直接配布は Play ポリシーを免れるだけで、OS の hard restriction・FGS 種別・BG 起動制限は残る）。
+
+### 1-2. 結論（設計方針）
+**SMS/CALL_LOG を確実に使う経路は「既定 SMS/電話アプリ化（ROLE_SMS / ROLE_DIALER）」**。
+→ ご指定の「標準電話・SMS 役割をユーザーが選択・切替できる構造」は技術的に妥当（AP-07）。独立型のまま直接配布で SMS を使う案は allowlist 次第で不確実。
+
+| 権限 | Play 公開時 | 直接配布時 | 確実な取得経路 |
 |---|---|---|---|
-| READ_CALL_LOG / WRITE_CALL_LOG | `[事実]` デフォルトハンドラ（ROLE_DIALER 等）必須。プレースホルダ宣言も不可 | `[事実]` Play ポリシー非適用。OS 実行時許可で利用可 | Play SMS/Call Log ポリシー |
-| SEND_SMS / READ_SMS / RECEIVE_SMS | `[事実]` ROLE_SMS 等のデフォルトハンドラ必須 | `[事実]` 同上、OS 実行時許可で利用可 | 同上 |
-| RECEIVE_MMS / RECEIVE_WAP_PUSH | MMS 対応時のみ、役割前提 | 直接配布で宣言可（OS 許可） | permissions.md |
+| READ_CALL_LOG / WRITE_CALL_LOG | `[事実]` ROLE_DIALER 等デフォルトハンドラ必須・宣言制限 | `[要検証]` allowlist 依存（既定付与は不確実） | ROLE_DIALER |
+| SEND_SMS / READ_SMS / RECEIVE_SMS | `[事実]` ROLE_SMS 等必須 | `[要検証]` allowlist 依存 | ROLE_SMS |
+| RECEIVE_MMS / RECEIVE_WAP_PUSH | MMS 時・役割前提 | `[要検証]` | ROLE_SMS |
 
-> 2026-07 Play ポリシープレビュー：`[事実]`「電話による本人確認」用途の READ_CALL_LOG は不可予定。
-> → **配布方式（AP-05 / Q-043・Q-047）の決定が本表の多くを確定させる前提。**
+> 2026-07 Play プレビュー：`[事実]`「電話による本人確認」用途の READ_CALL_LOG は不可予定。
 
 ## 2. 権限 × 機能（F-ID）対応
 
