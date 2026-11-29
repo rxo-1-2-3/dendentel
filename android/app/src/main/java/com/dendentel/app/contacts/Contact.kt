@@ -1,0 +1,43 @@
+package com.dendentel.app.contacts
+
+/** 画面表示用の連絡先（読み取り専用）。電話番号は文字列で保持する。 */
+data class Contact(
+    val id: Long,
+    val displayName: String,
+    val phoneNumbers: List<String>,
+)
+
+/** Android に依存しない純粋なロジック（単体テスト対象）。 */
+object ContactMerger {
+
+    /**
+     * 連絡先 ID→名前 と (ID, 番号) の組を 1 件の連絡先にまとめる。
+     * 名前の順序は保持し、同一連絡先内の重複番号（区切り記号違いを含む）は 1 つにまとめる。
+     */
+    fun merge(names: Map<Long, String>, numbers: List<Pair<Long, String>>): List<Contact> {
+        val byId = numbers.groupBy({ it.first }, { it.second })
+        return names.map { (id, name) ->
+            val distinct = byId[id].orEmpty()
+                .distinctBy { normalize(it) }
+            Contact(id = id, displayName = name, phoneNumbers = distinct)
+        }
+    }
+
+    /** 名前または番号の部分一致で絞り込む。番号はハイフン・空白を無視して比較する。 */
+    fun filter(contacts: List<Contact>, query: String): List<Contact> {
+        val q = query.trim()
+        if (q.isEmpty()) return contacts
+        val qDigits = normalize(q)
+        return contacts.filter { c ->
+            c.displayName.contains(q, ignoreCase = true) ||
+                (qDigits.isNotEmpty() && c.phoneNumbers.any { normalize(it).contains(qDigits) })
+        }
+    }
+
+    /** 比較用に数字と先頭の + だけを残す（表示用の値は変更しない）。 */
+    fun normalize(number: String): String {
+        val trimmed = number.trim()
+        val digits = trimmed.filter { it.isDigit() }
+        return if (trimmed.startsWith("+")) "+$digits" else digits
+    }
+}

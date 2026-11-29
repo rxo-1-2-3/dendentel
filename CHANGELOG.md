@@ -25,5 +25,11 @@
 - AGP 8.x は JDK 17 必須・AGP 8.13↔Gradle 8.13。Play targetSdk は API 36（2026-08-31〜）。
 - FGS/バックグラウンド制限、ROLE_DIALER/ROLE_SMS 要件を確認。詳細は `review_findings.md` / `compatibility_matrix.md`。
 
+### Added（2026-11-29・ブランチ feature/g1-contacts-minimal-apk）
+- `android/`：G1 向け最小 Android アプリ（電話帳の読み取り表示・検索のみ、権限は READ_CONTACTS のみ、テストモード表示）。
+  表示名・applicationId・ツール版・SDK 版は**暫定値**（AP-01〜AP-04 承認待ち）。発信・SMS・RCS は未実装。
+- `.github/workflows/android-build.yml`：単体テストとデバッグ APK の自動ビルド（署名 APK は対象外）。
+- 単体テスト `ContactMergerTest`（架空の番号のみ使用）。実機での POC-001 は**未実施**。
+
 ### Note
 - 実発信・実送信は未実施。未実施テスト（POC-001〜020）は PASS にしていない。

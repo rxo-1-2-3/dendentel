@@ -1,0 +1,49 @@
+# Android デバッグ APK の自動ビルド（G0/G1 向け）
+# - 端末を使わないビルドと単体テストのみ。実発信・実送信は一切行わない。
+# - 生成物（デバッグ APK）は Actions の Artifacts からダウンロードできる。
+# - リリース署名 APK は署名鍵（B-6）未確定のため対象外。鍵をリポジトリに置かないこと。
+name: Android build
+
+on:
+  push:
+    branches: [TEL, "feature/**"]
+    paths: ["android/**", ".github/workflows/android-build.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android-build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dendentel-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

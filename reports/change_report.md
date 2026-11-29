@@ -30,3 +30,12 @@
 **確認**：実発信・実送信なし。未実施テストを PASS にしていない。push は後述（承認済み方針で fast-forward のみ）。
 
 > 注：第2弾のコミット番号は確定後に本欄へ追記する（未実施作業を完了扱いにしない方針）。
+
+## 2026-11-29 / ブランチ feature/g1-contacts-minimal-apk（PR・未マージ）
+
+**種別**：feat / ci / docs（ユーザー承認：2026-11-29「リポジトリ内のブランチで作業、マージ前に確認」）
+**追加**：android/（Gradle 設定・Wrapper 8.13・最小アプリ・単体テスト・README）、.github/workflows/android-build.yml
+**変更**：CHANGELOG.md、reports/change_report.md（本欄）
+**暫定値**：表示名・applicationId・JDK/AGP/Gradle/Kotlin 版・SDK 版（AP-01〜AP-04 は未確定のまま）
+**確認**：実発信・実送信コードなし（CALL_PHONE/SEND_SMS 未宣言）。ローカル環境では Google Maven に接続できずビルド未実施。
+ビルド・単体テストの結果は GitHub Actions の実行結果で確認する（未確認のものを PASS にしない）。実機 POC-001 は未実施。
