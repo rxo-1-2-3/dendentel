@@ -15,14 +15,12 @@
 | Android モジュール | `android/`, `server/`, `desktop/`, `mcp/`, `integrations/` | 設計案 | 変更なし |
 | 内部呼称 | 「-Kun / すごい電話帳」 | 既存 | README 記載。表示名候補の一つ |
 
-### アプリ表示名（暫定・コード生成前に最終確認）
-- **暫定採用：`すごい電話帳`**（2026-11-29 ユーザー指示の候補）。他候補：dendentel / でんでんテル。
-- 変更困難ではない（表示名は後変更可）が、UI/リソースに入る前に最終確認（AP-01・D-008）。
+### アプリ表示名（**確定**）
+- **確定：`すごい電話帳`**（2026-11-29 ユーザー承認 AP-01 / D-008・D-015）。`res/values/strings.xml` の `app_name` に設定。
 
-### パッケージ名 / applicationId（暫定・**変更困難につきコード生成前に最終確認**）
-- **暫定採用：`com.dendentel.app`**（2026-11-29 ユーザー指示の候補）。他候補：jp.dendentel / io.github.rxo123.dendentel。
-- `[重要]` applicationId は**公開後の変更が実質不可**（別アプリ扱い）。コード/Manifest に入れる前に **AP-02 の最終承認を取得してから確定**（D-009）。
-- namespace（Kotlin パッケージ）も `com.dendentel.app` に揃える想定。
+### パッケージ名 / applicationId（**確定**）
+- **確定：`com.dendentel.app`**（2026-11-29 ユーザー承認 AP-02 / D-009・D-015）。
+- namespace（Kotlin パッケージ）も `com.dendentel.app`。`[重要]` 公開後変更不可のため以後固定。
 
 ## 2. ID 体系の統一（Part 3）
 
@@ -92,6 +90,21 @@ release.md（リリース手順）
 | 2026-11-29 | D-012 | 推奨 SDK 構成 compileSdk 37 / targetSdk 36 / minSdk 26（設計案・AP-04） | 設計案 |
 | 2026-11-29 | D-013 | 推奨ツールチェーン AGP 9.2 / Gradle 9.4.1 / JDK17(JBR) / Kotlin 2.3.x / Compose BOM 2026.09.00（設計案・AP-03） | 設計案 |
 | 2026-11-29 | D-014 | 開発用ブランチ `develop` を TEL から作成し、以後の作業を機能単位でコミット | 確定 |
+| 2026-11-29 | D-015 | AP-01〜AP-10 をユーザー承認（下記） | 確定 |
+
+### D-015 承認内容（AP-01〜AP-10・2026-11-29 ユーザー承認）
+| AP | 決定 |
+|---|---|
+| AP-01 | 表示名「すごい電話帳」 |
+| AP-02 | applicationId「com.dendentel.app」 |
+| AP-03 | 公式互換性が確認できる安定版ツールチェーンを採用（AGP/Gradle/Kotlin/Compose は公式互換表に従い固定。互換問題があれば報告） |
+| AP-04 | minSdk 26 / targetSdk 36 / compileSdk 37 を基本構成 |
+| AP-05 | APK 直接配布優先・将来 Google Play 対応 |
+| AP-06 | 各種数値ポリシーは設定画面から変更可能（固定値にしない） |
+| AP-07 | 独立型・標準電話・標準SMS の切替型 |
+| AP-08 | 初期開発はローカル環境優先 |
+| AP-09 | 正規 VoIP 事業者の調査を継続 |
+| AP-10 | Android 開発に必要な公式ツールの導入を承認 |
 
 ## 6. 本書で未解決のまま残す承認待ち
 
