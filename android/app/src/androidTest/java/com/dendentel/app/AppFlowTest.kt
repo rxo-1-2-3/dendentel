@@ -42,7 +42,7 @@ class AppFlowTest {
 
     @get:Rule
     val rules: TestRule = RuleChain
-        .outerRule(GrantPermissionRule.grant(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_PHONE_STATE))
+        .outerRule(GrantPermissionRule.grant(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_PHONE_STATE, Manifest.permission.WRITE_CONTACTS))
         .around(compose)
 
     private val container get() = ApplicationProvider.getApplicationContext<CommunicationApp>().container
@@ -180,5 +180,63 @@ class AppFlowTest {
         compose.onNodeWithTag("tab_HOME").performClick()
         waitText("今日（日本時間）の件数")
         screenshot("12_home_after")
+    }
+
+    @Test
+    fun csvImport_previewRegisterAndUndo() {
+        compose.onNodeWithTag("tab_CONTACTS").performClick()
+        waitText("TestTaro")
+        compose.onNodeWithTag("open_import").performClick()
+        waitTag("import_pick")
+        screenshot("13_import_screen")
+
+        val context = ApplicationProvider.getApplicationContext<CommunicationApp>()
+        val file = java.io.File(context.cacheDir, "import_test.csv")
+        // 架空のデータ。2 行目は既存の TestTaro と同じ番号（重複）、4 行目は先頭 0 が消えた番号
+        file.writeText(
+            "\uFEFF名前,会社,電話番号,グループ\r\n" +
+                "ImportJiro,ImportCorp,070-0000-0101,インポート群\r\n" +
+                "DupTaro,,090-0000-0001,\r\n" +
+                ",,,\r\n" +
+                "ImportSaburo,,7000000102,インポート群\r\n",
+            Charsets.UTF_8,
+        )
+        runBlocking {
+            container.contacts.refresh()
+            val (table, kind) = container.importer.readTable(android.net.Uri.fromFile(file))
+            assertTrue(kind.startsWith("CSV"))
+            val existing = container.contacts.contacts
+            val keys = existing.flatMap { c -> c.phoneNumbers.map { com.dendentel.app.importer.ImportPlanner.numberKey(it) } }.toSet()
+            val plan = com.dendentel.app.importer.ImportPlanner.plan(table, keys, existing.map { it.displayName }.toSet())
+            assertEquals(2, plan.toImport.size)
+            assertEquals(1, plan.count(com.dendentel.app.importer.ImportPlanner.Status.DUPLICATE_EXISTING))
+            assertEquals(listOf("07000000102"), plan.rows.last().contact.phones)
+
+            val result = container.importer.import(plan.toImport)
+            assertEquals(2, result.created)
+            container.contacts.refresh()
+            val after = container.contacts.contacts
+            val jiro = after.firstOrNull { it.displayName == "ImportJiro" }
+            assertTrue("登録された連絡先が電話帳に出る", jiro != null)
+            assertEquals("ImportCorp", jiro!!.company)
+            assertTrue(after.any { it.displayName == "ImportSaburo" && it.phoneNumbers.contains("07000000102") })
+            val group = container.db.groups().observeAll().first().firstOrNull { it.name == "インポート群" }
+            assertTrue("グループが作成される", group != null)
+            assertEquals(2, container.db.groups().memberIds(group!!.id).size)
+            // 連絡許可は設定されない（未確認のまま）
+            assertTrue(container.db.contactMeta().get(jiro.id)?.consent != com.dendentel.app.data.Consent.ALLOWED)
+        }
+        compose.onNodeWithText("← 電話帳に戻る").performClick()
+        compose.onNodeWithTag("open_import").performClick()
+        waitTag("import_undo")
+        screenshot("14_import_history")
+
+        runBlocking {
+            val batch = container.db.imports().observeBatches().first().first()
+            assertEquals(2, container.importer.undo(batch.batchId))
+            container.contacts.refresh()
+            assertTrue("取り消しで削除される", container.contacts.contacts.none { it.displayName == "ImportJiro" || it.displayName == "ImportSaburo" })
+            assertTrue("既存の連絡先は残る", container.contacts.contacts.any { it.displayName == "TestTaro" })
+        }
     }
 }

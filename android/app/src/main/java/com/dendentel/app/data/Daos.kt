@@ -121,3 +121,20 @@ interface AuditDao {
     @Query("SELECT * FROM audit_events ORDER BY at DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<AuditEvent>>
 }
+
+@Dao
+interface ImportDao {
+    @Insert
+    suspend fun insertAll(records: List<ImportRecord>)
+
+    @Query("SELECT * FROM import_records WHERE batchId = :batchId")
+    suspend fun byBatch(batchId: String): List<ImportRecord>
+
+    @Query("DELETE FROM import_records WHERE batchId = :batchId")
+    suspend fun deleteBatch(batchId: String)
+
+    @Query("SELECT batchId, MIN(createdAt) AS createdAt, COUNT(*) AS count FROM import_records GROUP BY batchId ORDER BY createdAt DESC")
+    fun observeBatches(): Flow<List<ImportBatchSummary>>
+}
+
+data class ImportBatchSummary(val batchId: String, val createdAt: Long, val count: Int)

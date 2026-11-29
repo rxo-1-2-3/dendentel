@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -14,8 +16,9 @@ import androidx.room.RoomDatabase
         CallEvent::class,
         MessageEvent::class,
         AuditEvent::class,
+        ImportRecord::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,15 +28,26 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun calls(): CallEventDao
     abstract fun messages(): MessageEventDao
     abstract fun audit(): AuditDao
+    abstract fun imports(): ImportDao
 
     companion object {
+        /** v1 → v2：一括登録の取り消し用テーブルを追加（既存データは保持）。 */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `import_records` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`batchId` TEXT NOT NULL, `rawContactId` INTEGER NOT NULL, `displayName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         fun create(context: Context, inMemory: Boolean = false): AppDatabase {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, "dendentel.db")
             }
-            return builder.build()
+            return builder.addMigrations(MIGRATION_1_2).build()
         }
     }
 }

@@ -68,6 +68,7 @@ fun ContactsScreen(container: AppContainer) {
     var granted by remember { mutableStateOf(context.hasPermission(Manifest.permission.READ_CONTACTS)) }
     val request = rememberPermissionRequester { granted = context.hasPermission(Manifest.permission.READ_CONTACTS) }
     var selectedId by remember { mutableStateOf<Long?>(null) }
+    var showImport by remember { mutableStateOf(false) }
 
     if (!granted) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -77,6 +78,11 @@ fun ContactsScreen(container: AppContainer) {
                 Text("連絡先へのアクセスを許可する")
             }
         }
+        return
+    }
+
+    if (showImport) {
+        ImportScreen(container, onClose = { showImport = false })
         return
     }
 
@@ -133,6 +139,7 @@ fun ContactsScreen(container: AppContainer) {
                             context.startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))
                         } catch (_: ActivityNotFoundException) { }
                     }) { Text("＋ 新規登録") }
+                    TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録") }
                     TextButton(onClick = { container.scope.launch { container.contacts.refresh() } }) { Text("再読込") }
                 }
                 if (shown.isEmpty()) {

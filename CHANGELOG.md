@@ -38,5 +38,9 @@
 - 未対応機能（RCS・VoIP・複数端末・同期・API/MCP・端末推定 等）を画面に明示。端末内の操作ログ。
 - 単体テスト・エミュレーター画面テスト（非発信）を CI に追加。詳細は `docs/implementation_status.md`。
 
+### Added（2026-11-30・ブランチ feature/g1-contacts-minimal-apk 第3弾・v0.2.0 デバッグ）
+- CSV（UTF-8/Shift_JIS）・Excel（.xlsx）から端末の電話帳への一括登録（プレビュー・確認・取り消し、見本 CSV）。重複は登録しない（既定・未確定）。
+- WRITE_CONTACTS 権限（登録時に要求）。DB v2（取り込み記録テーブル、v1 から移行）。
+
 ### Note
 - 実発信・実送信は未実施。未実施テスト（POC-001〜020）は PASS にしていない。

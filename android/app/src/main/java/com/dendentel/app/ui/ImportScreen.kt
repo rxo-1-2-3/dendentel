@@ -1,0 +1,242 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package com.dendentel.app.ui
+
+import android.Manifest
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.dendentel.app.AppContainer
+import com.dendentel.app.contacts.ContactsStore
+import com.dendentel.app.importer.ImportPlanner
+import com.dendentel.app.importer.ImportPlanner.Status
+import com.dendentel.app.stats.DayRange
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+
+/** 連絡先の一括登録（CSV / xlsx → プレビュー → 確認 → 端末の電話帳へ登録）。F03 の入力部分。 */
+@Composable
+fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var plan by remember { mutableStateOf<ImportPlanner.Plan?>(null) }
+    var fileInfo by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
+    var confirming by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(-1) }
+    var filter by remember { mutableStateOf<Status?>(null) }
+    var undoTarget by remember { mutableStateOf<String?>(null) }
+    val batches by remember { container.db.imports().observeBatches() }.collectAsState(initial = emptyList())
+    val request = rememberPermissionRequester { }
+
+    BackHandler(enabled = progress < 0) { onClose() }
+
+    fun load(uri: Uri) {
+        scope.launch {
+            error = null; info = null; plan = null; filter = null
+            try {
+                if (container.contacts.state.value !is ContactsStore.State.Loaded) container.contacts.refresh()
+                val (table, kind) = container.importer.readTable(uri)
+                val existing = container.contacts.contacts
+                val keys = existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.filter { it.isNotEmpty() }.toSet()
+                val names = existing.map { it.displayName.trim() }.toSet()
+                plan = ImportPlanner.plan(table, keys, names)
+                fileInfo = "${container.importer.displayName(uri)}（$kind）"
+            } catch (e: com.dendentel.app.importer.XlsxReader.FormatException) {
+                error = e.message
+            } catch (e: Exception) {
+                error = "ファイルを読み込めませんでした。CSV（UTF-8 または Shift_JIS）か Excel（.xlsx）か確認してください。"
+            }
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) load(uri) }
+    var sampleText by remember { mutableStateOf<String?>(null) }
+    val sampleSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val text = sampleText
+        if (uri != null && text != null) {
+            scope.launch {
+                info = try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    }
+                    "見本 CSV を保存しました。"
+                } catch (e: Exception) {
+                    "保存に失敗しました。"
+                }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        TextButton(onClick = onClose, enabled = progress < 0) { Text("← 電話帳に戻る") }
+        Text("連絡先の一括登録（CSV / Excel）", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "1 行目を見出し（名前・フリガナ・会社・部署・電話番号・メール・住所・メモ・グループ・タグ）にしてください。" +
+                "電話番号の列はいくつあっても構いません。登録前に内容を確認できます。",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(
+                onClick = {
+                    picker.launch(
+                        arrayOf(
+                            "text/csv", "text/comma-separated-values", "text/plain", "text/tab-separated-values",
+                            "application/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            "application/vnd.ms-excel", "application/octet-stream",
+                        )
+                    )
+                },
+                enabled = progress < 0,
+                modifier = Modifier.testTag("import_pick"),
+            ) { Text("ファイルを選ぶ") }
+            OutlinedButton(onClick = { sampleText = ImportPlanner.sampleCsv(); sampleSaver.launch("連絡先_見本.csv") }) { Text("見本 CSV を保存") }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+
+        val p = plan
+        if (p != null) {
+            Spacer(Modifier.height(8.dp))
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(fileInfo, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (p.headerDetected) "見出し：" + p.columns.joinToString("、") { (f, h) -> "$h→${f.label}" }
+                        else "見出しが見つからないため、1 列目＝名前、2 列目＝電話番号、3 列目＝会社として読みました",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    LabeledRow("新規登録", "${p.count(Status.NEW)} 件")
+                    LabeledRow("既存と重複（登録しない）", "${p.count(Status.DUPLICATE_EXISTING)} 件")
+                    LabeledRow("ファイル内で重複（登録しない）", "${p.count(Status.DUPLICATE_IN_FILE)} 件")
+                    LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
+                    if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
+                    if (p.truncated) Text("${ImportPlanner.MAX_ROWS} 行を超える分は読み込んでいません。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
+                    Text("連絡許可は「未確認」で登録されます（自動発信の対象にはなりません）。", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (progress >= 0) {
+                Text("登録中… $progress / ${p.toImport.size}")
+                LinearProgressIndicator(progress = { if (p.toImport.isEmpty()) 1f else progress.toFloat() / p.toImport.size }, modifier = Modifier.fillMaxWidth())
+            } else {
+                Button(
+                    onClick = {
+                        if (!container.importer.hasPermission()) request(arrayOf(Manifest.permission.WRITE_CONTACTS)) else confirming = true
+                    },
+                    enabled = p.toImport.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("import_confirm"),
+                ) { Text(if (container.importer.hasPermission()) "${p.toImport.size} 件を電話帳に登録…" else "連絡先の書き込みを許可する") }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("すべて") })
+                Status.entries.forEach { s -> FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text(s.label.substringBefore("（")) }) }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                items(p.rows.filter { filter == null || it.status == filter }, key = { it.rowNumber }) { r ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Badge(
+                                r.status.label.substringBefore("（"),
+                                when (r.status) { Status.NEW -> SmsColor; Status.ERROR -> WarnColor; else -> TestColor },
+                            )
+                            Text("${r.rowNumber} 行目", style = MaterialTheme.typography.labelSmall)
+                            if (r.warnings.isNotEmpty()) Text("⚠", color = UnknownColor)
+                        }
+                        Text(r.contact.name.ifEmpty { "（名前なし）" } + if (r.contact.company.isNotEmpty()) "（${r.contact.company}）" else "", style = MaterialTheme.typography.bodyMedium)
+                        if (r.contact.phones.isNotEmpty()) Text(r.contact.phones.joinToString("  "), style = MaterialTheme.typography.bodySmall)
+                        if (r.contact.groups.isNotEmpty()) Text("グループ：" + r.contact.groups.joinToString("、"), style = MaterialTheme.typography.bodySmall)
+                        r.warnings.forEach { Text("⚠ $it", color = UnknownColor, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        } else {
+            SectionTitle("これまでの一括登録")
+            if (batches.isEmpty()) Text("まだありません。", style = MaterialTheme.typography.bodySmall)
+            val f = remember { DateTimeFormatter.ofPattern("MM/dd HH:mm") }
+            batches.forEach { b ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${Instant.ofEpochMilli(b.createdAt).atZone(DayRange.JST).format(f)}  ${b.count} 件", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { undoTarget = b.batchId }, modifier = Modifier.testTag("import_undo")) { Text("取り消す") }
+                }
+            }
+        }
+    }
+
+    if (confirming) {
+        val p = plan
+        if (p != null) {
+            ConfirmDialog(
+                title = "電話帳に登録します",
+                body = "${p.toImport.size} 件を端末の電話帳に新しく登録します。\n" +
+                    "重複・エラーの ${p.rows.size - p.toImport.size} 件は登録しません。\n" +
+                    "登録後も「これまでの一括登録」から取り消せます。",
+                confirmLabel = "登録する",
+                onConfirm = {
+                    confirming = false
+                    progress = 0
+                    container.scope.launch {
+                        val r = container.importer.import(p.toImport) { n -> progress = n }
+                        container.contacts.refresh()
+                        progress = -1
+                        plan = null
+                        info = "${r.created} 件を登録しました。" + if (r.failed > 0) "（${r.failed} 件は登録に失敗）" else ""
+                    }
+                },
+                onDismiss = { confirming = false },
+            )
+        }
+    }
+    undoTarget?.let { id ->
+        ConfirmDialog(
+            title = "一括登録を取り消します",
+            body = "この一括登録で作成した連絡先を端末の電話帳から削除します。登録後に編集した内容も消えます。",
+            confirmLabel = "取り消す",
+            onConfirm = {
+                undoTarget = null
+                container.scope.launch {
+                    val n = container.importer.undo(id)
+                    container.contacts.refresh()
+                    info = "$n 件を削除しました。"
+                }
+            },
+            onDismiss = { undoTarget = null },
+        )
+    }
+}

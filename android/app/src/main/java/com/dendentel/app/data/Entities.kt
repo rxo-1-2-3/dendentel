@@ -142,3 +142,13 @@ data class AuditEvent(
     val action: String,
     val detail: String = "",
 )
+
+/** 一括登録で作成した端末の連絡先（取り消し用）。 */
+@Entity(tableName = "import_records")
+data class ImportRecord(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val batchId: String,
+    val rawContactId: Long,
+    val displayName: String,
+    val createdAt: Long,
+)

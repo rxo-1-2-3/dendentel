@@ -1,0 +1,103 @@
+package com.dendentel.app.importer
+
+import com.dendentel.app.importer.ImportPlanner.Field
+import com.dendentel.app.importer.ImportPlanner.Status
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 架空のデータのみ使用。 */
+class ImportPlannerTest {
+
+    private fun table(csv: String) = CsvReader.parse(csv)
+
+    @Test
+    fun detectsHeaders() {
+        assertEquals(Field.NAME, ImportPlanner.detectField("氏名"))
+        assertEquals(Field.FURIGANA, ImportPlanner.detectField("フリガナ"))
+        assertEquals(Field.COMPANY, ImportPlanner.detectField("会社名"))
+        assertEquals(Field.COMPANY, ImportPlanner.detectField("Company Name"))
+        assertEquals(Field.DEPARTMENT, ImportPlanner.detectField("部署名"))
+        assertEquals(Field.PHONE, ImportPlanner.detectField("携帯電話番号"))
+        assertEquals(Field.PHONE, ImportPlanner.detectField("TEL"))
+        assertEquals(Field.EMAIL, ImportPlanner.detectField("メールアドレス"))
+        assertEquals(Field.ADDRESS, ImportPlanner.detectField("住所"))
+        assertEquals(Field.MEMO, ImportPlanner.detectField("備考"))
+        assertEquals(Field.GROUP, ImportPlanner.detectField("グループ"))
+        assertEquals(Field.LAST_NAME, ImportPlanner.detectField("姓"))
+        assertEquals(Field.FIRST_NAME, ImportPlanner.detectField("名"))
+        assertNull(ImportPlanner.detectField("郵便番号"))
+        assertNull(ImportPlanner.detectField("FAX番号"))
+        assertNull(ImportPlanner.detectField("誕生日"))
+    }
+
+    @Test
+    fun plansNewDuplicateAndErrorRows() {
+        val t = table(
+            "名前,会社,電話番号,電話番号2,グループ\n" +
+                "山田 太郎,サンプル社,090-0000-0001,03-0000-0001,既存顧客\n" +   // 新規
+                "既存さん,,080-1111-1111,,\n" +                                 // 既存と重複
+                "山田 太郎(重複),,+81 90 0000 0001,,\n" +                         // ファイル内重複（+81 表記）
+                ",,070-0000-0003,,\n" +                                          // 名前なし → エラー
+                ",会社だけ,,,\n" +                                               // 会社名を名前に（番号なし）
+                "佐藤,,9000000002,,見込み客、既存顧客\n"                          // 先頭 0 補正
+        )
+        val plan = ImportPlanner.plan(t, existingNumberKeys = setOf("08011111111"), existingNames = emptySet())
+        assertTrue(plan.headerDetected)
+        assertEquals(listOf(Status.NEW, Status.DUPLICATE_EXISTING, Status.DUPLICATE_IN_FILE, Status.ERROR, Status.NEW, Status.NEW), plan.rows.map { it.status })
+        assertEquals(listOf("090-0000-0001", "03-0000-0001"), plan.rows[0].contact.phones)
+        assertEquals(listOf("既存顧客"), plan.rows[0].contact.groups)
+        assertEquals(2, plan.rows[0].rowNumber)
+        assertEquals("会社だけ", plan.rows[4].contact.name)
+        assertTrue(plan.rows[4].warnings.any { it.contains("会社名を名前") })
+        assertEquals(listOf("09000000002"), plan.rows[5].contact.phones)
+        assertEquals(listOf("見込み客", "既存顧客"), plan.rows[5].contact.groups)
+        assertEquals(3, plan.toImport.size)
+    }
+
+    @Test
+    fun combinesLastAndFirstName() {
+        val plan = ImportPlanner.plan(table("姓,名,電話\n山田,太郎,090-0000-0001\n"), emptySet(), emptySet())
+        assertEquals("山田 太郎", plan.rows[0].contact.name)
+    }
+
+    @Test
+    fun noHeaderFallsBackToNamePhoneCompany() {
+        val plan = ImportPlanner.plan(table("山田,090-0000-0001,サンプル社\n佐藤,080-0000-0002,\n"), emptySet(), emptySet())
+        assertFalse(plan.headerDetected)
+        assertEquals(2, plan.rows.size)
+        assertEquals("サンプル社", plan.rows[0].contact.company)
+        assertEquals(1, plan.rows[0].rowNumber)
+    }
+
+    @Test
+    fun stripsExportApostropheAndSplitsMultipleNumbers() {
+        val (p, w) = ImportPlanner.cleanPhones(Cell("'+81 90 0000 0001 / 03-0000-0002"))
+        assertEquals(listOf("+81 90 0000 0001", "03-0000-0002"), p)
+        assertTrue(w.isEmpty())
+    }
+
+    @Test
+    fun warnsOnSpecialNumbersButKeepsThem() {
+        val (p, w) = ImportPlanner.cleanPhones(Cell("110"))
+        assertEquals(listOf("110"), p)
+        assertTrue(w.single().contains("緊急・特殊"))
+    }
+
+    @Test
+    fun duplicateByNameWhenNoNumber() {
+        val plan = ImportPlanner.plan(table("名前,メモ\n既存さん,a\n新人,b\n新人,c\n"), emptySet(), setOf("既存さん"))
+        assertEquals(listOf(Status.DUPLICATE_EXISTING, Status.NEW, Status.DUPLICATE_IN_FILE), plan.rows.map { it.status })
+    }
+
+    @Test
+    fun sampleCsvIsImportable() {
+        val (text, _) = CsvReader.decode(ImportPlanner.sampleCsv().toByteArray(Charsets.UTF_8))
+        val plan = ImportPlanner.plan(CsvReader.parse(text), emptySet(), emptySet())
+        assertEquals(2, plan.toImport.size)
+        assertEquals("ヤマダ タロウ", plan.rows[0].contact.furigana)
+        assertEquals(listOf("taro@example.com"), plan.rows[0].contact.emails)
+    }
+}

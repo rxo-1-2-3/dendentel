@@ -211,6 +211,7 @@ private fun SettingsSection(container: AppContainer) {
     SectionTitle("権限")
     val perms = listOf(
         Manifest.permission.READ_CONTACTS to "連絡先の読み取り（電話帳表示）",
+        Manifest.permission.WRITE_CONTACTS to "連絡先の書き込み（CSV / Excel 一括登録）",
         Manifest.permission.CALL_PHONE to "電話をかける（直接発信・自動発信）",
         Manifest.permission.READ_PHONE_STATE to "電話の状態（通話終了の検知・回線一覧）",
         Manifest.permission.SEND_SMS to "SMS の送信",
@@ -276,7 +277,7 @@ private fun UnsupportedSection() {
         "本人番号の認証（F13 の一部）" to "SMS 認証だけでは番号通知の権限は得られません。回線は端末の SIM のみ選べます。",
         "標準電話アプリ・SMS アプリへの置き換え（Q-043）" to "独立型/置換型/切替型が未確定のため、現在は独立型です。",
         "留守番電話・人の応答の自動判定（F05 の一部）" to "回線接続は人の応答と同じではありません（C-4）。結果は利用者が入力します。",
-        "VCF/Excel 入出力・重複統合（F03）" to "候補（未採用）のため未実装です。連絡先の登録・編集・削除は端末の連絡先アプリで行います。",
+        "VCF 入出力・重複の統合（F03 の一部）" to "CSV / Excel（.xlsx）からの一括登録は対応済み。VCF・旧 Excel（.xls）・重複した連絡先の統合（上書き）は未対応です（重複は登録しない扱い）。",
     )
     items.forEach { (t, b) -> InfoCard(t, b) }
 }

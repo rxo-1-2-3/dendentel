@@ -7,6 +7,8 @@
       RCS・VoIP・標準電話アプリ役割（ROLE_DIALER/ROLE_SMS）は未対応のため宣言しない。
     -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- CSV / Excel からの一括登録用（登録の確認画面で要求） -->
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
