@@ -1,6 +1,6 @@
 ## 12. 現在のディレクトリと構築予定
 
-現状：要求仕様書のみ確認済み。ソースコード、Gitリポジトリ、実機のファイル一覧は未確認。以下は新規構築時の推奨ツリーであり、既存ファイルではない。名称・分割は暫定。
+現状：2026-11-29 にリポジトリ `dendentel`（ブランチ `TEL`）を確認。**実在するファイル一覧は本節末尾「現在の実ディレクトリ」を参照**。以下のツリーは新規構築時の推奨であり、現時点の実ファイルではない。名称・分割は暫定で、実リポジトリ名（dendentel）と不一致（所見 A-1/A-2 参照）。
 
 ```text
 communication-suite/
@@ -115,3 +115,40 @@ communication-suite/
 ├── infra/compose.yaml
 └── .github/workflows/ci.yml
 ```
+
+## 12b. 現在の実ディレクトリ（2026-11-29 時点・確認済み）
+
+リポジトリ：`dendentel` / ブランチ：`TEL`（開発用）。アプリ本体ソースは未作成。
+
+```text
+dendentel/
+├── README.md                 # 「-Kun / すごい電話帳」
+├── SECURITY.md               # ※GitHub デフォルトテンプレートのまま（所見 A-4）
+├── AGENTS.md                 # 本作業で追加：AI 共通開発ルール
+├── CLAUDE.md                 # 本作業で追加：Claude 向けガイド
+├── .gitignore                # 本作業で追加：秘密情報・鍵・個人情報除外
+└── docs/
+    ├── README.md
+    ├── requirements.md
+    ├── requirements_Q001_Q050.md
+    ├── architecture.md
+    ├── technology_stack.md
+    ├── permissions.md
+    ├── feature_matrix.md
+    ├── file_catalog.md
+    ├── directory_tree.md
+    ├── error_catalog.md
+    ├── fact_check.md
+    ├── security.md
+    ├── preparation.md
+    ├── development_roadmap.md
+    ├── test_plan.md
+    ├── review_findings.md        # 本作業で追加：矛盾/不足/ファクトチェック
+    ├── master_ledger.md          # 本作業で追加：一元管理台帳（Q-049）
+    └── tech_verification_plan.md # 本作業で追加：技術検証ゲートとロードマップ
+```
+
+### 実態との不整合メモ（§12 の推奨ツリー vs 実態）
+- **A-1**：推奨ツリーの root 名 `communication-suite/`・package `com.example.communications` は実リポジトリ名 `dendentel`・README「-Kun」と不一致。正式名/applicationId は未確定。
+- **A-2**：推奨ツリーの `docs/` はハイフン名（`feature-matrix.md` 等）＋`release.md` を挙げるが、実ファイルはアンダースコア名で `release.md` は不在、逆に `requirements_Q001_Q050.md`/`fact_check.md`/`preparation.md`/`technology_stack.md`/`development_roadmap.md` 等が未記載。
+- 命名規約（ハイフン/アンダースコア）とツリー更新はユーザー承認後に統一する。本メモでは実態を優先して記録し、推奨ツリーは削除せず保持。

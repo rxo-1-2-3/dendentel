@@ -1,0 +1,58 @@
+# === 秘密情報・鍵（絶対にコミットしない） ===
+local.properties
+.env
+*.env
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.pem
+secrets/
+**/google-services.json
+**/service-account*.json
+*.token
+tokens/
+
+# === 個人情報・実データ ===
+*contacts*.csv
+*contacts*.vcf
+real_numbers*.csv
+exports/
+
+# === Android / Gradle ===
+.gradle/
+build/
+captures/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+local.properties
+
+# === Android Studio / IntelliJ ===
+.idea/
+*.iml
+.navigation/
+
+# === Python（server / mcp） ===
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# === Node / TypeScript（desktop） ===
+node_modules/
+dist/
+*.tsbuildinfo
+.npm/
+
+# === OS / エディタ ===
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
