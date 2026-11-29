@@ -39,3 +39,10 @@
 **暫定値**：表示名・applicationId・JDK/AGP/Gradle/Kotlin 版・SDK 版（AP-01〜AP-04 は未確定のまま）
 **確認**：実発信・実送信コードなし（CALL_PHONE/SEND_SMS 未宣言）。ローカル環境では Google Maven に接続できずビルド未実施。
 ビルド・単体テストの結果は GitHub Actions の実行結果で確認する（未確認のものを PASS にしない）。実機 POC-001 は未実施。
+
+## 2026-11-29 / ブランチ feature/g1-contacts-minimal-apk 第2弾（PR #1・未マージ）
+
+**種別**：feat / test / ci / docs（ユーザー承認：2026-11-29「仕様書に書いてあることを可能な限り実行してテスト」）
+**追加**：android/ の各機能（data/automation/telephony/messaging/export/stats/template/ui 等）、単体テスト 5 種、エミュレーター画面テスト、docs/implementation_status.md
+**変更**：.github/workflows/android-build.yml（エミュレーター試験ジョブ追加）、AndroidManifest.xml（CALL_PHONE/READ_PHONE_STATE/SEND_SMS/READ_CALL_LOG を追加、全て実行時に要求）、CHANGELOG.md
+**確認**：初期テストモード。CI のテストはテストモードのみで実発信・実送信なし。実機 POC は全て未実施。

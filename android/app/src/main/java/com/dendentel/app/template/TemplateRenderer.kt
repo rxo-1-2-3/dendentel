@@ -8,6 +8,7 @@ package com.dendentel.app.template
 object TemplateRenderer {
 
     val PLACEHOLDERS = listOf("{名前}", "{会社}")
+    private val PATTERN = Regex("\\{名前\\}|\\{会社\\}")
 
     sealed interface Result {
         data class Ok(val text: String) : Result
@@ -18,8 +19,8 @@ object TemplateRenderer {
         val values = mapOf("{名前}" to name.trim(), "{会社}" to company.trim())
         val missing = values.filter { (k, v) -> body.contains(k) && v.isEmpty() }.keys.toList()
         if (missing.isNotEmpty()) return Result.Missing(missing)
-        var text = body
-        values.forEach { (k, v) -> text = text.replace(k, v) }
+        // 1 回の走査で置換する（差し込んだ値の中の記号を再展開しない）
+        val text = PATTERN.replace(body) { m -> values[m.value] ?: m.value }
         return Result.Ok(text)
     }
 }
