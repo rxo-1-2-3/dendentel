@@ -2,12 +2,19 @@
 
 現状：2026-11-29 にリポジトリ `dendentel`（ブランチ `TEL`）を確認。**実在するファイル一覧は本節末尾「現在の実ディレクトリ」を参照**。以下のツリーは新規構築時の推奨であり、現時点の実ファイルではない。名称・分割は暫定で、実リポジトリ名（dendentel）と不一致（所見 A-1/A-2 参照）。
 
+> 注（D-007）：構築予定ツリーのルート名は `dendentel/` に統一（旧案 `communication-suite/`）。package/applicationId は候補のみ（AP-02・decision_log.md §1）。
+
 ```text
-communication-suite/
+dendentel/                    # ルート＝リポジトリ名に統一
 ├── README.md
 ├── AGENTS.md
+├── CLAUDE.md
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── SECURITY.md
 ├── .gitignore
 ├── .env.example
+├── reports/                  # environment / progress / known_issues / change
 ├── docs/
 │   ├── requirements.md
 │   ├── architecture.md
@@ -34,7 +41,7 @@ communication-suite/
 │       └── src/
 │           ├── main/
 │           │   ├── AndroidManifest.xml
-│           │   ├── java/com/example/communications/
+│           │   ├── java/<applicationId候補>/   # 例 com/dendentel/app（AP-02 で確定）
 │           │   │   ├── MainActivity.kt
 │           │   │   ├── CommunicationApp.kt
 │           │   │   ├── ui/
@@ -123,10 +130,18 @@ communication-suite/
 ```text
 dendentel/
 ├── README.md                 # 「-Kun / すごい電話帳」
-├── SECURITY.md               # ※GitHub デフォルトテンプレートのまま（所見 A-4）
-├── AGENTS.md                 # 本作業で追加：AI 共通開発ルール
-├── CLAUDE.md                 # 本作業で追加：Claude 向けガイド
-├── .gitignore                # 本作業で追加：秘密情報・鍵・個人情報除外
+├── SECURITY.md               # 本プロジェクト用に整備（A-4 解消）
+├── AGENTS.md                 # AI 共通開発ルール
+├── CLAUDE.md                 # Claude 向けガイド
+├── CHANGELOG.md              # 変更履歴
+├── CONTRIBUTING.md           # 貢献ガイド
+├── .gitignore                # 秘密情報・鍵・個人情報除外
+├── .env.example              # 環境変数の雛形
+├── reports/
+│   ├── environment_report.md # 開発環境レポート（Part 5）
+│   ├── progress_report.md    # 進捗
+│   ├── known_issues.md       # 課題・承認待ち（AP）
+│   └── change_report.md      # 変更レポート
 └── docs/
     ├── README.md
     ├── requirements.md
@@ -134,18 +149,26 @@ dendentel/
     ├── architecture.md
     ├── technology_stack.md
     ├── permissions.md
+    ├── permission_matrix.md      # 権限×機能×配布方式
     ├── feature_matrix.md
     ├── file_catalog.md
     ├── directory_tree.md
-    ├── error_catalog.md
+    ├── error_catalog.md          # 既存（再作成せず流用）
     ├── fact_check.md
     ├── security.md
     ├── preparation.md
     ├── development_roadmap.md
+    ├── release.md                # リリース手順
     ├── test_plan.md
-    ├── review_findings.md        # 本作業で追加：矛盾/不足/ファクトチェック
-    ├── master_ledger.md          # 本作業で追加：一元管理台帳（Q-049）
-    └── tech_verification_plan.md # 本作業で追加：技術検証ゲートとロードマップ
+    ├── review_findings.md        # 矛盾/不足/ファクトチェック
+    ├── master_ledger.md          # 一元管理台帳（Q-049）
+    ├── tech_verification_plan.md # 技術検証ゲートとロードマップ
+    ├── decision_log.md           # 名称/ID/命名規約/参照関係/決定
+    ├── compatibility_matrix.md   # ツール版互換
+    ├── dependency_matrix.md      # 依存関係
+    ├── api_catalog.md            # EP カタログ
+    ├── database_catalog.md       # TBL カタログ
+    └── screen_catalog.md         # SCR カタログ
 ```
 
 ### 実態との不整合メモ（§12 の推奨ツリー vs 実態）

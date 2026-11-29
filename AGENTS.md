@@ -85,6 +85,14 @@ AI は格上げを提案はできるが、独断で実施しない。
 | tech_verification_plan.md | 技術検証ゲートと開発ロードマップ |
 | development_roadmap.md | 開発工程 |
 | security.md / preparation.md | 注意点・事前準備チェック |
+| decision_log.md | 名称・ID 体系・命名規約・参照関係・決定履歴 |
+| compatibility_matrix.md / dependency_matrix.md | ツール版互換・依存関係 |
+| permission_matrix.md | 権限×機能×配布方式の対応表（permissions.md を参照） |
+| api_catalog.md / database_catalog.md / screen_catalog.md | EP/TBL/SCR カタログ |
+| release.md | リリース手順（計画） |
+
+ルート：README.md / AGENTS.md / CLAUDE.md / CHANGELOG.md / CONTRIBUTING.md / SECURITY.md / .gitignore / .env.example。
+reports/：environment_report.md（環境）/ progress_report.md（進捗）/ known_issues.md（課題・承認待ち）/ change_report.md（変更）。
 
 ## 8. コミット規約
 

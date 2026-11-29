@@ -43,6 +43,15 @@
 | C-7 | F12 端末 OS 推定 | **[事実] 本質的に低精度** | Google People API は認証ユーザー本人の連絡先/プロフィールのみアクセス可。任意番号→アカウント/OS の逆引き公開 API は無い。Gmail/iCloud/RCS 対応は機種の証明にならない（RCS は Android/iPhone 両対応）。→「推定」に留め数値化しない方針は妥当。 |
 | C-8 | targetSdk 要件 | **[事実]** | Google Play は 2026-08-31 以降、新規・更新アプリに API 36（Android 16）を要求（API 35 期限は 2025-08-31）。直接配布なら Play 期限に非拘束だが OS 挙動は targetSdk 準拠。 |
 
+### 追加ファクトチェック（2026-11-29 第2回）
+
+| ID | 項目 | 判定 | 根拠（要点） |
+|---|---|---|---|
+| C-9 | フォアグラウンドサービス/バックグラウンド制限 | **[事実] 設計制約あり** | API34+ で FGS 種別宣言必須。`phoneCall` は MANAGE_OWN_CALLS/ROLE_DIALER、`microphone` は RECORD_AUDIO 付与＋BG 起動制限。Doze メンテナンス窓、while-in-use 権限 FGS は BG 起動不可（API31+）、Android15 で BOOT_COMPLETED 制限、Android16 でジョブ割当変更。→ 自動発信/VoIP は WorkManager 等で制約順守が必要。 |
+| C-10 | ROLE_DIALER / ROLE_SMS | **[事実]** | ROLE_DIALER＝発信手段＋通話履歴の提供（InCallService）。ROLE_SMS＝SMS アプリ要件＋BROADCAST_SMS/BROADCAST_WAP_PUSH の 2 受信機。いずれも RoleManager でユーザー同意。→ 標準置換型（Q-043）を選ぶ場合の前提。 |
+| C-11 | JDK/Gradle/AGP/Kotlin 互換 | **[事実]＋設計案** | AGP8.x は JDK17 必須。AGP8.13↔Gradle8.13、Gradle テスト範囲 AGP8.4〜8.13・Kotlin2.0〜2.2.20。推奨固定は compatibility_matrix.md（要承認 AP-03）。 |
+| C-12 | 最新 Android SDK / target 要件 | **[事実]** | 最新安定版は Android 16＝API 36。Play は 2026-08-31 以降、新規・更新に API 36 要求（直接配布は非拘束）。 |
+
 ### 実現可能性サマリ
 
 - **実装可能（権限・保存設計が前提）**：F01〜F04 電話帳・手動発信・履歴、F10 テンプレート、F17 日次集計・CSV、F20 API/MCP 基盤、F22 署名 APK。
