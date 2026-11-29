@@ -5,6 +5,7 @@ data class Contact(
     val id: Long,
     val displayName: String,
     val phoneNumbers: List<String>,
+    val company: String = "",
 )
 
 /** Android に依存しない純粋なロジック（単体テスト対象）。 */
@@ -14,12 +15,16 @@ object ContactMerger {
      * 連絡先 ID→名前 と (ID, 番号) の組を 1 件の連絡先にまとめる。
      * 名前の順序は保持し、同一連絡先内の重複番号（区切り記号違いを含む）は 1 つにまとめる。
      */
-    fun merge(names: Map<Long, String>, numbers: List<Pair<Long, String>>): List<Contact> {
+    fun merge(
+        names: Map<Long, String>,
+        numbers: List<Pair<Long, String>>,
+        companies: Map<Long, String> = emptyMap(),
+    ): List<Contact> {
         val byId = numbers.groupBy({ it.first }, { it.second })
         return names.map { (id, name) ->
             val distinct = byId[id].orEmpty()
                 .distinctBy { normalize(it) }
-            Contact(id = id, displayName = name, phoneNumbers = distinct)
+            Contact(id = id, displayName = name, phoneNumbers = distinct, company = companies[id].orEmpty())
         }
     }
 
@@ -30,6 +35,7 @@ object ContactMerger {
         val qDigits = normalize(q)
         return contacts.filter { c ->
             c.displayName.contains(q, ignoreCase = true) ||
+                c.company.contains(q, ignoreCase = true) ||
                 (qDigits.isNotEmpty() && c.phoneNumbers.any { normalize(it).contains(qDigits) })
         }
     }

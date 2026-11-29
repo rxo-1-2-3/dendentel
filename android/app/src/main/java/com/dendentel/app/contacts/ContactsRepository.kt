@@ -52,6 +52,25 @@ class ContactsRepository(private val resolver: ContentResolver) {
             }
         }
 
-        return ContactMerger.merge(names, numbers)
+        val companies = mutableMapOf<Long, String>()
+        resolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(
+                ContactsContract.Data.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Organization.COMPANY,
+            ),
+            "${ContactsContract.Data.MIMETYPE} = ?",
+            arrayOf(ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE),
+            null,
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
+            val compCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Organization.COMPANY)
+            while (cursor.moveToNext()) {
+                val company = cursor.getString(compCol)
+                if (!company.isNullOrBlank()) companies.putIfAbsent(cursor.getLong(idCol), company)
+            }
+        }
+
+        return ContactMerger.merge(names, numbers, companies)
     }
 }

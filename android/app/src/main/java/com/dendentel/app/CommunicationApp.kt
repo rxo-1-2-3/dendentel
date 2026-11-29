@@ -1,0 +1,45 @@
+package com.dendentel.app
+
+import android.app.Application
+import android.content.Context
+import com.dendentel.app.audit.AuditLogger
+import com.dendentel.app.automation.AutoDialController
+import com.dendentel.app.contacts.ContactsRepository
+import com.dendentel.app.contacts.ContactsStore
+import com.dendentel.app.data.AppDatabase
+import com.dendentel.app.lines.LineRepository
+import com.dendentel.app.messaging.MessageService
+import com.dendentel.app.messaging.SmsGateway
+import com.dendentel.app.settings.SettingsRepository
+import com.dendentel.app.telephony.CallStateMonitor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** アプリ全体で共有する部品の入れ物（簡易 DI）。 */
+class AppContainer(context: Context, inMemoryDb: Boolean = false) {
+    val appContext: Context = context.applicationContext
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val db = AppDatabase.create(appContext, inMemoryDb)
+    val settings = SettingsRepository(appContext)
+    val contacts = ContactsStore(ContactsRepository(appContext.contentResolver))
+    val lines = LineRepository(appContext)
+    val callMonitor = CallStateMonitor(appContext)
+    val audit = AuditLogger(db.audit())
+    val sms = SmsGateway(appContext)
+    val messages = MessageService(db, sms, lines, audit)
+    val autoDial = AutoDialController(appContext, db, settings, callMonitor, messages, audit, scope)
+}
+
+class CommunicationApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}
+
+val Context.appContainer: AppContainer
+    get() = (applicationContext as CommunicationApp).container

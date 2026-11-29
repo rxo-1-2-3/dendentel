@@ -2,13 +2,4 @@
 <resources>
     <!-- [暫定] 表示名は AP-01 で未確定。 -->
     <string name="app_name">dendentel（暫定）</string>
-    <string name="test_mode_banner">テストモード：発信・メッセージ送信機能は未実装です</string>
-    <string name="permission_rationale">端末の電話帳を表示するには「連絡先」へのアクセス許可が必要です。許可しない場合も他の動作には影響しません。</string>
-    <string name="permission_button">連絡先へのアクセスを許可する</string>
-    <string name="permission_denied">連絡先へのアクセスが許可されていません。端末の設定から許可できます。</string>
-    <string name="contacts_empty">表示できる連絡先がありません。</string>
-    <string name="contacts_count">連絡先 %1$d 件</string>
-    <string name="search_hint">名前・番号で検索</string>
-    <string name="no_number">（電話番号なし）</string>
-    <string name="load_error">連絡先の読み込みに失敗しました。</string>
 </resources>
