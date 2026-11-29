@@ -198,7 +198,7 @@ private fun SettingsSection(container: AppContainer) {
         Spacer(Modifier.padding(4.dp))
         Text(if (settings.testMode) "テストモード（実発信・実送信しない）" else "実発信モード")
     }
-    Text("初期値はテストモードです。実発信モードでも、発信・送信の前に毎回確認画面が出ます。", style = MaterialTheme.typography.bodySmall)
+    Text("初期値は実発信モードです（ユーザー指示 D-009）。発信・送信の前に毎回確認画面が出ます。試しに動かすだけのときはテストモードにしてください。", style = MaterialTheme.typography.bodySmall)
 
     SectionTitle("自動発信の条件（暫定値・未承認 AP-06）")
     NumberField("発信間隔（秒）", settings.intervalSec) { v -> container.settings.update { it.copy(intervalSec = v) } }

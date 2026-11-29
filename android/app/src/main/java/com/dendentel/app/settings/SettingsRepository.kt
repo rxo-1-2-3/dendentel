@@ -7,10 +7,10 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * アプリ設定。数値は全て [暫定] 値（AP-06 承認待ち）。無制限を初期値にしない。
- * テストモードは初期 ON（実発信・実送信しない）。
+ * テストモードは初期 OFF（2026-11-30 ユーザー指示 D-009）。実発信・実送信の前の確認画面は常に出す。
  */
 data class AppSettings(
-    val testMode: Boolean = true,
+    val testMode: Boolean = false,
     val intervalSec: Int = 30,
     val dailyCallLimit: Int = 30,
     val dailySmsLimit: Int = 30,
@@ -29,6 +29,10 @@ class SettingsRepository(context: Context) {
 
     private fun load(): AppSettings {
         val d = AppSettings()
+        // v0.1.0 までに保存されたテストモード ON を、ユーザー指示（D-009）により一度だけ解除する
+        if (prefs.getInt("defaultsVersion", 1) < 2) {
+            prefs.edit().putBoolean("testMode", false).putInt("defaultsVersion", 2).apply()
+        }
         return AppSettings(
             testMode = prefs.getBoolean("testMode", d.testMode),
             intervalSec = prefs.getInt("intervalSec", d.intervalSec),

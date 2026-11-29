@@ -8,7 +8,7 @@ import com.dendentel.app.ui.AppRoot
 import com.dendentel.app.ui.DendentelTheme
 
 /**
- * 起動画面。初期状態はテストモード（実発信・実送信しない）。
+ * 起動画面。初期状態は実発信モード（D-009）。発信・送信の前には毎回確認画面を出す。
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

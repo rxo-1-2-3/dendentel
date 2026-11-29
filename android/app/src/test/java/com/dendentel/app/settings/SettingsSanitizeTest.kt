@@ -8,7 +8,7 @@ class SettingsSanitizeTest {
     @Test
     fun defaultsAreSafe() {
         val d = AppSettings()
-        assertTrue("初期はテストモード", d.testMode)
+        assertTrue("初期は実発信モード（D-009）", !d.testMode)
         assertTrue(d.dailyCallLimit in 1..500)
         assertTrue(d.dailySmsLimit in 1..500)
     }
