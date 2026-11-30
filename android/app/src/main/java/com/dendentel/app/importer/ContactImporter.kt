@@ -12,7 +12,9 @@ import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds
 import androidx.core.content.ContextCompat
 import com.dendentel.app.audit.AuditLogger
+import com.dendentel.app.consent.ConsentBulk
 import com.dendentel.app.data.AppDatabase
+import com.dendentel.app.data.Consent
 import com.dendentel.app.data.ContactMeta
 import com.dendentel.app.data.GroupEntity
 import com.dendentel.app.data.GroupMember
@@ -141,7 +143,7 @@ class ContactImporter(
      * - 取り消し用の記録（import_records）はまとまりごとに保存する。途中でアプリが止まっても、登録済みの分は取り消せる。
      * - 想定外のエラーでも例外を外へ出さず、それまでの結果と理由を返す（アプリが落ちないようにする）。
      */
-    suspend fun import(rows: List<ImportPlanner.Row>, onProgress: (Int) -> Unit = {}): Result = withContext(Dispatchers.IO) {
+    suspend fun import(rows: List<ImportPlanner.Row>, consentAllowed: Boolean = false, onProgress: (Int) -> Unit = {}): Result = withContext(Dispatchers.IO) {
         val batchId = UUID.randomUUID().toString()
         var created = 0
         var done = 0
@@ -161,14 +163,18 @@ class ContactImporter(
                 created += records.size
 
                 // グループ・タグ（アプリ内の情報）。ここで失敗しても電話帳への登録自体は成功扱い。
-                val needsMeta = contacts.indices.filter { rawIds[it] != null && (contacts[it].groups.isNotEmpty() || contacts[it].tags.isNotEmpty()) }
+                val needsMeta = contacts.indices.filter { rawIds[it] != null && (consentAllowed || contacts[it].groups.isNotEmpty() || contacts[it].tags.isNotEmpty()) }
                 if (needsMeta.isNotEmpty()) {
                     val contactIds = runCatching { contactIdsOf(needsMeta.mapNotNull { rawIds[it] }) }.getOrDefault(emptyMap())
                     needsMeta.forEach { i ->
                         val contactId = contactIds[rawIds[i]] ?: return@forEach
                         val c = contacts[i]
                         runCatching {
-                            if (c.tags.isNotEmpty()) db.contactMeta().upsert(ContactMeta(contactId = contactId, tags = c.tags))
+                            if (c.tags.isNotEmpty() || consentAllowed) {
+                                db.contactMeta().upsert(
+                                    ContactMeta(contactId = contactId, tags = c.tags, consent = if (consentAllowed) Consent.ALLOWED else Consent.UNKNOWN)
+                                )
+                            }
                             c.groups.forEach { g ->
                                 val gid = groupIds[g] ?: db.groups().insert(GroupEntity(name = g)).also { groupIds[g] = it }
                                 db.groups().addMember(GroupMember(gid, contactId))
@@ -226,7 +232,7 @@ class ContactImporter(
         // 監査ログには例外の種類だけ残す（メッセージに個人情報が含まれる可能性があるため）
         audit.log(
             "CONTACT_IMPORT",
-            "一括登録 $created 件（未登録 $failed 件）保存先：${target?.label?.substringBefore("（") ?: "なし"}" +
+            "一括登録 $created 件（未登録 $failed 件）連絡許可：${if (consentAllowed) "許可" else "未確認"}・保存先：${target?.label?.substringBefore("（") ?: "なし"}" +
                 (lastError?.let { "・エラー種別 ${it.javaClass.simpleName}" } ?: ""),
         )
         Result(batchId, created, failed, error, target?.label.orEmpty())
@@ -308,6 +314,15 @@ class ContactImporter(
             }
         }
         return map
+    }
+
+    /** その一括登録で作った連絡先の連絡許可をまとめて変更する（拒否の連絡先は変更しない）。変更件数を返す。 */
+    suspend fun setBatchConsent(batchId: String, consent: String): Int = withContext(Dispatchers.IO) {
+        val rawIds = db.imports().byBatch(batchId).map { it.rawContactId }
+        val ids = contactIdsOf(rawIds).values
+        val n = ConsentBulk.set(db, ids, consent)
+        audit.log("CONSENT_BULK", "一括登録分の連絡許可を ${if (consent == Consent.ALLOWED) "許可" else "未確認"} に変更 $n 件")
+        n
     }
 
     /** 取り込みの取り消し：その取り込みで作成した連絡先だけを削除する。 */

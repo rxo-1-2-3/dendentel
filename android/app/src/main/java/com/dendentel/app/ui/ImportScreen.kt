@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -64,6 +65,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     var progress by remember { mutableIntStateOf(-1) }
     var filter by remember { mutableStateOf<Status?>(null) }
     var undoTarget by remember { mutableStateOf<String?>(null) }
+    var allowConsent by remember { mutableStateOf(false) }
+    var consentTarget by remember { mutableStateOf<String?>(null) }
     val batches by remember { container.db.imports().observeBatches() }.collectAsState(initial = emptyList())
     val request = rememberPermissionRequester { }
 
@@ -160,7 +163,16 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
                     if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
                     if (p.truncated) Text("${ImportPlanner.MAX_ROWS} 行を超える分は読み込んでいません。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
-                    Text("連絡許可は「未確認」で登録されます（自動発信の対象にはなりません）。", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowConsent, onCheckedChange = { allowConsent = it }, enabled = progress < 0, modifier = Modifier.testTag("import_allow_consent"))
+                        Text("連絡許可ありで登録する（自動発信の対象にする）", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(
+                        if (allowConsent) "相手から電話・SMS の許可を得ている名簿の場合だけ選んでください。「拒否」に設定した連絡先は変わりません。"
+                        else "連絡許可は「未確認」で登録されます（自動発信の対象にはなりません）。あとから「これまでの一括登録」やグループでまとめて許可できます。",
+                        color = if (allowConsent) WarnColor else MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
             if (progress >= 0) {
@@ -205,6 +217,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
             batches.forEach { b ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("${Instant.ofEpochMilli(b.createdAt).atZone(DayRange.JST).format(f)}  ${b.count} 件", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { consentTarget = b.batchId }, modifier = Modifier.testTag("import_consent")) { Text("連絡許可にする") }
                     TextButton(onClick = { undoTarget = b.batchId }, modifier = Modifier.testTag("import_undo")) { Text("取り消す") }
                 }
             }
@@ -220,6 +233,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 body = "${p.toImport.size} 件を端末の電話帳に新しく登録します。\n" +
                     "重複・エラーの ${p.rows.size - p.toImport.size} 件は登録しません。\n" +
                     "保存先：$targetLabel\n" +
+                    "連絡許可：${if (allowConsent) "許可あり（自動発信の対象になります）" else "未確認（自動発信の対象外）"}\n" +
                     "登録後も「これまでの一括登録」から取り消せます（保存先がアカウントの場合は、そのアカウントからも削除されます）。",
                 confirmLabel = "登録する",
                 onConfirm = {
@@ -227,7 +241,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     progress = 0
                     container.scope.launch {
                         try {
-                            val r = container.importer.import(p.toImport) { n -> progress = n }
+                            val r = container.importer.import(p.toImport, consentAllowed = allowConsent) { n -> progress = n }
                             plan = null
                             info = "${r.created} 件を登録しました。" + (if (r.target.isNotEmpty()) "保存先：${r.target}。" else "") +
                                 if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else ""
@@ -245,6 +259,29 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 onDismiss = { confirming = false },
             )
         }
+    }
+    consentTarget?.let { id ->
+        val count = batches.firstOrNull { it.batchId == id }?.count ?: 0
+        ConfirmDialog(
+            title = "まとめて連絡許可にします",
+            body = "この一括登録の $count 件を「連絡許可あり」にし、自動発信の対象にします。\n" +
+                "相手から電話・SMS の許可を得ている場合だけ実行してください。「拒否」の連絡先は変わりません。\n" +
+                "個別の変更は電話帳の連絡先詳細から、まとめて戻すときはグループから行えます。",
+            confirmLabel = "連絡許可にする",
+            onConfirm = {
+                consentTarget = null
+                container.scope.launch {
+                    info = try {
+                        "${container.importer.setBatchConsent(id, com.dendentel.app.data.Consent.ALLOWED)} 件を連絡許可にしました。"
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        "連絡許可の変更に失敗しました。"
+                    }
+                }
+            },
+            onDismiss = { consentTarget = null },
+        )
     }
     undoTarget?.let { id ->
         ConfirmDialog(

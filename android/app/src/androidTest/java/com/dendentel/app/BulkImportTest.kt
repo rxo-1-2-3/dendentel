@@ -75,6 +75,12 @@ class BulkImportTest {
         val group = c.db.groups().observeAll().first().first { it.name == "一括テスト群" }
         assertEquals(n / 10, c.db.groups().memberIds(group.id).size)
 
+        // まとめて連絡許可（一括登録分）
+        val sampleMetaBefore = c.db.contactMeta().get(sample.id)
+        assertTrue(sampleMetaBefore == null || sampleMetaBefore.consent == com.dendentel.app.data.Consent.UNKNOWN)
+        assertEquals(n, c.importer.setBatchConsent(result.batchId, com.dendentel.app.data.Consent.ALLOWED))
+        assertEquals(com.dendentel.app.data.Consent.ALLOWED, c.db.contactMeta().get(sample.id)?.consent)
+
         val t1 = System.currentTimeMillis()
         val deleted = c.importer.undo(result.batchId)
         Log.i("BulkImportTest", "undo $deleted in ${System.currentTimeMillis() - t1} ms")
@@ -84,5 +90,18 @@ class BulkImportTest {
         assertTrue(c.contacts.contacts.none { it.displayName.startsWith("Bulk") })
         c.db.groups().deleteMembersOf(group.id)
         c.db.groups().delete(group.id)
+    }
+
+    @Test
+    fun importWithConsentAllowedOption() = runBlocking {
+        val c = app.container
+        val table = com.dendentel.app.importer.CsvReader.parse("名前,電話番号\r\nConsentA,070-9700-0001\r\nConsentB,070-9700-0002\r\n")
+        val plan = ImportPlanner.plan(table, emptySet(), emptySet())
+        val result = c.importer.import(plan.toImport, consentAllowed = true)
+        assertEquals(2, result.created)
+        c.contacts.refresh()
+        val a = c.contacts.contacts.first { it.displayName == "ConsentA" }
+        assertEquals(com.dendentel.app.data.Consent.ALLOWED, c.db.contactMeta().get(a.id)?.consent)
+        assertEquals(2, c.importer.undo(result.batchId))
     }
 }

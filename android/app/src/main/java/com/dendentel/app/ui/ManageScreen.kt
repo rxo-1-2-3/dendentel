@@ -2,6 +2,9 @@
 
 package com.dendentel.app.ui
 
+import com.dendentel.app.consent.ConsentBulk
+import com.dendentel.app.data.Consent
+
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -87,6 +90,7 @@ private fun GroupsSection(container: AppContainer) {
     val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
     var newName by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<GroupEntity?>(null) }
+    var consentChange by remember { mutableStateOf<Pair<GroupEntity, String>?>(null) }
 
     SectionTitle("グループ")
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -107,6 +111,10 @@ private fun GroupsSection(container: AppContainer) {
                     Text("${members.count { it.groupId == g.id }} 人", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { deleting = g }) { Text("削除") }
                 }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = { consentChange = g to Consent.ALLOWED }, modifier = Modifier.testTag("group_consent_allow_${g.name}")) { Text("全員を連絡許可に") }
+                    OutlinedButton(onClick = { consentChange = g to Consent.UNKNOWN }) { Text("全員を未確認に戻す") }
+                }
                 Text("不在時の SMS テンプレート", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(selected = g.templateId == null, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = null)) } }, label = { Text("なし") })
@@ -116,6 +124,25 @@ private fun GroupsSection(container: AppContainer) {
                 }
             }
         }
+    }
+    consentChange?.let { (g, consent) ->
+        val n = members.count { it.groupId == g.id }
+        val allow = consent == Consent.ALLOWED
+        ConfirmDialog(
+            if (allow) "グループ全員を連絡許可にします" else "グループ全員を未確認に戻します",
+            if (allow) "「${g.name}」の $n 人を「連絡許可あり」にし、自動発信の対象にします。\n相手から電話・SMS の許可を得ている場合だけ実行してください。「拒否」の連絡先は変わりません。"
+            else "「${g.name}」の $n 人を「未確認」に戻し、自動発信の対象から外します。「拒否」の連絡先は変わりません。",
+            if (allow) "連絡許可にする" else "未確認に戻す",
+            onConfirm = {
+                consentChange = null
+                scope.launch {
+                    val ids = container.db.groups().memberIds(g.id)
+                    val changed = ConsentBulk.set(container.db, ids, consent)
+                    container.audit.log("CONSENT_BULK", "グループの連絡許可を ${if (allow) "許可" else "未確認"} に変更 $changed 件")
+                }
+            },
+            onDismiss = { consentChange = null },
+        )
     }
     deleting?.let { g ->
         ConfirmDialog(
