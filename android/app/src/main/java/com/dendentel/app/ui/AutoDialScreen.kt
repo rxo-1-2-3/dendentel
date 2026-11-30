@@ -89,6 +89,7 @@ private fun SetupSession(container: AppContainer) {
     var usedToday by remember { mutableStateOf(0) }
     val (refreshKey, refresh) = rememberRefreshKey()
     val request = rememberPermissionRequester { refresh() }
+    OnResume { refresh() }
 
     LaunchedEffect(refreshKey) {
         if (context.hasPermission(Manifest.permission.READ_CONTACTS)) container.contacts.refresh()
@@ -159,7 +160,7 @@ private fun SetupSession(container: AppContainer) {
     } else {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = lineId == null, onClick = { lineId = null }, label = { Text("端末の既定") })
-            lines.forEach { l -> FilterChip(selected = lineId == l.id, onClick = { lineId = l.id }, label = { Text(l.label) }) }
+            lines.filter { it.id != LineRepository.DEFAULT_ID }.forEach { l -> FilterChip(selected = lineId == l.id, onClick = { lineId = l.id }, label = { Text(l.label) }) }
         }
         Text("VoIP（090 番号の IP 電話）は未対応です（技術検証待ち）。", style = MaterialTheme.typography.bodySmall)
     }

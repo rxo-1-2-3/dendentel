@@ -49,11 +49,14 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
     val (refreshKey, refresh) = rememberRefreshKey()
     var logCounts by remember { mutableStateOf<CallLogReader.Counts?>(null) }
     var lineLabels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var lineDiag by remember { mutableStateOf("") }
     val request = rememberPermissionRequester { refresh() }
+    OnResume { refresh() }
 
     LaunchedEffect(refreshKey, today.size) {
         logCounts = withContext(Dispatchers.IO) { CallLogReader.count(context, from, to) }
         lineLabels = withContext(Dispatchers.IO) { container.lines.lines().map { it.label } }
+        if (lineLabels.isEmpty()) lineDiag = withContext(Dispatchers.IO) { container.lines.diagnostics() }
     }
 
     val out = today.filter { it.direction == Direction.OUTGOING }
@@ -109,6 +112,8 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
             OutlinedButton(onClick = { request(arrayOf(Manifest.permission.READ_PHONE_STATE)) }) { Text("電話の状態の読み取りを許可する") }
         } else if (lineLabels.isEmpty()) {
             Text("発信できる回線が見つかりません（SIM なし・回線無効：CALL_002）。")
+            Text(lineDiag, style = MaterialTheme.typography.bodySmall)
+            Text("SIM が入っている場合は、機内モード・SIM の有効化（設定 → ネットワーク → SIM）を確認してください。", style = MaterialTheme.typography.bodySmall)
         } else {
             lineLabels.forEach { Text("・$it") }
         }

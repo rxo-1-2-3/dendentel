@@ -189,6 +189,7 @@ private fun SettingsSection(container: AppContainer) {
     var confirmRealMode by remember { mutableStateOf(false) }
     val (refreshKey, refresh) = rememberRefreshKey()
     val request = rememberPermissionRequester { refresh() }
+    OnResume { refresh() }
 
     SectionTitle("モード")
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,7 +227,12 @@ private fun SettingsSection(container: AppContainer) {
     } }
     OutlinedButton(onClick = {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-    }) { Text("端末の設定で権限を変更・取り消す") }
+    }) { Text("アプリ情報を開く（権限の許可・変更・取り消し）") }
+    key(refreshKey) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && RESTRICTED_PERMISSIONS.any { !context.hasPermission(it) }) {
+            Text(restrictedSettingsSteps(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+        }
+    }
     Text("権限を取り消すと、その機能は停止します。標準の電話アプリ・SMS アプリへの置き換えは未対応（未確定 Q-043）。", style = MaterialTheme.typography.bodySmall)
 
     if (confirmRealMode) {

@@ -88,3 +88,9 @@
 - [MCP 仕様](https://modelcontextprotocol.io/)
 
 二次情報（補助・要一次裏取り）：[XDA: Google Messages hidden RCS API](https://www.xda-developers.com/google-messages-rcs-api-third-party-apps/)。
+
+## E. 実機テストで判明した制約（2026-11-30）
+- [事実] 一括登録が実機で全件失敗（v0.2.0）。[推測] 既定の保存先がクラウドの端末でアカウントなし作成が拒否された。対応：保存先を端末の既定に合わせる（v0.2.1）。参考：https://developer.android.com/identity/providers/contacts-provider/contacts-storage-locations（確認日 2026-11-30）
+- [事実] SIM ありで CALL_002。[推測] 機種により TelecomManager.getCallCapablePhoneAccounts が空。対応：SubscriptionManager・SIM 状態へフォールバックし診断を表示（v0.2.1）。[要検証] 実機で表示される診断内容。
+- [事実] 端末のアプリ権限画面で SMS 権限を許可できない。[推測] Android 13 以降のサイドロードアプリに対する「制限付き設定」。代替：アプリ情報 →︙→「制限付き設定を許可」の手順をアプリ内に表示。根本対応は Play 配布（SMS/通話履歴権限ポリシー審査あり）で、配布方式は未確定。
+

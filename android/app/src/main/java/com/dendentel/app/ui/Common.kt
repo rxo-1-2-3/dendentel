@@ -44,10 +44,79 @@ fun Context.hasPermission(permission: String) =
 /** 実行時権限の要求。戻り値の関数に権限名を渡すと要求ダイアログが出る。結果後に onResult が呼ばれる。 */
 @Composable
 fun rememberPermissionRequester(onResult: (Map<String, Boolean>) -> Unit = {}): (Array<String>) -> Unit {
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        onResult(it)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var blocked by remember { mutableStateOf<List<String>>(emptyList()) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        // 拒否されたうえに再度の確認も出せない＝「今後表示しない」または Android の制限付き設定。端末の設定へ案内する。
+        val activity = context.findActivity()
+        blocked = result.filter { (p, granted) ->
+            !granted && (activity == null || !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, p))
+        }.keys.toList()
+        onResult(result)
     }
+    if (blocked.isNotEmpty()) PermissionHelpDialog(blocked) { blocked = emptyList() }
     return { perms -> launcher.launch(perms) }
+}
+
+private fun Context.findActivity(): android.app.Activity? {
+    var c: Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+/** Android 13 以降、ストア以外から入れたアプリでは SMS・通話履歴の権限が「制限付き設定」になり、そのままでは許可できない。 */
+val RESTRICTED_PERMISSIONS = setOf(
+    android.Manifest.permission.SEND_SMS,
+    android.Manifest.permission.READ_CALL_LOG,
+)
+
+fun restrictedSettingsSteps(): String =
+    "【SMS・通話履歴が許可できない（灰色で押せない）とき】\n" +
+        "Android 13 以降では、Play ストア以外から入れたアプリの SMS・通話履歴の権限は「制限付き設定」になっています。次の手順で許可できます。\n" +
+        "1. 下の「アプリ情報を開く」を押す\n" +
+        "2. 「権限」→「SMS」（または「通話履歴」）を押す。「制限付き設定」の案内が出たら「OK」\n" +
+        "3. アプリ情報の画面に戻り、右上の「︙」→「制限付き設定を許可」を押す（画面ロックの確認が出ます）\n" +
+        "4. もう一度「権限」→「SMS」→「許可」を選ぶ\n" +
+        "※ メニューの名前や場所は機種によって少し違います。"
+
+fun Context.openAppDetails() {
+    startActivity(
+        android.content.Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package", packageName, null),
+        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+}
+
+@Composable
+fun PermissionHelpDialog(permissions: List<String>, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val restricted = android.os.Build.VERSION.SDK_INT >= 33 && permissions.any { it in RESTRICTED_PERMISSIONS }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("端末の設定で許可してください") },
+        text = {
+            Text(
+                "この画面からは許可できませんでした（以前「許可しない」を選んだか、Android の制限がかかっています）。\n\n" +
+                    if (restricted) restrictedSettingsSteps()
+                    else "「アプリ情報を開く」→「権限」から許可してください。",
+            )
+        },
+        confirmButton = { TextButton(onClick = { onDismiss(); context.openAppDetails() }) { Text("アプリ情報を開く") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+    )
+}
+
+/** 端末の設定から戻ってきたとき（画面の再開時）に呼ぶ。権限の表示を更新するため。 */
+@Composable
+fun OnResume(action: () -> Unit) {
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        action()
+        onPauseOrDispose { }
+    }
 }
 
 /** 権限の状態が変わったときに画面を更新するためのカウンター。 */
