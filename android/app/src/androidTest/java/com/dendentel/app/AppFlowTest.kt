@@ -83,13 +83,22 @@ class AppFlowTest {
     }
 
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 30_000) {
-        compose.waitUntil(timeout) {
-            compose.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
-        }
+        waitOrFail("text=\"$text\"") { compose.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun waitTag(tag: String, timeout: Long = 30_000) {
-        compose.waitUntil(timeout) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+        waitOrFail("tag=$tag") { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** 待ち合わせに失敗したとき、何を待っていたかと画面の状態（スクリーンショット・自動発信の状態）を失敗メッセージに残す。 */
+    private fun waitOrFail(what: String, timeout: Long = 30_000, condition: () -> Boolean) {
+        try {
+            compose.waitUntil(timeout, condition)
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            runCatching { screenshot("fail_" + what.filter { it.isLetterOrDigit() }.take(30)) }
+            val s = container.autoDial.session.value
+            throw AssertionError("待ち合わせ失敗: $what（自動発信: phase=${s?.phase} index=${s?.index} message=${s?.message}）", e)
+        }
     }
 
     @Before
