@@ -69,6 +69,7 @@ fun ContactsScreen(container: AppContainer) {
     val request = rememberPermissionRequester { granted = context.hasPermission(Manifest.permission.READ_CONTACTS) }
     var selectedId by remember { mutableStateOf<Long?>(null) }
     var showImport by remember { mutableStateOf(false) }
+    var showReview by remember { mutableStateOf(false) }
 
     if (!granted) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -83,6 +84,10 @@ fun ContactsScreen(container: AppContainer) {
 
     if (showImport) {
         ImportScreen(container, onClose = { showImport = false })
+        return
+    }
+    if (showReview) {
+        ConsentReviewScreen(container, onClose = { showReview = false })
         return
     }
 
@@ -141,6 +146,13 @@ fun ContactsScreen(container: AppContainer) {
                     }) { Text("＋ 新規登録") }
                     TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録") }
                     TextButton(onClick = { container.scope.launch { container.contacts.refresh() } }) { Text("再読込") }
+                }
+                val unknownCount = com.dendentel.app.consent.ConsentReview.unknownCount(st.contacts, metaMap)
+                if (unknownCount > 0) {
+                    OutlinedButton(
+                        onClick = { showReview = true },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("open_consent_review"),
+                    ) { Text("連絡許可が未確認の $unknownCount 件をまとめて確認する") }
                 }
                 if (shown.isEmpty()) {
                     Text("表示できる連絡先がありません。", Modifier.padding(16.dp))

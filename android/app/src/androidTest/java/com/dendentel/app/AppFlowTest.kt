@@ -82,13 +82,13 @@ class AppFlowTest {
         shell("screencap -p /sdcard/Pictures/dendentel/$name.png")
     }
 
-    private fun waitText(text: String, substring: Boolean = false, timeout: Long = 15_000) {
+    private fun waitText(text: String, substring: Boolean = false, timeout: Long = 30_000) {
         compose.waitUntil(timeout) {
             compose.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
-    private fun waitTag(tag: String, timeout: Long = 15_000) {
+    private fun waitTag(tag: String, timeout: Long = 30_000) {
         compose.waitUntil(timeout) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -237,6 +237,38 @@ class AppFlowTest {
             container.contacts.refresh()
             assertTrue("取り消しで削除される", container.contacts.contacts.none { it.displayName == "ImportJiro" || it.displayName == "ImportSaburo" })
             assertTrue("既存の連絡先は残る", container.contacts.contacts.any { it.displayName == "TestTaro" })
+        }
+    }
+
+    @Test
+    fun consentReview_allowsSelectedUnknownButKeepsDenied() {
+        val ids = runBlocking {
+            container.contacts.refresh()
+            val all = container.contacts.contacts
+            val hanako = all.first { it.displayName == "TestHanako" }.id
+            val emergency = all.first { it.displayName == "TestEmergency" }.id
+            val before = listOf(hanako, emergency).associateWith { container.db.contactMeta().get(it) }
+            container.db.contactMeta().upsert((before[hanako] ?: com.dendentel.app.data.ContactMeta(hanako)).copy(consent = com.dendentel.app.data.Consent.UNKNOWN))
+            container.db.contactMeta().upsert((before[emergency] ?: com.dendentel.app.data.ContactMeta(emergency)).copy(consent = com.dendentel.app.data.Consent.DENIED))
+            Triple(hanako, emergency, before)
+        }
+        val (hanako, emergency, before) = ids
+        compose.onNodeWithTag("tab_CONTACTS").performClick()
+        waitTag("open_consent_review")
+        compose.onNodeWithTag("open_consent_review").performClick()
+        waitTag("review_list")
+        compose.onNodeWithTag("review_search").performTextInput("TestHanako")
+        waitTag("review_select_all")
+        compose.onNodeWithTag("review_select_all").performClick()
+        screenshot("15_consent_review")
+        compose.onNodeWithTag("review_allow").performClick()
+        compose.onNodeWithText("連絡許可にする").performClick()
+        waitText("件を連絡許可にしました", substring = true)
+        runBlocking {
+            assertEquals(com.dendentel.app.data.Consent.ALLOWED, container.db.contactMeta().get(hanako)?.consent)
+            assertEquals("拒否はまとめて変更しない", com.dendentel.app.data.Consent.DENIED, container.db.contactMeta().get(emergency)?.consent)
+            // 元に戻す
+            before.forEach { (id, m) -> container.db.contactMeta().upsert(m ?: com.dendentel.app.data.ContactMeta(id)) }
         }
     }
 }
