@@ -99,7 +99,7 @@ class AppFlowTest {
             val s = container.autoDial.session.value
             val texts = runCatching {
                 compose.onAllNodes(hasText("件", substring = true)).fetchSemanticsNodes().mapNotNull {
-                    it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()
+                    it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString()
                 }.take(8)
             }.getOrDefault(emptyList())
             val db = runBlocking {
