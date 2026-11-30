@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
@@ -67,6 +69,13 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
 
     BackHandler(enabled = progress < 0) { onClose() }
 
+    // 登録中は画面を消さない（数千件の登録中に画面が消えて処理が止まるのを防ぐ）
+    val view = LocalView.current
+    DisposableEffect(progress >= 0) {
+        view.keepScreenOn = progress >= 0
+        onDispose { view.keepScreenOn = false }
+    }
+
     fun load(uri: Uri) {
         scope.launch {
             error = null; info = null; plan = null; filter = null
@@ -74,9 +83,12 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 if (container.contacts.state.value !is ContactsStore.State.Loaded) container.contacts.refresh()
                 val (table, kind) = container.importer.readTable(uri)
                 val existing = container.contacts.contacts
-                val keys = existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.filter { it.isNotEmpty() }.toSet()
-                val names = existing.map { it.displayName.trim() }.toSet()
-                plan = ImportPlanner.plan(table, keys, names)
+                // 数千行の判定は画面の処理と分けて行う（画面が固まらないように）
+                plan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val keys = existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.filter { it.isNotEmpty() }.toSet()
+                    val names = existing.map { it.displayName.trim() }.toSet()
+                    ImportPlanner.plan(table, keys, names)
+                }
                 fileInfo = "${container.importer.displayName(uri)}（$kind）"
             } catch (e: com.dendentel.app.importer.XlsxReader.FormatException) {
                 error = e.message
@@ -152,7 +164,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 }
             }
             if (progress >= 0) {
-                Text("登録中… $progress / ${p.toImport.size}")
+                Text("登録中… $progress / ${p.toImport.size}（終わるまでこの画面のままお待ちください）", modifier = Modifier.testTag("import_progress"))
                 LinearProgressIndicator(progress = { if (p.toImport.isEmpty()) 1f else progress.toFloat() / p.toImport.size }, modifier = Modifier.fillMaxWidth())
             } else {
                 Button(
@@ -212,11 +224,19 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     confirming = false
                     progress = 0
                     container.scope.launch {
-                        val r = container.importer.import(p.toImport) { n -> progress = n }
-                        container.contacts.refresh()
-                        progress = -1
-                        plan = null
-                        info = "${r.created} 件を登録しました。" + if (r.failed > 0) "（${r.failed} 件は登録に失敗）" else ""
+                        try {
+                            val r = container.importer.import(p.toImport) { n -> progress = n }
+                            plan = null
+                            info = "${r.created} 件を登録しました。" + if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else ""
+                            error = r.error
+                            container.contacts.refresh()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = "登録中にエラーが起きました。登録できた分は「これまでの一括登録」から取り消せます。"
+                        } finally {
+                            progress = -1
+                        }
                     }
                 },
                 onDismiss = { confirming = false },
@@ -231,9 +251,15 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
             onConfirm = {
                 undoTarget = null
                 container.scope.launch {
-                    val n = container.importer.undo(id)
-                    container.contacts.refresh()
-                    info = "$n 件を削除しました。"
+                    try {
+                        val n = container.importer.undo(id)
+                        info = "$n 件を削除しました。"
+                        container.contacts.refresh()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = "取り消し中にエラーが起きました。もう一度お試しください。"
+                    }
                 }
             },
             onDismiss = { undoTarget = null },

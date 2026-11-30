@@ -95,7 +95,8 @@ jobs:
           working-directory: android
           script: |
             adb shell settings put global window_animation_scale 0
-            ./gradlew --no-daemon connectedDebugAndroidTest || (adb pull /sdcard/Pictures/dendentel ../screenshots; exit 1)
+            ./gradlew --no-daemon connectedDebugAndroidTest || (adb logcat -d -s BulkImportTest:I; adb pull /sdcard/Pictures/dendentel ../screenshots; exit 1)
+            adb logcat -d -s BulkImportTest:I || true
             adb pull /sdcard/Pictures/dendentel ../screenshots || true
 
       - name: Upload screenshots
