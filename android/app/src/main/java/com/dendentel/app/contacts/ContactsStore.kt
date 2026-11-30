@@ -1,13 +1,9 @@
 package com.dendentel.app.contacts
 
-import android.util.Log
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 端末連絡先の読み込み結果を保持する。権限がない場合は Denied。 */
@@ -22,33 +18,17 @@ class ContactsStore(private val repository: ContactsRepository) {
 
     private val _state = MutableStateFlow<State>(State.NotLoaded)
     val state: StateFlow<State> = _state.asStateFlow()
-    private val mutex = Mutex()
 
     val contacts: List<Contact>
         get() = (state.value as? State.Loaded)?.contacts.orEmpty()
 
-    /**
-     * 連絡先を読み直す。
-     * - 同時に呼ばれても 1 回ずつ順番に読む（後から終わった古い読み込みで結果を上書きしない）。
-     * - 読み込み済みのときは、読み直しの間も前回の一覧を出したままにする（一瞬 0 件にならない）。
-     * - 画面切り替えなどで処理が取り消されたときは「失敗」にせず、前の状態に戻す。
-     */
-    suspend fun refresh() = mutex.withLock {
-        val previous = _state.value
-        if (previous !is State.Loaded) _state.value = State.Loading
-        try {
-            _state.value = State.Loaded(withContext(Dispatchers.IO) { repository.loadContacts() })
-        } catch (e: CancellationException) {
-            if (_state.value == State.Loading) _state.value = previous
-            throw e
+    suspend fun refresh() {
+        _state.value = State.Loading
+        _state.value = try {
+            State.Loaded(withContext(Dispatchers.IO) { repository.loadContacts() })
         } catch (e: Exception) {
-            // 個人情報を含む可能性があるため、例外の種類だけを記録する。
-            Log.w(TAG, "連絡先の読み込みに失敗: ${e.javaClass.simpleName}")
-            _state.value = State.Failed
+            // 個人情報を含む可能性があるため、例外内容は記録しない。
+            State.Failed
         }
-    }
-
-    private companion object {
-        const val TAG = "ContactsStore"
     }
 }

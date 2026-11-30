@@ -83,42 +83,19 @@ class AppFlowTest {
     }
 
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 30_000) {
-        waitOrFail("text=\"$text\"") { compose.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeout) {
+            compose.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun waitTag(tag: String, timeout: Long = 30_000) {
-        waitOrFail("tag=$tag") { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
-    }
-
-    /** 待ち合わせに失敗したとき、何を待っていたかと画面の状態（スクリーンショット・自動発信の状態）を失敗メッセージに残す。 */
-    private fun waitOrFail(what: String, timeout: Long = 30_000, condition: () -> Boolean) {
-        try {
-            compose.waitUntil(timeout, condition)
-        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-            runCatching { screenshot("fail_" + what.filter { it.isLetterOrDigit() }.take(30)) }
-            val s = container.autoDial.session.value
-            val texts = runCatching {
-                compose.onAllNodes(hasText("件", substring = true)).fetchSemanticsNodes().mapNotNull {
-                    it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString()
-                }.take(8)
-            }.getOrDefault(emptyList())
-            val db = runBlocking {
-                val groups = container.db.groups().observeAll().first()
-                val g = groups.firstOrNull { it.name == "テスト顧客" }
-                val members = g?.let { container.db.groups().memberIds(it.id) }.orEmpty()
-                val contacts = container.contacts.contacts.filter { it.displayName.startsWith("Test") }
-                "store=${container.contacts.state.value.javaClass.simpleName} total=${container.contacts.contacts.size} groups=${groups.map { it.name }} members=$members contacts=" +
-                    contacts.joinToString { "${it.displayName}#${it.id}:${it.phoneNumbers}" } +
-                    " metas=" + contacts.joinToString { "${it.id}=${runBlocking { container.db.contactMeta().get(it.id)?.consent }}" }
-            }
-            throw AssertionError("待ち合わせ失敗: $what（自動発信: phase=${s?.phase} message=${s?.message}）画面=$texts DB=$db", e)
-        }
+        compose.waitUntil(timeout) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Before
     fun setUp() {
         // テストモード固定・時間帯は終日・間隔最小（CI の時刻に依存させない）
-        container.settings.update { it.copy(testMode = true, windowStartHour = 0, windowEndHour = 24, intervalSec = 5, features = com.dendentel.app.settings.Features()) }
+        container.settings.update { it.copy(testMode = true, windowStartHour = 0, windowEndHour = 24, intervalSec = 5) }
         container.autoDial.stop("テスト開始前のリセット")
         compose.waitForIdle()
         container.autoDial.clear()
@@ -293,22 +270,5 @@ class AppFlowTest {
             // 元に戻す
             before.forEach { (id, m) -> container.db.contactMeta().upsert(m ?: com.dendentel.app.data.ContactMeta(id)) }
         }
-    }
-
-    @Test
-    fun featureSwitch_turnsOffSmsAndShowsUnusedPermissions() {
-        compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_2").performClick()
-        waitTag("feature_sms")
-        compose.onNodeWithTag("feature_sms").performScrollTo().performClick()
-        compose.waitUntil(10_000) { !container.settings.current.features.sms }
-        compose.onNodeWithTag("show_unused_permissions").performScrollTo().performClick()
-        waitText("PROCESS_OUTGOING_CALLS", substring = true)
-        screenshot("16_permissions")
-        runBlocking {
-            val r = container.messages.send(null, "架空", "09000000001", "テスト本文", null, testMode = true, dailyLimit = 30)
-            assertTrue("SMS オフなら送信もテスト記録もしない", r is com.dendentel.app.messaging.MessageService.Outcome.Refused)
-        }
-        container.settings.updateFeatures { it.copy(sms = true) }
     }
 }

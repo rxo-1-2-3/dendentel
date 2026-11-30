@@ -236,7 +236,31 @@ private fun SettingsSection(container: AppContainer) {
     NumberField("発信終了時刻（時）", settings.windowEndHour) { v -> container.settings.update { it.copy(windowEndHour = v) } }
     Text("上限 0 は「実行しない」になります（無制限にはなりません）。再発信は行いません。", style = MaterialTheme.typography.bodySmall)
 
-    PermissionsSection(container, refreshKey, refresh, request)
+    SectionTitle("権限")
+    val perms = listOf(
+        Manifest.permission.READ_CONTACTS to "連絡先の読み取り（電話帳表示）",
+        Manifest.permission.WRITE_CONTACTS to "連絡先の書き込み（CSV / Excel 一括登録）",
+        Manifest.permission.CALL_PHONE to "電話をかける（直接発信・自動発信）",
+        Manifest.permission.READ_PHONE_STATE to "電話の状態（通話終了の検知・回線一覧）",
+        Manifest.permission.SEND_SMS to "SMS の送信",
+        Manifest.permission.READ_CALL_LOG to "通話履歴の読み取り（今日の着信数・任意）",
+    )
+    key(refreshKey) { perms.forEach { (p, label) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (context.hasPermission(p)) Text("許可済み", color = SmsColor)
+            else TextButton(onClick = { request(arrayOf(p)) }) { Text("許可する") }
+        }
+    } }
+    OutlinedButton(onClick = {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }) { Text("アプリ情報を開く（権限の許可・変更・取り消し）") }
+    key(refreshKey) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && RESTRICTED_PERMISSIONS.any { !context.hasPermission(it) }) {
+            Text(restrictedSettingsSteps(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+        }
+    }
+    Text("権限を取り消すと、その機能は停止します。標準の電話アプリ・SMS アプリへの置き換えは未対応（未確定 Q-043）。", style = MaterialTheme.typography.bodySmall)
 
     if (confirmRealMode) {
         ConfirmDialog(

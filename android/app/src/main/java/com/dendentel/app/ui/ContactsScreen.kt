@@ -144,9 +144,7 @@ fun ContactsScreen(container: AppContainer) {
                             context.startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))
                         } catch (_: ActivityNotFoundException) { }
                     }) { Text("＋ 新規登録") }
-                    if (container.settings.current.features.contactImport) {
-                        TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録") }
-                    }
+                    TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録") }
                     TextButton(onClick = { container.scope.launch { container.contacts.refresh() } }) { Text("再読込") }
                 }
                 val unknownCount = com.dendentel.app.consent.ConsentReview.unknownCount(st.contacts, metaMap)
@@ -406,12 +404,6 @@ private fun SmsComposeDialog(
                     }
                     OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    // SMS 権限なしで使える代わりの方法：端末の SMS アプリに宛先と本文を入れて開く（送信ボタンは利用者が押す）。ACTION_SENDTO
-                    TextButton(enabled = body.isNotBlank(), onClick = {
-                        val ok = com.dendentel.app.messaging.SmsGateway.openSmsApp(context, number, body)
-                        container.scope.launch { container.audit.log("SMS_APP_OPENED", if (ok) "SMS アプリを開いた（送信は利用者の操作）" else "SMS アプリを開けなかった") }
-                        onDone(if (ok) "SMS アプリを開きました。送信は SMS アプリで行ってください（このアプリの履歴には残りません）。" else "SMS アプリを開けませんでした。")
-                    }, modifier = Modifier.testTag("sms_open_app")) { Text("SMS アプリで開く（権限なし）") }
                 }
             },
             confirmButton = { TextButton(enabled = body.isNotBlank(), onClick = { confirming = true }) { Text("確認へ") } },

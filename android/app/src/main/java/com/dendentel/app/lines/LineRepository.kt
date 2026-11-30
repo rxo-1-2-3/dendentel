@@ -24,7 +24,7 @@ import androidx.core.content.ContextCompat
  * 参考：[TelecomManager](https://developer.android.com/reference/android/telecom/TelecomManager)、
  * [SubscriptionManager](https://developer.android.com/reference/android/telephony/SubscriptionManager)（確認日 2026-11-30）
  */
-class LineRepository(private val context: Context, private val showNumbers: () -> Boolean = { false }) {
+class LineRepository(private val context: Context) {
 
     data class Line(val id: String, val label: String, val handle: PhoneAccountHandle?, val subId: Int? = null)
 
@@ -60,31 +60,6 @@ class LineRepository(private val context: Context, private val showNumbers: () -
         emptyList()
     }
 
-    fun hasNumberPermission() =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED
-
-    /**
-     * 機能スイッチ「自分の番号を表示」がオンで READ_PHONE_NUMBERS が許可されていれば、回線名に自分の番号を付ける。
-     * SIM に番号が書かれていない場合などは取得できない（その場合は付けない）。番号はログに出さない。
-     */
-    @SuppressLint("MissingPermission")
-    private fun withNumbers(list: List<Line>): List<Line> {
-        if (!showNumbers() || !hasNumberPermission()) return list
-        return list.map { l ->
-            val number = runCatching {
-                val subId = subscriptionIdFor(l)
-                if (Build.VERSION.SDK_INT >= 33 && subId != null) {
-                    context.getSystemService(SubscriptionManager::class.java).getPhoneNumber(subId)
-                } else {
-                    val tm = context.getSystemService(TelephonyManager::class.java)
-                    @Suppress("DEPRECATION")
-                    (if (subId != null) tm.createForSubscriptionId(subId) else tm).line1Number
-                }
-            }.getOrNull()?.takeIf { it.isNotBlank() }
-            if (number != null) l.copy(label = "${l.label}（$number）") else l
-        }
-    }
-
     private fun simReady(): Boolean = try {
         context.getSystemService(TelephonyManager::class.java).simState == TelephonyManager.SIM_STATE_READY
     } catch (e: Exception) {
@@ -93,8 +68,8 @@ class LineRepository(private val context: Context, private val showNumbers: () -
 
     fun lines(): List<Line> {
         if (hasPermission()) {
-            telecomLines().takeIf { it.isNotEmpty() }?.let { return withNumbers(it) }
-            subscriptionLines().takeIf { it.isNotEmpty() }?.let { return withNumbers(it) }
+            telecomLines().takeIf { it.isNotEmpty() }?.let { return it }
+            subscriptionLines().takeIf { it.isNotEmpty() }?.let { return it }
         }
         if (simReady()) return listOf(Line(DEFAULT_ID, "端末の既定の回線", null))
         return emptyList()

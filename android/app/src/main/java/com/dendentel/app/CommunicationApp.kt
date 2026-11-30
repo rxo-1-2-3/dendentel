@@ -23,14 +23,13 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val db = AppDatabase.create(appContext, inMemoryDb)
     val settings = SettingsRepository(appContext)
     val contacts = ContactsStore(ContactsRepository(appContext.contentResolver))
-    val lines = LineRepository(appContext, showNumbers = { settings.current.features.phoneNumbers })
+    val lines = LineRepository(appContext)
     val callMonitor = CallStateMonitor(appContext)
     val audit = AuditLogger(db.audit())
     val sms = SmsGateway(appContext)
-    val messages = MessageService(db, sms, lines, audit, smsEnabled = { settings.current.features.sms })
+    val messages = MessageService(db, sms, lines, audit)
     val importer = com.dendentel.app.importer.ContactImporter(appContext, db, audit)
     val autoDial = AutoDialController(appContext, db, settings, callMonitor, messages, audit, scope)
-    val effects = com.dendentel.app.effects.SessionEffects(appContext, settings, autoDial, scope)
 }
 
 class CommunicationApp : Application() {

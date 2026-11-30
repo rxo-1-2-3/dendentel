@@ -2,8 +2,6 @@
 
 package com.dendentel.app.ui
 
-import com.dendentel.app.security.BiometricGate
-
 import android.Manifest
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -91,7 +89,6 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     var lines by remember { mutableStateOf<List<LineRepository.Line>>(emptyList()) }
     var lineId by remember(settings.lineId) { mutableStateOf(settings.lineId) }
     var confirm by remember { mutableStateOf(false) }
-    var authError by remember { mutableStateOf<String?>(null) }
     var usedToday by remember { mutableStateOf(0) }
     val (refreshKey, refresh) = rememberRefreshKey()
     val request = rememberPermissionRequester { refresh() }
@@ -175,9 +172,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     SectionTitle("3. 応答なし（不在）のときの SMS")
     val groupTemplateId = groups.firstOrNull { it.id == source }?.templateId
     val template = templates.firstOrNull { it.id == groupTemplateId }
-    if (!settings.features.sms) {
-        Text("SMS 機能がオフのため、SMS は送りません（管理 → 設定 → 権限と機能）。", style = MaterialTheme.typography.bodySmall)
-    } else if (template == null) {
+    if (template == null) {
         Text("このグループにテンプレートが設定されていないため、SMS は送りません。（「管理」タブ → グループでテンプレートを設定できます）", style = MaterialTheme.typography.bodySmall)
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -198,7 +193,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
 
     Spacer(Modifier.height(16.dp))
     val needCall = !settings.testMode && !context.hasPermission(Manifest.permission.CALL_PHONE)
-    val needSms = !settings.testMode && settings.features.sms && smsOnNoAnswer && template != null && !context.hasPermission(Manifest.permission.SEND_SMS)
+    val needSms = !settings.testMode && smsOnNoAnswer && template != null && !context.hasPermission(Manifest.permission.SEND_SMS)
     if (needCall || needSms) {
         val perms = buildList {
             if (needCall) add(Manifest.permission.CALL_PHONE)
@@ -214,7 +209,6 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             modifier = Modifier.fillMaxWidth().testTag("auto_start"),
         ) { Text(if (settings.testMode) "確認して開始（テストモード）" else "確認して開始（実発信）") }
     }
-    authError?.let { Text(it, color = WarnColor) }
     Spacer(Modifier.height(24.dp))
 
     if (confirm) {
@@ -224,7 +218,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             FAVORITES -> "お気に入り"
             else -> groups.firstOrNull { it.id == source }?.name ?: "グループ"
         }
-        val sms = if (settings.features.sms && smsOnNoAnswer && template != null) AutoDialController.SmsPlan(template.name, template.body) else null
+        val sms = if (smsOnNoAnswer && template != null) AutoDialController.SmsPlan(template.name, template.body) else null
         ConfirmDialog(
             title = if (settings.testMode) "テストモードで開始します" else "実際に発信を開始します",
             body = buildString {
@@ -241,15 +235,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             onConfirm = {
                 confirm = false
                 container.settings.update { it.copy(lineId = lineId) }
-                val begin = { container.autoDial.start(title, targets, line, sms) }
-                // 機能スイッチ「指紋・顔認証」がオンなら、実発信の前に本人確認（テストモードでは不要）
-                if (!settings.testMode && settings.features.biometric) {
-                    val why = BiometricGate.availability(context)
-                    if (why != null) authError = "本人確認ができないため開始しません：$why（管理 → 設定 → 権限と機能 でオフにできます）"
-                    else BiometricGate.authenticate(context, "自動発信の開始") { ok, msg ->
-                        if (ok) { authError = null; begin() } else authError = "本人確認ができなかったため開始しませんでした" + (msg?.let { "（$it）" } ?: "")
-                    }
-                } else begin()
+                container.autoDial.start(title, targets, line, sms)
             },
             onDismiss = { confirm = false },
         )
