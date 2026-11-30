@@ -82,6 +82,25 @@ fun restrictedSettingsSteps(): String =
         "4. もう一度「権限」→「SMS」→「許可」を選ぶ\n" +
         "※ メニューの名前や場所は機種によって少し違います。"
 
+/**
+ * 「新しい連絡先の既定の保存先」を選ぶ画面を開く（Android 13 以降。端末の連絡帳アプリが対応している場合）。開けなければ端末の設定を開く。
+ * 参考：[ContactsContract.Settings.ACTION_SET_DEFAULT_ACCOUNT](https://developer.android.com/reference/android/provider/ContactsContract.Settings#ACTION_SET_DEFAULT_ACCOUNT)（確認日 2026-11-30）
+ */
+fun Context.openDefaultContactsAccountSettings() {
+    val intents = buildList {
+        if (android.os.Build.VERSION.SDK_INT >= 33) add(android.content.Intent(android.provider.ContactsContract.Settings.ACTION_SET_DEFAULT_ACCOUNT))
+        add(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
+    }
+    for (i in intents) {
+        try {
+            startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (e: android.content.ActivityNotFoundException) {
+            // 次の候補へ
+        }
+    }
+}
+
 fun Context.openAppDetails() {
     startActivity(
         android.content.Intent(

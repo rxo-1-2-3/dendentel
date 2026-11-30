@@ -256,7 +256,9 @@ class AppFlowTest {
 
         runBlocking {
             val batch = container.db.imports().observeBatches().first().first()
-            assertEquals(2, container.importer.undo(batch.batchId))
+            val undone = container.importer.undo(batch.batchId)
+            assertEquals(2, undone.deleted)
+            assertEquals(0, undone.remaining)
             container.contacts.refresh()
             assertTrue("取り消しで削除される", container.contacts.contacts.none { it.displayName == "ImportJiro" || it.displayName == "ImportSaburo" })
             assertTrue("既存の連絡先は残る", container.contacts.contacts.any { it.displayName == "TestTaro" })

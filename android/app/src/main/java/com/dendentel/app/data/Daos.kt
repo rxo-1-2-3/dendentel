@@ -133,6 +133,13 @@ interface ImportDao {
     @Query("DELETE FROM import_records WHERE batchId = :batchId")
     suspend fun deleteBatch(batchId: String)
 
+    /** 電話帳から消えた連絡先の記録だけを消す（消えずに残ったものは記録を残し、もう一度取り消せるようにする）。 */
+    @Query("DELETE FROM import_records WHERE rawContactId IN (:rawIds)")
+    suspend fun deleteByRawIds(rawIds: List<Long>)
+
+    @Query("SELECT rawContactId FROM import_records")
+    suspend fun allRawIds(): List<Long>
+
     @Query("SELECT batchId, MIN(createdAt) AS createdAt, COUNT(*) AS count FROM import_records GROUP BY batchId ORDER BY createdAt DESC")
     fun observeBatches(): Flow<List<ImportBatchSummary>>
 }

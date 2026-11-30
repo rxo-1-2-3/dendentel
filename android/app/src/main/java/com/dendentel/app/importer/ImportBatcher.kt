@@ -13,9 +13,9 @@ object ImportBatcher {
     const val MAX_OPS = 400
     const val MAX_CHARS = 100_000
 
-    /** 1 件の連絡先を登録するのに必要な操作数（raw contact 1 + 名前 1 + 電話・メール・会社・住所・メモ）。 */
+    /** 1 件の連絡先を登録するのに必要な操作数（raw contact 1 + 名前 1 + このアプリの印 1 + 電話・メール・会社・住所・メモ）。 */
     fun opsFor(c: ImportPlanner.ParsedContact): Int =
-        2 + c.phones.size + c.emails.size +
+        3 + c.phones.size + c.emails.size +
             (if (c.company.isNotEmpty() || c.department.isNotEmpty()) 1 else 0) +
             (if (c.address.isNotEmpty()) 1 else 0) +
             (if (c.memo.isNotEmpty()) 1 else 0)

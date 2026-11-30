@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -69,13 +71,18 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     var consentTarget by remember { mutableStateOf<String?>(null) }
     val batches by remember { container.db.imports().observeBatches() }.collectAsState(initial = emptyList())
     val request = rememberPermissionRequester { }
+    var cleanupBusy by remember { mutableStateOf(false) }
+    var undoProgress by remember { mutableIntStateOf(-1) }
+    val busy = progress >= 0 || cleanupBusy || undoProgress >= 0
+    // 端末の「新しい連絡先の既定の保存先」がクラウドか（Android 16 以降のみ分かる）
+    val cloudDefault = remember { container.importer.cloudDefaultAccountName() }
 
-    BackHandler(enabled = progress < 0) { onClose() }
+    BackHandler(enabled = !busy) { onClose() }
 
-    // 登録中は画面を消さない（数千件の登録中に画面が消えて処理が止まるのを防ぐ）
+    // 登録・削除中は画面を消さない（数千件の処理中に画面が消えて処理が止まるのを防ぐ）
     val view = LocalView.current
-    DisposableEffect(progress >= 0) {
-        view.keepScreenOn = progress >= 0
+    DisposableEffect(busy) {
+        view.keepScreenOn = busy
         onDispose { view.keepScreenOn = false }
     }
 
@@ -120,8 +127,23 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        TextButton(onClick = onClose, enabled = progress < 0) { Text("← 電話帳に戻る") }
+        TextButton(onClick = onClose, enabled = !busy) { Text("← 電話帳に戻る") }
         Text("連絡先の一括登録（CSV / Excel）", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "一括登録した連絡先は、この端末の中だけに保存します。Google などのアカウントには保存しません。",
+            style = MaterialTheme.typography.bodySmall,
+            color = SmsColor,
+        )
+        if (cloudDefault != null) {
+            Text(
+                "注意：この端末の「新しい連絡先の保存先」は $cloudDefault になっています。端末内への登録が断られた場合は、" +
+                    "保存先を「この端末」に変えてからもう一度お試しください。また、Google の「デバイスの連絡先をバックアップと同期」がオンだと、" +
+                    "端末内の連絡先も Google に移されることがあります。",
+                style = MaterialTheme.typography.bodySmall,
+                color = WarnColor,
+            )
+            TextButton(onClick = { context.openDefaultContactsAccountSettings() }) { Text("保存先の設定を開く") }
+        }
         Text(
             "1 行目を見出し（名前・フリガナ・会社・部署・電話番号・メール・住所・メモ・グループ・タグ）にしてください。" +
                 "電話番号の列はいくつあっても構いません。登録前に内容を確認できます。",
@@ -138,7 +160,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         )
                     )
                 },
-                enabled = progress < 0,
+                enabled = !busy,
                 modifier = Modifier.testTag("import_pick"),
             ) { Text("ファイルを選ぶ") }
             OutlinedButton(onClick = { sampleText = ImportPlanner.sampleCsv(); sampleSaver.launch("連絡先_見本.csv") }) { Text("見本 CSV を保存") }
@@ -211,30 +233,52 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 }
             }
         } else {
-            SectionTitle("これまでの一括登録")
-            if (batches.isEmpty()) Text("まだありません。", style = MaterialTheme.typography.bodySmall)
-            val f = remember { DateTimeFormatter.ofPattern("MM/dd HH:mm") }
-            batches.forEach { b ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${Instant.ofEpochMilli(b.createdAt).atZone(DayRange.JST).format(f)}  ${b.count} 件", modifier = Modifier.weight(1f))
-                    TextButton(onClick = { consentTarget = b.batchId }, modifier = Modifier.testTag("import_consent")) { Text("連絡許可にする") }
-                    TextButton(onClick = { undoTarget = b.batchId }, modifier = Modifier.testTag("import_undo")) { Text("取り消す") }
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                SectionTitle("これまでの一括登録")
+                if (batches.isEmpty()) {
+                    Text(
+                        "まだありません。（アプリを入れ直すと、この一覧は消えます。その場合は下の「一括登録した連絡先を削除」から探せます）",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
+                val f = remember { DateTimeFormatter.ofPattern("MM/dd HH:mm") }
+                batches.forEach { b ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${Instant.ofEpochMilli(b.createdAt).atZone(DayRange.JST).format(f)}  ${b.count} 件", modifier = Modifier.weight(1f))
+                        TextButton(onClick = { consentTarget = b.batchId }, enabled = !busy, modifier = Modifier.testTag("import_consent")) { Text("連絡許可にする") }
+                        TextButton(
+                            onClick = {
+                                if (!container.importer.hasPermission() || !container.importer.canRead()) {
+                                    request(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS))
+                                } else {
+                                    undoTarget = b.batchId
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.testTag("import_undo"),
+                        ) { Text("取り消す") }
+                    }
+                }
+                if (undoProgress >= 0) {
+                    Text("取り消し中… $undoProgress 件（終わるまでこの画面のままお待ちください）")
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                ImportCleanupSection(container, enabled = !busy, onBusyChange = { cleanupBusy = it })
             }
         }
     }
 
     if (confirming) {
         val p = plan
-        val targetLabel = remember { container.importer.targetLabel() }
         if (p != null) {
             ConfirmDialog(
                 title = "電話帳に登録します",
                 body = "${p.toImport.size} 件を端末の電話帳に新しく登録します。\n" +
                     "重複・エラーの ${p.rows.size - p.toImport.size} 件は登録しません。\n" +
-                    "保存先：$targetLabel\n" +
+                    "保存先：この端末の中だけ（Google などのアカウントには保存しません。保存できないときは何も登録せずに止めます）\n" +
                     "連絡許可：${if (allowConsent) "許可あり（自動発信の対象になります）" else "未確認（自動発信の対象外）"}\n" +
-                    "登録後も「これまでの一括登録」から取り消せます（保存先がアカウントの場合は、そのアカウントからも削除されます）。",
+                    "登録後も「これまでの一括登録」や「一括登録した連絡先を削除」から削除できます。\n" +
+                    "登録中に電話をかけたり SMS を送ったりすることはありません。",
                 confirmLabel = "登録する",
                 onConfirm = {
                     confirming = false
@@ -243,7 +287,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         try {
                             val r = container.importer.import(p.toImport, consentAllowed = allowConsent) { n -> progress = n }
                             plan = null
-                            info = "${r.created} 件を登録しました。" + (if (r.target.isNotEmpty()) "保存先：${r.target}。" else "") +
+                            info = "${r.created} 件をこの端末の中に登録しました。" +
                                 if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else ""
                             error = r.error
                             container.contacts.refresh()
@@ -286,19 +330,25 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     undoTarget?.let { id ->
         ConfirmDialog(
             title = "一括登録を取り消します",
-            body = "この一括登録で作成した連絡先を端末の電話帳から削除します。登録後に編集した内容も消えます。",
+            body = "この一括登録で作成した連絡先を電話帳から削除します。登録後に編集した内容も消えます。\n" +
+                "Google などのアカウントに入っていた場合は、同期でそのアカウントからも削除されます。\n" +
+                "削除後に、本当に消えたかを確かめて結果を表示します。消えずに残ったものは、もう一度取り消せます。",
             confirmLabel = "取り消す",
             onConfirm = {
                 undoTarget = null
+                undoProgress = 0
                 container.scope.launch {
                     try {
-                        val n = container.importer.undo(id)
-                        info = "$n 件を削除しました。"
+                        val r = container.importer.undo(id) { n -> undoProgress = n }
+                        info = r.message
+                        error = null
                         container.contacts.refresh()
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        error = "取り消し中にエラーが起きました。もう一度お試しください。"
+                        error = "取り消し中にエラーが起きました（${e.javaClass.simpleName}）。もう一度お試しください。"
+                    } finally {
+                        undoProgress = -1
                     }
                 }
             },

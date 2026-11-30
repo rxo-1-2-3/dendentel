@@ -145,7 +145,7 @@ fun ContactsScreen(container: AppContainer) {
                         } catch (_: ActivityNotFoundException) { }
                     }) { Text("＋ 新規登録") }
                     if (container.settings.current.features.contactImport) {
-                        TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録") }
+                        TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録・削除") }
                     }
                     TextButton(onClick = { container.scope.launch { container.contacts.refresh() } }) { Text("再読込") }
                 }

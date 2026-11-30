@@ -19,6 +19,9 @@ import com.dendentel.app.data.ContactMeta
 import com.dendentel.app.data.GroupEntity
 import com.dendentel.app.data.GroupMember
 import com.dendentel.app.data.ImportRecord
+import com.dendentel.app.importer.ImportCleanup.Account
+import com.dendentel.app.importer.ImportCleanup.Candidate
+import com.dendentel.app.importer.ImportCleanup.DeleteResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -28,9 +31,14 @@ import java.util.UUID
 
 /**
  * 取り込み計画を端末の電話帳（Contacts Provider）へ登録する。WRITE_CONTACTS が必要。
- * - 端末の既定の保存先（Google 等のアカウントまたは端末内）に作成する。保存先は [candidateTargets] の順に試す。
- * - 作成した連絡先は import_records に記録し、取り込み単位で取り消せる。
- * - グループ・タグはアプリ内の情報として設定。連絡許可は設定しない（未確認のまま）。
+ * - **端末内（ローカル）だけに保存する**（2026-11-30 ユーザー決定 D-013）。Google などのクラウドアカウントには保存しない。
+ *   v0.2.1〜v0.3.1 は「端末の既定の保存先」に保存していたため、既定が Google の端末では 5000 件が Google に同期され、
+ *   連絡先を読めるほかのアプリ（Signal など）からも見える状態になった（2026-11-30 利用者報告）。
+ *   端末内に保存できない場合は、ほかの保存先に切り替えず、何も登録せずに中断して理由を返す。
+ * - 登録した連絡先には「このアプリで登録した」印（[ImportCleanup.MARKER_MIME]）を付ける。アプリを入れ直しても探して削除できる。
+ * - 作成した連絡先は import_records にも記録し、取り込み単位で取り消せる。
+ * - グループ・タグはアプリ内の情報として設定。連絡許可は既定では設定しない（未確認のまま）。
+ * - 発信・SMS 送信は一切行わない（BulkImportTest で確認）。
  */
 class ContactImporter(
     private val context: Context,
@@ -88,68 +96,75 @@ class ContactImporter(
         uri.lastPathSegment.orEmpty()
     }
 
-    /** created：登録できた件数、failed：登録できなかった件数、error：中断・失敗の理由（画面表示用）、target：保存先。 */
-    data class Result(val batchId: String, val created: Int, val failed: Int, val error: String? = null, val target: String = "")
+
+    fun canRead() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    /** created：登録できた件数、failed：登録できなかった件数、error：中断・失敗の理由（画面表示用）、notLocal：端末内以外に入ってしまった件数。 */
+    data class Result(
+        val batchId: String,
+        val created: Int,
+        val failed: Int,
+        val error: String? = null,
+        val notLocal: Int = 0,
+    )
+
+    /** 端末内（ローカル）の保存先。Android 11 以降は機種ごとの「端末内」アカウント（多くは null）を使う。 */
+    fun localAccount(): Account =
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Account(
+                    ContactsContract.RawContacts.getLocalAccountType(context),
+                    ContactsContract.RawContacts.getLocalAccountName(context),
+                )
+            } catch (t: Throwable) {
+                Account(null, null)
+            }
+        } else {
+            Account(null, null)
+        }
+
+    private fun isLocal(a: Account, local: Account): Boolean = (a.type == null && a.name == null) || a == local
 
     /**
-     * 連絡先の保存先（アカウント）。specify=false はアカウント欄を指定しない（端末の既定の保存先に任せる）。
-     *
-     * v0.2.0 では常に「アカウントなし（ACCOUNT_TYPE/NAME = null）」で登録していたが、既定の保存先が
-     * Google 等のクラウドアカウントに設定された端末では、端末内（ローカル）への作成が拒否され全件失敗しうる
-     * （2026-11-30 実機で 5000 件全件失敗の報告）。公式資料では、既定がクラウドの場合はクラウドに作成し、
-     * ローカルや SIM には作成しないよう求めている。
+     * 端末の「新しい連絡先の既定の保存先」がクラウド（Google 等）なら、そのアカウント名を返す（Android 16 以降のみ取得できる）。
+     * 既定がクラウドの端末では、端末内への登録が拒否される、または後から Google に移される可能性がある。
      * 参考：[Manage contact storage locations](https://developer.android.com/identity/providers/contacts-provider/contacts-storage-locations)（確認日 2026-11-30）
      */
-    data class Target(val type: String?, val name: String?, val label: String, val specify: Boolean)
-
-    /** 試す順番の保存先。1) 端末の既定（Android 16 以降で取得できる場合）、2) 指定なし、3) アカウントなし（旧動作）。 */
-    fun candidateTargets(): List<Target> {
-        val list = mutableListOf<Target>()
-        if (Build.VERSION.SDK_INT >= 36) {
-            try {
-                val d = ContactsContract.RawContacts.DefaultAccount.getDefaultAccountForNewContacts(resolver)
-                val local = Target(
-                    ContactsContract.RawContacts.getLocalAccountType(context), ContactsContract.RawContacts.getLocalAccountName(context),
-                    "端末内", true,
-                )
-                when (d.state) {
-                    ContactsContract.RawContacts.DefaultAccount.DefaultAccountAndState.DEFAULT_ACCOUNT_STATE_CLOUD ->
-                        d.account?.let { list += Target(it.type, it.name, "端末の既定の保存先（${it.name}）", true) }
-                    // SIM は容量・項目が少ないため使わず、端末内に保存する
-                    ContactsContract.RawContacts.DefaultAccount.DefaultAccountAndState.DEFAULT_ACCOUNT_STATE_SIM,
-                    ContactsContract.RawContacts.DefaultAccount.DefaultAccountAndState.DEFAULT_ACCOUNT_STATE_LOCAL -> list += local
-                    else -> Unit
-                }
-            } catch (t: Throwable) {
-                // 取得できない端末では次の候補へ
+    fun cloudDefaultAccountName(): String? {
+        if (Build.VERSION.SDK_INT < 36) return null
+        return try {
+            val d = ContactsContract.RawContacts.DefaultAccount.getDefaultAccountForNewContacts(context.contentResolver)
+            if (d.state == ContactsContract.RawContacts.DefaultAccount.DefaultAccountAndState.DEFAULT_ACCOUNT_STATE_CLOUD) {
+                d.account?.name ?: "クラウドのアカウント"
+            } else {
+                null
             }
+        } catch (t: Throwable) {
+            null
         }
-        list += Target(null, null, "端末の既定の保存先", false)
-        list += Target(null, null, "端末内（アカウントなし）", true)
-        return list.distinctBy { Triple(it.type, it.name, it.specify) }
     }
-
-    /** 確認画面に出す保存先の説明。 */
-    fun targetLabel(): String = candidateTargets().first().label
 
     private fun describe(e: Throwable?): String =
         if (e == null) "不明" else e.javaClass.simpleName + (e.message?.let { "：" + it.take(160) } ?: "")
 
     /**
-     * 連絡先をまとめて登録する（数千件対応）。
-     * - 最初の 1 件で保存先（[candidateTargets]）を順に試し、書き込めた保存先で残りを登録する。どれもだめなら理由を返して中断。
-     * - [ImportBatcher] の上限で分割し、まとまりごとに applyBatch で書き込む（1 件ずつより大幅に速い）。
+     * 連絡先をまとめて登録する（数千件対応）。保存先は端末内だけ。
+     * - 最初の 1 件を端末内に登録し、本当に端末内に入ったかを確かめる。入らなければ（拒否・別のアカウントに入った）その 1 件を消して中断。
+     * - [ImportBatcher] の上限で分割し、まとまりごとに applyBatch で書き込む。
      * - まとまりの書き込みが失敗したら、そのまとまりだけ 1 件ずつ登録し直し、失敗した行だけを「失敗」に数える。
      * - 取り消し用の記録（import_records）はまとまりごとに保存する。途中でアプリが止まっても、登録済みの分は取り消せる。
-     * - 想定外のエラーでも例外を外へ出さず、それまでの結果と理由を返す（アプリが落ちないようにする）。
+     * - 最後に、登録した全件が端末内にあるかを確かめ、端末内以外に入ったものがあれば件数を返す（画面で削除を案内する）。
      */
     suspend fun import(rows: List<ImportPlanner.Row>, consentAllowed: Boolean = false, onProgress: (Int) -> Unit = {}): Result = withContext(Dispatchers.IO) {
         val batchId = UUID.randomUUID().toString()
+        val local = localAccount()
         var created = 0
         var done = 0
         var error: String? = null
         var lastError: Throwable? = null
-        var target: Target? = null
+        var notLocal = 0
+        val createdIds = mutableListOf<Long>()
         try {
             val groupIds = mutableMapOf<String, Long>()
             db.groups().observeAll().first().forEach { groupIds[it.name] = it.id }
@@ -161,6 +176,7 @@ class ContactImporter(
                 }
                 if (records.isNotEmpty()) db.imports().insertAll(records)
                 created += records.size
+                createdIds += records.map { it.rawContactId }
 
                 // グループ・タグ（アプリ内の情報）。ここで失敗しても電話帳への登録自体は成功扱い。
                 val needsMeta = contacts.indices.filter { rawIds[it] != null && (consentAllowed || contacts[it].groups.isNotEmpty() || contacts[it].tags.isNotEmpty()) }
@@ -184,42 +200,51 @@ class ContactImporter(
                 }
             }
 
-            // 1) 最初の 1 件で保存先を決める
+            // 1) 最初の 1 件で、端末内に保存できるかを確かめる
             val first = rows.firstOrNull()?.contact
+            var ok = first == null
             if (first != null) {
-                for (cand in candidateTargets()) {
-                    try {
-                        val id = insertContacts(listOf(first), cand).single()
-                        target = cand
+                try {
+                    val id = insertContacts(listOf(first), local, batchId).single()
+                    val acc = accountsOf(listOf(id))[id]
+                    if (acc != null && isLocal(acc, local)) {
                         record(listOf(first), listOf(id))
-                        break
-                    } catch (e: Exception) {
-                        lastError = e
+                        ok = true
+                    } else {
+                        // 端末内以外（Google など）に入った：すぐに消して中断する
+                        runCatching { deleteIds(listOf(id)) }
+                        error = "端末内に保存できなかったため、登録を中止しました（${acc?.label ?: "保存先を確認できません"}に入ろうとしました）。" + LOCAL_HELP
                     }
+                } catch (e: Exception) {
+                    lastError = e
+                    error = "端末内に保存できなかったため、登録を中止しました（${describe(e)}）。" + LOCAL_HELP
                 }
                 done = 1
                 onProgress(done)
             }
-            val t = target
-            if (first != null && t == null) {
-                error = "電話帳に書き込めませんでした。理由：${describe(lastError)}"
-            } else if (t != null) {
-                // 2) 残りをまとめて登録
+
+            // 2) 残りをまとめて登録
+            if (ok) {
                 for (chunk in ImportBatcher.chunks(rows.drop(1)) { it.contact }) {
                     ensureActive()
                     val contacts = chunk.map { it.contact }
                     val rawIds: List<Long?> = try {
-                        insertContacts(contacts, t)
+                        insertContacts(contacts, local, batchId)
                     } catch (e: Exception) {
                         lastError = e
                         contacts.map { c ->
-                            try { insertContacts(listOf(c), t).single() } catch (e2: Exception) { lastError = e2; null }
+                            try { insertContacts(listOf(c), local, batchId).single() } catch (e2: Exception) { lastError = e2; null }
                         }
                     }
                     record(contacts, rawIds)
                     done += chunk.size
                     onProgress(done)
                 }
+            }
+
+            // 3) 全件が端末内にあるか確かめる
+            if (createdIds.isNotEmpty()) {
+                notLocal = accountsOf(createdIds).values.count { !isLocal(it, local) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -229,29 +254,32 @@ class ContactImporter(
         }
         val failed = rows.size - created
         if (error == null && failed > 0) error = "登録できなかった理由（最後のエラー）：${describe(lastError)}"
+        if (notLocal > 0) {
+            error = (error?.let { "$it\n" } ?: "") +
+                "$notLocal 件が端末内以外（Google など）に入っています。下の「一括登録した連絡先を削除」から削除してください。"
+        }
         // 監査ログには例外の種類だけ残す（メッセージに個人情報が含まれる可能性があるため）
         audit.log(
             "CONTACT_IMPORT",
-            "一括登録 $created 件（未登録 $failed 件）連絡許可：${if (consentAllowed) "許可" else "未確認"}・保存先：${target?.label?.substringBefore("（") ?: "なし"}" +
+            "一括登録 $created 件（未登録 $failed 件）連絡許可：${if (consentAllowed) "許可" else "未確認"}・保存先：端末内" +
+                (if (notLocal > 0) "・端末内以外 $notLocal 件" else "") +
                 (lastError?.let { "・エラー種別 ${it.javaClass.simpleName}" } ?: ""),
         )
-        Result(batchId, created, failed, error, target?.label.orEmpty())
+        Result(batchId, created, failed, error, notLocal)
     }
 
-    /** 複数の連絡先を 1 回の applyBatch で登録し、それぞれの raw contact ID を返す。 */
-    private fun insertContacts(contacts: List<ImportPlanner.ParsedContact>, target: Target): List<Long> {
+    /** 複数の連絡先を 1 回の applyBatch で端末内に登録し、それぞれの raw contact ID を返す。 */
+    private fun insertContacts(contacts: List<ImportPlanner.ParsedContact>, local: Account, batchId: String): List<Long> {
         val ops = ArrayList<ContentProviderOperation>()
         val starts = mutableListOf<Int>()
+        val now = System.currentTimeMillis().toString()
         contacts.forEach { c ->
             val start = ops.size
             starts += start
             ops += ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI)
-                .apply {
-                    if (target.specify) {
-                        withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, target.type)
-                        withValue(ContactsContract.RawContacts.ACCOUNT_NAME, target.name)
-                    }
-                }
+                // 保存先を必ず「端末内」と明示する（指定しないと端末の既定＝Google などに入るため）
+                .withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, local.type)
+                .withValue(ContactsContract.RawContacts.ACCOUNT_NAME, local.name)
                 .withYieldAllowed(start > 0) // 連絡先の切れ目で区切りを入れる（Contacts Provider の操作数上限対策）
                 .build()
             fun data(mime: String) = ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI)
@@ -261,6 +289,11 @@ class ContactImporter(
             ops += data(CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)
                 .withValue(CommonDataKinds.StructuredName.DISPLAY_NAME, c.name)
                 .apply { if (c.furigana.isNotEmpty()) withValue(CommonDataKinds.StructuredName.PHONETIC_NAME, c.furigana) }
+                .build()
+            // このアプリで一括登録した印（アプリを入れ直しても探して削除できるように）
+            ops += data(ImportCleanup.MARKER_MIME)
+                .withValue(ContactsContract.Data.DATA1, batchId)
+                .withValue(ContactsContract.Data.DATA2, now)
                 .build()
             c.phones.forEach { p ->
                 val mobile = Regex("^0[789]0").containsMatchIn(ImportPlanner.numberKey(p))
@@ -299,6 +332,160 @@ class ContactImporter(
         }
     }
 
+    private fun placeholders(n: Int) = List(n) { "?" }.joinToString(",")
+
+    /** 削除されていない raw contact の保存先（アカウント）を引く。 */
+    private fun accountsOf(rawIds: List<Long>): Map<Long, Account> {
+        val map = mutableMapOf<Long, Account>()
+        rawIds.chunked(500).forEach { part ->
+            resolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_TYPE, ContactsContract.RawContacts.ACCOUNT_NAME),
+                "${ContactsContract.RawContacts._ID} IN (${placeholders(part.size)}) AND ${ContactsContract.RawContacts.DELETED}=0",
+                part.map { it.toString() }.toTypedArray(),
+                null,
+            )?.use { c ->
+                while (c.moveToNext()) map[c.getLong(0)] = Account(c.getString(1), c.getString(2))
+            }
+        }
+        return map
+    }
+
+    /** 削除されていない（電話帳に残っている）raw contact ID だけを返す。 */
+    private fun aliveIds(rawIds: Collection<Long>): Set<Long> = accountsOf(rawIds.toList()).keys
+
+    /** ID 指定で削除する（ほかの連絡先には触れない）。まとめて消せなければ 1 件ずつ。 */
+    private fun deleteIds(ids: List<Long>) {
+        ids.chunked(200).forEach { part ->
+            try {
+                resolver.delete(
+                    ContactsContract.RawContacts.CONTENT_URI,
+                    "${ContactsContract.RawContacts._ID} IN (${placeholders(part.size)})",
+                    part.map { it.toString() }.toTypedArray(),
+                )
+            } catch (e: SecurityException) {
+                throw e
+            } catch (e: Exception) {
+                part.forEach { id ->
+                    runCatching { resolver.delete(ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, id), null, null) }
+                }
+            }
+        }
+    }
+
+    /**
+     * 指定した連絡先（raw contact）を削除し、本当に消えたかを確かめる。
+     * Google などのアカウントの連絡先は、端末から消えたあと同期で Google 側からも削除される（Google コンタクトのゴミ箱に 30 日残る）。
+     */
+    suspend fun deleteRawContacts(ids: Collection<Long>, onProgress: (Int) -> Unit = {}): DeleteResult = withContext(Dispatchers.IO) {
+        if (!hasPermission() || !canRead()) {
+            return@withContext DeleteResult(0, 0, 0, "連絡先の読み取りと書き込みの許可が必要です。")
+        }
+        val requested = ids.distinct()
+        val before = aliveIds(requested)
+        var error: String? = null
+        var done = 0
+        try {
+            before.toList().chunked(200).forEach { part ->
+                ensureActive()
+                deleteIds(part)
+                done += part.size
+                onProgress(done)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = "削除の途中でエラーが起きました（${e.javaClass.simpleName}）。"
+        }
+        val after = aliveIds(before)
+        // 消えた連絡先の取り消し記録は消す（残ったものは記録を残し、もう一度取り消せるようにする）
+        val gone = requested.filter { it !in after }
+        gone.chunked(500).forEach { db.imports().deleteByRawIds(it) }
+        val r = ImportCleanup.countResult(requested, before, after, error)
+        audit.log("CONTACT_DELETE", "一括登録分の削除 ${r.deleted} 件（残り ${r.remaining} 件・見つからない ${r.missing} 件）")
+        r
+    }
+
+    /** 取り込みの取り消し：その取り込みで作成した連絡先だけを削除し、消えたかを確かめる。 */
+    suspend fun undo(batchId: String, onProgress: (Int) -> Unit = {}): DeleteResult {
+        val ids = db.imports().byBatch(batchId).map { it.rawContactId }
+        return deleteRawContacts(ids, onProgress)
+    }
+
+    /**
+     * 削除候補を探す。
+     * - fileKeys = null：このアプリの印がある連絡先と、アプリ内の登録記録にある連絡先。
+     * - fileKeys あり：電話番号がファイルと一致する連絡先（印のない以前の版の登録分も見つかる）。
+     */
+    suspend fun findCandidates(fileKeys: Set<String>?): List<Candidate> = withContext(Dispatchers.IO) {
+        val marked = mutableSetOf<Long>()
+        resolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data.RAW_CONTACT_ID),
+            "${ContactsContract.Data.MIMETYPE}=?",
+            arrayOf(ImportCleanup.MARKER_MIME),
+            null,
+        )?.use { c -> while (c.moveToNext()) marked += c.getLong(0) }
+        val recorded = db.imports().allRawIds().toSet()
+
+        val targetIds: Set<Long> = if (fileKeys == null) {
+            marked + recorded
+        } else {
+            val numbers = mutableMapOf<Long, MutableList<String>>()
+            resolver.query(
+                CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(CommonDataKinds.Phone.RAW_CONTACT_ID, CommonDataKinds.Phone.NUMBER),
+                null, null, null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val key = ImportPlanner.numberKey(c.getString(1).orEmpty())
+                    if (key.isNotEmpty()) numbers.getOrPut(c.getLong(0)) { mutableListOf() } += key
+                }
+            }
+            ImportCleanup.matchByNumbers(numbers, fileKeys)
+        }
+        if (targetIds.isEmpty()) return@withContext emptyList()
+
+        data class Raw(val id: Long, val contactId: Long?, val name: String, val account: Account)
+        val raws = mutableListOf<Raw>()
+        targetIds.toList().chunked(500).forEach { part ->
+            resolver.query(
+                ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.RawContacts._ID, ContactsContract.RawContacts.CONTACT_ID,
+                    ContactsContract.RawContacts.DISPLAY_NAME_PRIMARY,
+                    ContactsContract.RawContacts.ACCOUNT_TYPE, ContactsContract.RawContacts.ACCOUNT_NAME,
+                ),
+                "${ContactsContract.RawContacts._ID} IN (${placeholders(part.size)}) AND ${ContactsContract.RawContacts.DELETED}=0",
+                part.map { it.toString() }.toTypedArray(),
+                null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    raws += Raw(c.getLong(0), if (c.isNull(1)) null else c.getLong(1), c.getString(2).orEmpty(), Account(c.getString(3), c.getString(4)))
+                }
+            }
+        }
+        val updated = mutableMapOf<Long, Long>()
+        raws.mapNotNull { it.contactId }.distinct().chunked(500).forEach { part ->
+            resolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.CONTACT_LAST_UPDATED_TIMESTAMP),
+                "${ContactsContract.Contacts._ID} IN (${placeholders(part.size)})",
+                part.map { it.toString() }.toTypedArray(),
+                null,
+            )?.use { c -> while (c.moveToNext()) if (!c.isNull(1)) updated[c.getLong(0)] = c.getLong(1) }
+        }
+        raws.map { r ->
+            Candidate(
+                rawId = r.id,
+                name = r.name,
+                account = r.account,
+                lastUpdated = r.contactId?.let { updated[it] },
+                registeredByApp = r.id in marked || r.id in recorded,
+            )
+        }.sortedBy { it.name }
+    }
+
     /** raw contact ID → contact ID をまとめて引く。 */
     private fun contactIdsOf(rawIds: List<Long>): Map<Long, Long> {
         val map = mutableMapOf<Long, Long>()
@@ -325,27 +512,9 @@ class ContactImporter(
         n
     }
 
-    /** 取り込みの取り消し：その取り込みで作成した連絡先だけを削除する。 */
-    suspend fun undo(batchId: String): Int = withContext(Dispatchers.IO) {
-        val records = db.imports().byBatch(batchId)
-        var deleted = 0
-        // 数千件でも速く消せるよう、まとめて削除する（ID 指定のみ。ほかの連絡先には触れない）。
-        records.map { it.rawContactId }.chunked(200).forEach { part ->
-            deleted += runCatching {
-                resolver.delete(
-                    ContactsContract.RawContacts.CONTENT_URI,
-                    "${ContactsContract.RawContacts._ID} IN (${part.joinToString(",") { "?" }})",
-                    part.map { it.toString() }.toTypedArray(),
-                )
-            }.getOrElse {
-                // まとめて消せなければ 1 件ずつ
-                part.sumOf { id ->
-                    runCatching { resolver.delete(ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, id), null, null) }.getOrDefault(0)
-                }
-            }
-        }
-        db.imports().deleteBatch(batchId)
-        audit.log("CONTACT_IMPORT_UNDO", "取り消し $deleted 件")
-        deleted
+    companion object {
+        /** 端末内に保存できないときの案内。 */
+        const val LOCAL_HELP =
+            "連絡帳（コンタクト）アプリの設定で「新しい連絡先の保存先（デフォルトのアカウント）」を「この端末」に変えてから、もう一度お試しください。"
     }
 }
