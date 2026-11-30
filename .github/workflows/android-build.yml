@@ -53,18 +53,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # 一時的な転送用ステップ（コミットメッセージに [apk-export] がある push のときだけ実行）。
-      # 作業環境から Artifacts をダウンロードできないため、APK を base64 でログに出力する。転送後に削除する。
-      - name: Export APK to log (temporary)
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[apk-export]')
-        run: |
-          cd app/build/outputs/apk/debug
-          sha256sum app-debug.apk
-          echo "APK_BEGIN"
-          base64 -w 0 app-debug.apk | fold -w 4000
-          echo
-          echo "APK_END"
-
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
