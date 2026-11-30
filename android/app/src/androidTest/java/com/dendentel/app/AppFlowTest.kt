@@ -97,7 +97,21 @@ class AppFlowTest {
         } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
             runCatching { screenshot("fail_" + what.filter { it.isLetterOrDigit() }.take(30)) }
             val s = container.autoDial.session.value
-            throw AssertionError("待ち合わせ失敗: $what（自動発信: phase=${s?.phase} index=${s?.index} message=${s?.message}）", e)
+            val texts = runCatching {
+                compose.onAllNodes(hasText("件", substring = true)).fetchSemanticsNodes().mapNotNull {
+                    it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()
+                }.take(8)
+            }.getOrDefault(emptyList())
+            val db = runBlocking {
+                val groups = container.db.groups().observeAll().first()
+                val g = groups.firstOrNull { it.name == "テスト顧客" }
+                val members = g?.let { container.db.groups().memberIds(it.id) }.orEmpty()
+                val contacts = container.contacts.contacts.filter { it.displayName.startsWith("Test") }
+                "groups=${groups.map { it.name }} members=$members contacts=" +
+                    contacts.joinToString { "${it.displayName}#${it.id}:${it.phoneNumbers}" } +
+                    " metas=" + contacts.joinToString { "${it.id}=${runBlocking { container.db.contactMeta().get(it.id)?.consent }}" }
+            }
+            throw AssertionError("待ち合わせ失敗: $what（自動発信: phase=${s?.phase} message=${s?.message}）画面=$texts DB=$db", e)
         }
     }
 
