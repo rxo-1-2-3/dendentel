@@ -107,7 +107,7 @@ class AppFlowTest {
                 val g = groups.firstOrNull { it.name == "テスト顧客" }
                 val members = g?.let { container.db.groups().memberIds(it.id) }.orEmpty()
                 val contacts = container.contacts.contacts.filter { it.displayName.startsWith("Test") }
-                "groups=${groups.map { it.name }} members=$members contacts=" +
+                "store=${container.contacts.state.value.javaClass.simpleName} total=${container.contacts.contacts.size} groups=${groups.map { it.name }} members=$members contacts=" +
                     contacts.joinToString { "${it.displayName}#${it.id}:${it.phoneNumbers}" } +
                     " metas=" + contacts.joinToString { "${it.id}=${runBlocking { container.db.contactMeta().get(it.id)?.consent }}" }
             }
