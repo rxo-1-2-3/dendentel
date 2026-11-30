@@ -53,8 +53,11 @@ private const val FAVORITES = -2L
 fun AutoDialScreen(container: AppContainer) {
     val session by container.autoDial.session.collectAsState()
     val s = session
+    var showReview by remember { mutableStateOf(false) }
     if (s != null && s.active) {
         RunningSession(container, s)
+    } else if (showReview) {
+        ConsentReviewScreen(container, onClose = { showReview = false })
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             if (s != null) {
@@ -67,13 +70,13 @@ fun AutoDialScreen(container: AppContainer) {
                     }
                 }
             }
-            SetupSession(container)
+            SetupSession(container, onOpenReview = { showReview = true })
         }
     }
 }
 
 @Composable
-private fun SetupSession(container: AppContainer) {
+private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     val context = LocalContext.current
     val settings by container.settings.state.collectAsState()
     val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
@@ -151,6 +154,7 @@ private fun SetupSession(container: AppContainer) {
     if (built.size > 50) Text("…ほか ${built.size - 50} 件", style = MaterialTheme.typography.bodySmall)
     if (included.isEmpty()) {
         Text("対象がいません。電話帳の連絡先詳細で「連絡許可」にした人だけが対象になります。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onOpenReview, modifier = Modifier.testTag("auto_open_review")) { Text("未確認の連絡先をまとめて確認して連絡許可にする") }
     }
 
     SectionTitle("2. 回線")

@@ -1,5 +1,6 @@
 package com.dendentel.app.consent
 
+import androidx.room.withTransaction
 import com.dendentel.app.data.AppDatabase
 import com.dendentel.app.data.Consent
 import com.dendentel.app.data.ContactMeta
@@ -13,11 +14,17 @@ object ConsentBulk {
     /** 変更した件数を返す。 */
     suspend fun set(db: AppDatabase, contactIds: Collection<Long>, consent: String): Int {
         var changed = 0
-        contactIds.distinct().forEach { id ->
-            val meta = db.contactMeta().get(id) ?: ContactMeta(contactId = id)
-            if (meta.consent == Consent.DENIED || meta.consent == consent) return@forEach
-            db.contactMeta().upsert(meta.copy(consent = consent))
-            changed++
+        // 数千件でも速く終わるよう、500 件ずつ 1 つのトランザクションで書き込む
+        contactIds.distinct().chunked(500).forEach { part ->
+            db.withTransaction {
+                part.forEach { id ->
+                    val meta = db.contactMeta().get(id) ?: ContactMeta(contactId = id)
+                    if (meta.consent != Consent.DENIED && meta.consent != consent) {
+                        db.contactMeta().upsert(meta.copy(consent = consent))
+                        changed++
+                    }
+                }
+            }
         }
         return changed
     }
