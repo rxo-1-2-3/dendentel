@@ -19,12 +19,21 @@
 
 ## §0 機械可読台帳（正本）と本書の役割
 
-全 **92 権限 × 41 項目**の管理データは機械可読の以下を**正本**とする。本 Markdown は説明資料（項目定義・
+全 **115 権限 × 41 項目**の管理データは機械可読の以下を**正本**とする。本 Markdown は説明資料（項目定義・
 原則・機能別マップ・整合性）であり、§2 の表は人間可読の抜粋。件数・個別値は CSV/JSON を参照。
 
-- `docs/permission_ledger.csv`（UTF-8 BOM・41 列・92 行）… 一覧/検索/機械処理用の正本
-- `docs/permission_ledger.json`（同内容＋fields/as_of/count）… プログラム処理用
+- `docs/permission_ledger.csv`（UTF-8 BOM・41 列・115 行）… 一覧/検索/機械処理用の正本
+- `docs/permission_ledger.json`（同内容＋fields/as_of/count/retired_ids/sources）… プログラム処理用
 - 生成元：`scripts/gen_permission_ledger.py`（データ定義＋ラベル根拠を同梱・再生成可能）
+- 品質検査：`scripts/validate_permission_ledger.py` → `reports/permission_validation_report.md`（PASS/FAIL/WARN）
+- 研究データ：`research/android_permission_sources.json`・`android_permission_versions.csv`・`permission_research_status.csv`
+
+**ID 整合性（2026-11-30 修正）**：ANSWER_PHONE_CALLS を **PRM-14 に復元**（commit c7da2a0 で誤って PRM-35 化していた）。
+**PRM-35 は欠番**（再利用禁止）。既存 PRM-01〜32 はベースライン照合で維持を機械確認。未登録22件を PRM-94〜116 で追加登録。
+
+**事実確認の範囲（レビュー反映）**：protectionLevel/permissionFlags は**現行 AOSP main**で確認できた **49 件のみ [事実]**。
+旧 commit 65a73f4 単独では事実確定しない。対象版 release tag（android-16.0.0_r4）への SHA 再ピンは残課題。
+**「記入済み」と「事実確認済み」は別**：41 項目に値があっても、`[要検証]`/`[未確定]`/「該当なし」は未確認である。
 
 **採用の有無に関わらず**、関連する全権限を調査対象として登録している（未採用・原則不採用・検証待ちも理由付きで記載）。
 `[事実]`/`[要検証]`/`[未確定]`/「該当なし」を区別し、未確認は推測で埋めない。
@@ -337,27 +346,34 @@
 
 | 区分 | 件数 | 備考 |
 |---|---|---|
-| 調査対象権限総数 | 92 | CSV/JSON の行数 |
-| 登録済み権限数 | 92 | 全件登録済み |
-| 未登録権限数 | 0 | 追加調査対象が出た場合は新規 PRM-ID で追記 |
-| 公式確認済み（protectionLevel [事実]）権限数 | 16 | AOSP 65a73f4 で dangerous/signatureOrSystem 確認。残りは `[要検証]` |
-| 未確認（protectionLevel 要検証）権限数 | 76 | AOSP 現行版/リファレンスで逐次格上げ予定 |
-| 41 項目記入完了数 | 92 | 全権限で 41 列を記入（未確認は `[要検証]`/`[未確定]`/「該当なし」で明示） |
-| 採用候補数（採用） | 9 | PRM-01,02,03,04,06,15,16,17,18 |
-| 検証待ち数 | 34 | — |
-| 未採用数（未採用・通常不要・legacy・採用時のみ 含む） | 22 | — |
-| 原則不採用数 | 27 | 特権/非推奨/本要求外 |
-| hard restricted 権限数 | 7 | SMS/CALL_LOG/MMS/WAP 系 |
-| signature 系権限数 | 16 | BIND_*・署名保護 |
-| API 登録数（api_catalog EP） | 13 | EP-01〜13（api_catalog.md・既存） |
+| 調査対象総数 | 115 | CSV/JSON 行数（validate: CSV_JSON_COUNT=PASS） |
+| 正式名称確認済み数 | 115 | 全件 `android.permission.*`/定数で登録（重複なし=NAME_DUP PASS） |
+| 登録済み数 | 115 | — |
+| 未登録数 | 0 | 指摘22件を含め未登録なし（MISSING=PASS） |
+| 重複数 | 0 | ID_DUP/NAME_DUP=PASS |
+| ID不整合数 | 0 | 既存PRM-01〜32維持（ID_BASELINE=PASS）、PRM-35欠番維持（RETIRED_REUSE=PASS） |
+| protectionLevel 確認済み数 | 49 | 現行 AOSP main で [事実]（約43%） |
+| protectionLevel 未確認数 | 66 | main抽出領域外/旧版のみ → `[要検証]` |
+| APIレベル 確認済み数 | 2 | FGS phoneCall/microphone の API34（developer.android.com）。他は `[要検証]` |
+| APIレベル 未確認数 | 113 | Manifest.permission リファレンス未照合 |
+| 41項目の記入済み数 | 115 | 全権限で41列記入（記入≠事実確認） |
+| 全項目の事実確認完了数 | 0 | 41項目すべてが[事実]の権限は現状なし（配布/役割/エラー/テスト等が未確定） |
+| 採用候補数（採用） | 9 | — |
+| 技術検証待ち数（検証待ち） | 38 | — |
+| 未採用数（未採用・通常不要・legacy・採用時のみ） | 24 | — |
+| 原則不採用数 | 44 | 特権/非推奨/本要求外 |
+| hardRestricted 権限数 | 10 | SMS/CALL_LOG/MMS/WAP/CELL_BROADCASTS/PROCESS_OUTGOING/BG位置 等 |
+| signature 系権限数 | 29 | BIND_*・署名保護・特権 |
 | クラス登録数 | 38 | class_catalog CLS-01〜38 |
-| サービス登録数 | 5 | InCall/CallScreening/CallRedirection/Connection/ServiceCompat(FGS)（class_catalog §3） |
-| データ項目登録数（本件分） | 4 | CHAT_CAPABILITY/STATUS_ICON/CARRIER_PRESENCE/CARRIER_PRESENCE_VT_CAPABLE（class_catalog §6・database_catalog へ） |
-| Role 登録数 | 4 | ROLE-01〜04（role_ledger） |
-| OAuth Scope 登録数 | 12 | SCOPE-01,02,04〜12（oauth_scope_ledger・SCOPE-03 欠番） |
+| サービス登録数 | 5 | class_catalog §3 |
+| データ項目登録数（本件分） | 4 | class_catalog §6 |
+| Role 登録数 | 4 | role_ledger ROLE-01〜04 |
+| OAuth Scope 登録数 | 12 | oauth_scope_ledger（People/userinfo は正式URL[事実]・Sheets/Drive[要検証]） |
+| API(EP) 登録数 | 13 | api_catalog EP-01〜13（SDK API とは別管理） |
+| 検証 PASS / FAIL / WARN | 18 / 0 / 0 | reports/permission_validation_report.md |
 
-> 元整理（`[推測]` 88 行・主要 84・原則不採用 15）との突合：同義語/重複を 1 ID 統合（§4）した結果、
-> 登録 92 件（うち原則不採用 27・未採用 22）。主要採用候補＝採用 9＋検証待ち 34＝43 を F-ID 別最小権限（§5）で確定していく。
+> **記入済み(115) ≠ 事実確認済み**。41項目すべてが事実確認済みの権限は 0（配布条件・役割・エラー・テスト等が
+> 本フェーズでは `[未確定]`/`[要検証]`）。protectionLevel は現行 main で 49 件を [事実] 化済み、残 66 件は要確認。
 
 ## §7 公式資料（確認日 2026-11-30・一部 2026-11-29 継承）
 

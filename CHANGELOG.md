@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+### Fixed / Added（2026-11-30・独立レビュー反映：ID修正・全件化115・現行main確認・検証 / branch: develop）
+- **ID整合性修正**：ANSWER_PHONE_CALLS を **PRM-14 に復元**（commit c7da2a0 で誤って PRM-35 化していた＝既存ID維持違反）。**PRM-35 は欠番**（再利用禁止・gen/validate で機械保持）。decision_log に記録。
+- **全件化 92→115**：未登録22件（READ_SYNC_STATS, BROADCAST_SMS/WAP_PUSH, BIND_IMS_SERVICE, BIND_ALTERNATIVE_MESSAGE_TRANSPORT_SERVICE, ACCESS_LOCAL_NETWORK, USE_SIP, CAPTURE_VOICE_COMMUNICATION_OUTPUT, REQUEST_COMPANION_*×3, ACCESS_BACKGROUND_LOCATION, BIND_ACCESSIBILITY_SERVICE, PACKAGE_USAGE_STATS, REQUEST_INSTALL_PACKAGES, WRITE_SETTINGS, WRITE_SECURE_SETTINGS, READ_LOGS, DEVICE_POWER, REBOOT, INSTALL_PACKAGES, DELETE_PACKAGES）を PRM-94〜116 で調査対象登録（採用せず・一般APK可否付き）。
+- **現行 AOSP main で protectionLevel/permissionFlags を 49 件 [事実] 化**（hardRestricted/costsMoney/instant/appop/privileged 等の flags を含む）。旧 commit 65a73f4 単独の確定は撤回（レビュー指摘）。release tag への SHA 再ピンは残課題。
+- **生成スクリプト誠実化**（`scripts/gen_permission_ledger.py` v2）：分類プロファイルの版/権限依存値を既定 `[要検証]`、廃止状況/非推奨APIレベル/最終確認日/signature宣言方法/Play条件/allowlist を個別確認前提に。hardRestricted と privileged allowlist を別機構として区別。「記入済み≠事実確認済み」。
+- **データ品質検証**：`scripts/validate_permission_ledger.py` 新規 → **PASS=18 / FAIL=0 / WARN=0**（`reports/permission_validation_report.md`）。
+- **研究/レポート整備**：`research/android_permission_sources.json`・`android_permission_versions.csv`・`permission_research_status.csv`、`reports/permission_coverage_report.md`・`permission_fact_check_report.md`。
+- **OAuth**：People API/userinfo のスコープ正式URLを [事実] 確認（googleapis.dev）。Sheets/Drive は `[要検証]`。Android権限/OAuth Scope/MCP は別管理。
+- `docs/fact_check.md` 第6回、permission_ledger.md §0/§9 更新。既存ID・要求機能は未削除。一括 Manifest 追加は禁止のまま。TEL へのマージはしない。
+
 ### Added（2026-11-30・docs：権限台帳の全件化＝機械可読 CSV/JSON / branch: develop）
 - `docs/permission_ledger.csv`（UTF-8 BOM・41 列・**92 権限**）／`docs/permission_ledger.json`（新規）：採用の有無に関わらず関連全権限を調査対象として登録。生成元 `scripts/gen_permission_ledger.py`（再生成可能・ラベル根拠同梱）。
 - 件数：調査対象 92／採用 9／検証待ち 34／未採用 22／原則不採用 27／hard restricted 7／signature 16。protectionLevel は AOSP `core/res/AndroidManifest.xml` commit 65a73f4 で 16 件を `[事実]` 確認、残り 76 件は `[要検証]`。

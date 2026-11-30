@@ -93,3 +93,23 @@ restricted フラグ・新規権限 protectionLevel の逐語確認は次回タ�
 
 **全件化**：関連 92 権限を permission_ledger.csv/json に 41 項目で登録（採用 9・検証待ち 34・未採用 22・原則不採用 27）。
 未確認は `[要検証]`/`[未確定]`/「該当なし」で区別。クラス 38・Role 4・OAuth Scope 12 を各台帳に分離登録。
+
+## 第6回ファクトチェック（2026-11-30・独立レビュー反映＝全件化・ID修正・現行main確認）
+
+独立レビュー指摘を反映。`[事実]`＝一次確認（出典併記）。
+- **ID整合性**：ANSWER_PHONE_CALLS を PRM-14 へ復元（c7da2a0 で PRM-35 に誤変更）。PRM-35 は欠番（再利用禁止）。
+  既存 PRM-01〜32 維持を validate_permission_ledger.py の ID_BASELINE で機械確認（PASS）。
+- **未登録22件**：READ_SYNC_STATS/BROADCAST_SMS/BROADCAST_WAP_PUSH/BIND_IMS_SERVICE/BIND_ALTERNATIVE_MESSAGE_TRANSPORT_SERVICE/
+  ACCESS_LOCAL_NETWORK/USE_SIP/CAPTURE_VOICE_COMMUNICATION_OUTPUT/REQUEST_COMPANION_*(3)/ACCESS_BACKGROUND_LOCATION/
+  BIND_ACCESSIBILITY_SERVICE/PACKAGE_USAGE_STATS/REQUEST_INSTALL_PACKAGES/WRITE_SETTINGS/WRITE_SECURE_SETTINGS/READ_LOGS/
+  DEVICE_POWER/REBOOT/INSTALL_PACKAGES/DELETE_PACKAGES を PRM-94〜116 として登録（採用せず・一般APK可否付き）。
+- **現行 AOSP main で protectionLevel/permissionFlags を49件 [事実] 化**（SMS/CALL_LOG=hardRestricted、SEND_SMS=costsMoney|hardRestricted、
+  ANSWER_PHONE_CALLS=dangerous|runtime、FGS=normal|instant、SCHEDULE_EXACT_ALARM=signature|privileged|appop、
+  PACKAGE_USAGE_STATS=signature|privileged|development|appop|retailDemo、ACCESS_BACKGROUND_LOCATION=dangerous|instant+hardRestricted 等）。
+  出典：AOSP frameworks/base main core/res/AndroidManifest.xml（確認2026-11-30、SHAはgitiles解決が残課題[要検証]）。
+- **旧版の扱い**：commit 65a73f4 は hardRestricted 導入前のため単独で事実確定しない（レビュー指摘）。旧版由来の[事実]は降格。
+- **生成スクリプト誠実化**：分類プロファイルの版/権限依存値を既定で `[要検証]`、廃止状況/非推奨APIレベル/最終確認日/signature宣言方法/
+  Play配布条件/allowlist を個別確認前提に。hardRestricted と privileged allowlist を別機構として区別。
+- **OAuth**：People API/userinfo のスコープ正式URLを[事実]確認（googleapis.dev ScopeConstants, 2026-11-30）。Sheets/Drive は[要検証]。
+- **データ品質検証**：validate_permission_ledger.py 実行 → **PASS=18 / FAIL=0 / WARN=0**。
+- **未解決**：protectionLevel 未確認66件、追加/非推奨APIレベルの大半、release tag への SHA 再ピン、配布方式(Q-043/Q-047)。

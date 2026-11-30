@@ -1,0 +1,116 @@
+﻿権限ID,正式権限名,protectionLevel確認,追加APIレベル確認,出典,次アクション
+PRM-01,android.permission.READ_CONTACTS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-02,android.permission.WRITE_CONTACTS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-33,android.permission.GET_ACCOUNTS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-03,android.permission.CALL_PHONE,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-04,android.permission.READ_PHONE_STATE,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-05,android.permission.READ_BASIC_PHONE_STATE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-06,android.permission.READ_PHONE_NUMBERS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-07,android.permission.READ_CALL_LOG,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-08,android.permission.WRITE_CALL_LOG,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-34,android.permission.PROCESS_OUTGOING_CALLS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-14,android.permission.ANSWER_PHONE_CALLS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-36,android.permission.ADD_VOICEMAIL,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-37,android.permission.ACCEPT_HANDOVER,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-38,android.permission.CALL_PRIVILEGED,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-39,android.permission.MODIFY_PHONE_STATE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-32,android.permission.READ_PRECISE_PHONE_STATE,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-40,android.permission.READ_PRIVILEGED_PHONE_STATE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-09,android.permission.SEND_SMS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-10,android.permission.READ_SMS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-11,android.permission.RECEIVE_SMS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-12,android.permission.RECEIVE_MMS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-13,android.permission.RECEIVE_WAP_PUSH,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-94,android.permission.READ_CELL_BROADCASTS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-41,android.permission.SEND_RESPOND_VIA_MESSAGE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-95,android.permission.BROADCAST_SMS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-96,android.permission.BROADCAST_WAP_PUSH,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-31,android.permission.ACCESS_RCS_USER_CAPABILITY_EXCHANGE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-42,android.permission.PERFORM_IMS_SINGLE_REGISTRATION,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-97,android.permission.BIND_IMS_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-98,android.permission.BIND_ALTERNATIVE_MESSAGE_TRANSPORT_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-43,android.permission.WRITE_EMBEDDED_SUBSCRIPTIONS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-21,android.permission.RECORD_AUDIO,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-22,android.permission.MODIFY_AUDIO_SETTINGS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-44,android.permission.CAPTURE_AUDIO_OUTPUT,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-99,android.permission.CAPTURE_VOICE_COMMUNICATION_OUTPUT,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-18,android.permission.FOREGROUND_SERVICE,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-19,android.permission.FOREGROUND_SERVICE_PHONE_CALL,PASS(main),PASS,AOSP_MAIN,release tagへ再ピン
+PRM-20,android.permission.FOREGROUND_SERVICE_MICROPHONE,PASS(main),PASS,AOSP_MAIN,release tagへ再ピン
+PRM-45,android.permission.FOREGROUND_SERVICE_DATA_SYNC,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-46,android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-47,android.permission.FOREGROUND_SERVICE_SPECIAL_USE,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-48,android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-49,android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-50,android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-51,android.permission.FOREGROUND_SERVICE_CAMERA,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-52,android.permission.FOREGROUND_SERVICE_LOCATION,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-53,android.permission.FOREGROUND_SERVICE_HEALTH,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-54,android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-55,android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-17,android.permission.POST_NOTIFICATIONS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-56,android.permission.ACCESS_NOTIFICATION_POLICY,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-57,android.permission.BIND_NOTIFICATION_LISTENER_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-15,android.permission.INTERNET,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-16,android.permission.ACCESS_NETWORK_STATE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-23,android.permission.BLUETOOTH_CONNECT,PASS(main),PASS,AOSP_MAIN,release tagへ再ピン
+PRM-58,android.permission.BLUETOOTH_SCAN,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-59,android.permission.BLUETOOTH_ADVERTISE,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-60,android.permission.BLUETOOTH,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-61,android.permission.BLUETOOTH_ADMIN,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-62,android.permission.ACCESS_WIFI_STATE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-63,android.permission.CHANGE_WIFI_STATE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-64,android.permission.CHANGE_NETWORK_STATE,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-65,android.permission.NEARBY_WIFI_DEVICES,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-66,android.permission.CHANGE_WIFI_MULTICAST_STATE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-100,android.permission.ACCESS_LOCAL_NETWORK,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-67,android.permission.ACCESS_FINE_LOCATION,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-68,android.permission.ACCESS_COARSE_LOCATION,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-101,android.permission.ACCESS_BACKGROUND_LOCATION,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-25,android.permission.WAKE_LOCK,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-26,android.permission.VIBRATE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-69,android.permission.RECEIVE_BOOT_COMPLETED,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-70,android.permission.USE_FULL_SCREEN_INTENT,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-71,android.permission.SCHEDULE_EXACT_ALARM,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-72,android.permission.USE_EXACT_ALARM,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-73,android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-74,android.permission.SYSTEM_ALERT_WINDOW,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-75,android.permission.QUERY_ALL_PACKAGES,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-102,android.permission.PACKAGE_USAGE_STATS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-103,android.permission.REQUEST_INSTALL_PACKAGES,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-104,android.permission.INSTALL_PACKAGES,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-105,android.permission.DELETE_PACKAGES,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-106,android.permission.WRITE_SETTINGS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-107,android.permission.WRITE_SECURE_SETTINGS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-108,android.permission.READ_LOGS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-109,android.permission.DEVICE_POWER,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-110,android.permission.REBOOT,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-111,android.permission.USE_SIP,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-112,android.permission.BIND_ACCESSIBILITY_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-113,android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-114,android.permission.REQUEST_COMPANION_USE_DATA_IN_BACKGROUND,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-115,android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-76,android.permission.READ_EXTERNAL_STORAGE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-77,android.permission.WRITE_EXTERNAL_STORAGE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-78,android.permission.READ_MEDIA_IMAGES,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-79,android.permission.READ_MEDIA_VIDEO,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-80,android.permission.READ_MEDIA_AUDIO,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-81,android.permission.READ_MEDIA_VISUAL_USER_SELECTED,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-82,android.permission.MANAGE_EXTERNAL_STORAGE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-83,android.permission.ACCESS_MEDIA_LOCATION,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-27,android.permission.USE_BIOMETRIC,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-84,android.permission.USE_FINGERPRINT,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-85,android.permission.READ_SYNC_SETTINGS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-86,android.permission.WRITE_SYNC_SETTINGS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-116,android.permission.READ_SYNC_STATS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-87,android.permission.MANAGE_ACCOUNTS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-88,android.permission.AUTHENTICATE_ACCOUNTS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-89,android.permission.USE_CREDENTIALS,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-28,android.permission.CAMERA,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン
+PRM-29,android.permission.BIND_INCALL_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-30,android.permission.BIND_SCREENING_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-90,android.permission.BIND_CALL_REDIRECTION_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-91,android.permission.BIND_TELECOM_CONNECTION_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-92,android.permission.BIND_VISUAL_VOICEMAIL_SERVICE,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-93,android.permission.BIND_CARRIER_SERVICES,PENDING,PENDING,-,main/Manifest.permissionで確認
+PRM-24,android.permission.MANAGE_OWN_CALLS,PASS(main),PENDING,AOSP_MAIN,release tagへ再ピン

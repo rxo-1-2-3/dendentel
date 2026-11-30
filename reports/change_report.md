@@ -67,3 +67,16 @@
 **方針遵守**：採用有無に関わらず全件登録（未採用/原則不採用も理由付き）。権限/API/クラス/データ項目/Role/OAuth Scope を別台帳。全候補の一括 Manifest 追加は禁止のまま。既存 ID（PRM-01〜32・CLS-01〜15・SCOPE 等）・要求機能は未削除。
 **未解決**：protectionLevel 未確認76件・OAuth スコープ URL 逐語・READ_BASIC_PHONE_STATE の API/protectionLevel・配布方式 Q-043/Q-047（AP-05）。採用区分の確定はユーザー承認待ち。
 **テスト状況**：ドキュメントのみ（ビルド・実機なし）。全 POC 未実施（捏造なし）。TEL へのマージは行わない（レビュー後に PR）。
+
+## 2026-11-30 / ブランチ develop（独立レビュー反映：ID修正・全件化115・現行main確認・品質検証）
+
+**種別**：docs（ユーザー承認：2026-11-30 独立レビュー結果の修正プロンプト）
+**修正**：ANSWER_PHONE_CALLS を PRM-14 に復元（c7da2a0 で PRM-35 に誤変更）。PRM-35 は欠番（再利用禁止）。既存PRM-01〜32維持を機械確認。
+**追加**：未登録22件を PRM-94〜116 で登録（採用せず）。92→115権限。scripts/validate_permission_ledger.py、research/3ファイル、reports/3ファイル。
+**ファクトチェック**：現行 AOSP main（確認2026-11-30）で protectionLevel/permissionFlags を49件[事実]化。旧commit65a73f4単独の確定は撤回。People API/userinfo スコープ正式URLを[事実]確認。
+**生成スクリプト誠実化**：分類既定値を事実化しない（版/権限依存は[要検証]）。廃止状況/非推奨API/確認日/signature宣言/Play条件/allowlist を個別確認前提。hardRestrictedとprivileged allowlistを区別。
+**検証結果**：validate_permission_ledger.py = PASS 18 / FAIL 0 / WARN 0。
+**件数**：調査対象115／登録115／未登録0／重複0／ID不整合0／protectionLevel確認49・未確認66／APIレベル確認2・未確認113／41項目記入115／全項目事実確認0／採用9／検証待ち38／未採用24／原則不採用44／クラス38／サービス5／データ項目4／Role4／OAuth Scope12／PASS18 FAIL0 WARN0。
+**未解決**：protectionLevel未確認66件、追加/非推奨APIレベル大半、release tag(android-16.0.0_r4)へのSHA再ピン、Sheets/Driveスコープ、配布方式Q-043/Q-047。
+**方針遵守**：既存ID・要求機能未削除。一括Manifest追加禁止維持。権限/API/クラス/データ項目/Role/OAuth Scope別管理。TELへマージしない（レビュー後PR）。
+**テスト状況**：ドキュメント/スクリプトのみ。アプリのビルド・実機テストなし。全POC未実施（捏造なし）。

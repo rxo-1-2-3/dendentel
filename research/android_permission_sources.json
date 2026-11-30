@@ -1,0 +1,62 @@
+{
+ "as_of": "2026-11-30",
+ "note": "protectionLevel/permissionFlagsの一次確認は現行mainで実施。対象版はrelease tagへの再ピンが残課題。",
+ "sources": [
+  {
+   "id": "AOSP_MAIN",
+   "type": "AOSP",
+   "repo": "platform/frameworks/base",
+   "path": "core/res/AndroidManifest.xml",
+   "ref": "main",
+   "sha": "[要検証:gitiles解決]",
+   "url": "https://android.googlesource.com/platform/frameworks/base/+/main/core/res/AndroidManifest.xml",
+   "confirmed": "2026-11-30",
+   "usage": "protectionLevel/permissionFlagsの[事実]根拠"
+  },
+  {
+   "id": "AOSP_REL16",
+   "type": "AOSP-tag",
+   "repo": "platform/manifest",
+   "ref": "android-16.0.0_r4",
+   "url": "https://android.googlesource.com/platform/manifest/+/android-16.0.0_r4",
+   "confirmed": "2026-11-30",
+   "usage": "対象版(Android16/API36)への再ピン対象"
+  },
+  {
+   "id": "AOSP_OLD",
+   "type": "AOSP",
+   "ref": "65a73f4",
+   "url": "https://android.googlesource.com/platform/frameworks/base/+/65a73f4/core/res/AndroidManifest.xml",
+   "confirmed": "2026-11-30",
+   "usage": "旧版(hardRestricted導入前)。単独では事実確定に使わない（レビュー指摘）"
+  },
+  {
+   "id": "DEV_MANIFEST",
+   "type": "developer.android.com",
+   "url": "https://developer.android.com/reference/android/Manifest.permission",
+   "confirmed": "-",
+   "usage": "追加/非推奨APIレベルの照合先（多くが[要検証]）"
+  },
+  {
+   "id": "DEV_FGS",
+   "type": "developer.android.com",
+   "url": "https://developer.android.com/develop/background-work/services/fgs/service-types",
+   "confirmed": "2026-11-30",
+   "usage": "FGS phoneCall/microphone前提[事実]"
+  },
+  {
+   "id": "DEV_BT",
+   "type": "developer.android.com",
+   "url": "https://developer.android.com/develop/connectivity/bluetooth/bt-permissions",
+   "confirmed": "2026-11-30",
+   "usage": "Bluetooth実行時/対象API[事実]"
+  },
+  {
+   "id": "AOSP_ROLES",
+   "type": "source.android.com",
+   "url": "https://source.android.com/docs/core/permissions/android-roles",
+   "confirmed": "2026-11-30",
+   "usage": "Role一般アプリ可否[事実]"
+  }
+ ]
+}

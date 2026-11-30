@@ -12,18 +12,20 @@ MCP スコープとは別。AGENTS.md §5）。Android 権限（ContactsContract
 
 | Scope ID | API | スコープ（候補・要逐語確認） | 範囲 | 認証条件 | 審査要否 | 対応F-ID | 採用区分 |
 |---|---|---|---|---|---|---|---|
-| SCOPE-01 | People API | `.../auth/contacts.readonly` | 連絡先 読取 | OAuth 同意 | 制限/機密の可能性[要検証] | F12,F16 | 検証待ち `[要検証]` |
-| SCOPE-02 | People API | `.../auth/contacts` | 連絡先 読み書き | OAuth 同意 | 機密スコープ・審査要[要検証] | F16 | 検証待ち `[要検証]` |
-| SCOPE-04 | People API | `.../auth/contacts.other.readonly` | その他連絡先 読取 | OAuth 同意 | [要検証] | F12 | 検証待ち `[要検証]` |
-| SCOPE-05 | People API | `.../auth/directory.readonly` | 組織ディレクトリ 読取 | OAuth 同意（組織） | 機密[要検証] | （未採用候補） | 原則不採用 `[要検証]` |
+| SCOPE-01 | People API | `https://www.googleapis.com/auth/contacts.readonly` `[事実]` | 連絡先 読取 | OAuth 同意 | 制限/機密の可能性[要検証] | F12,F16 | 検証待ち |
+| SCOPE-02 | People API | `https://www.googleapis.com/auth/contacts` `[事実]` | 連絡先 読み書き | OAuth 同意 | 機密スコープ・審査要[要検証] | F16 | 検証待ち |
+| SCOPE-04 | People API | `https://www.googleapis.com/auth/contacts.other.readonly` `[事実]` | その他連絡先 読取 | OAuth 同意 | [要検証] | F12 | 検証待ち |
+| SCOPE-05 | People API | `https://www.googleapis.com/auth/directory.readonly` `[事実]` | 組織ディレクトリ 読取 | OAuth 同意（組織） | 機密[要検証] | （未採用候補） | 原則不採用 |
 | SCOPE-06 | Google Sheets API | `.../auth/spreadsheets` | シート 読み書き | OAuth 同意 | 機密・審査要[要検証] | F19 | 検証待ち `[要検証]` |
 | SCOPE-07 | Google Sheets API | `.../auth/spreadsheets.readonly` | シート 読取 | OAuth 同意 | 制限/機密[要検証] | F19 | 検証待ち `[要検証]` |
 | SCOPE-08 | Google Drive API | `.../auth/drive.file` | アプリ作成/選択ファイルのみ | OAuth 同意 | 非機密寄り[要検証] | F19,F03 | 検証待ち `[要検証]` |
 | SCOPE-09 | Google Drive API | `.../auth/drive.readonly` | Drive 全体 読取 | OAuth 同意 | 制限スコープ・審査厳格[要検証] | （限定） | 原則不採用 `[要検証]` |
-| SCOPE-10 | OpenID Connect | `openid` | ID トークン | OAuth/OIDC | 非機密 | F21 | 検証待ち `[要検証]` |
-| SCOPE-11 | OpenID Connect | `email` | メール要求 | OAuth/OIDC | 非機密 | F21 | 検証待ち `[要検証]` |
-| SCOPE-12 | OpenID Connect | `profile` | 基本プロフィール | OAuth/OIDC | 非機密 | F21 | 検証待ち `[要検証]` |
+| SCOPE-10 | OpenID Connect | `openid` | ID トークン | OAuth/OIDC | 非機密[要検証] | F21 | 検証待ち |
+| SCOPE-11 | OpenID Connect | `https://www.googleapis.com/auth/userinfo.email` `[事実]` | メール要求 | OAuth/OIDC | 非機密 | F21 | 検証待ち |
+| SCOPE-12 | OpenID Connect | `https://www.googleapis.com/auth/userinfo.profile` `[事実]` | 基本プロフィール | OAuth/OIDC | 非機密 | F21 | 検証待ち |
 
+> People API・userinfo のスコープ文字列は `[事実]`（googleapis.dev People ScopeConstants・確認 2026-11-30）。
+> Sheets/Drive の文字列と、全スコープの制限/機密区分・審査要否は各 API 公式で確定 `[要検証]`。
 > 旧 SCOPE-03（directory.readonly）は SCOPE-05 に整理（ID は欠番として記録・再利用しない）。
 > `Google Contacts`（単体のレガシー Contacts API）は People API への統合が進んでおり、新規は People API を正とする `[要検証]`。
 
