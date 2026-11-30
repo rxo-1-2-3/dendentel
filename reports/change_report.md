@@ -56,3 +56,14 @@
 **ファクトチェック**：`[事実]`（2026-11-30）＝FGS phoneCall/microphone 前提、Bluetooth 実行時許可、役割の一般アプリ可否（AOSP）。`[要検証]`＝per 権限の追加APIレベル／protectionLevel／非推奨（Manifest.permission 34万字超から逐語抽出未完）、OAuth スコープ文字列（People API）。
 **未解決**：配布方式 Q-043／Play 公開 Q-047（AP-05）未決のため CALL_LOG/SMS 系の採用可否は確定不可。RCS 実送信方式（C-1）未決。採用区分の確定はユーザー承認待ち。
 **テスト状況**：本更新はドキュメントのみ（ビルド・実機テストなし）。テスト結果の捏造なし＝全 POC 未実施のまま。
+
+## 2026-11-30 / ブランチ develop（権限台帳の全件化：機械可読 CSV/JSON）
+
+**種別**：docs（ユーザー承認：2026-11-30「関連全権限を調査対象として管理、41項目記入、CSV/JSON分離、公式＋AOSPでファクトチェック、developで継続」）
+**追加**：docs/permission_ledger.csv（41列・92権限）、docs/permission_ledger.json、scripts/gen_permission_ledger.py（生成元・再生成可能）
+**変更**：docs/permission_ledger.md（§0 機械可読正本・§8 整合性修正・§9 件数）、docs/class_catalog.md（CLS-38まで拡張＋データ項目分離）、docs/oauth_scope_ledger.md（SCOPE-12まで）、docs/fact_check.md（第5回）、CHANGELOG.md、reports/change_report.md（本欄）
+**件数**：調査対象92／登録92／未登録0／protectionLevel公式確認16／未確認76／41項目記入92／採用9／検証待ち34／未採用22／原則不採用27／クラス38／サービス5／データ項目4／Role4／OAuth Scope12／API(EP)13。
+**ファクトチェック**：AOSP `core/res/AndroidManifest.xml` commit 65a73f4（確認2026-11-30）で dangerous/signatureOrSystem を16件 `[事実]` 確認。hard restricted は C-13（第3回）継承。restricted フラグ・新規権限の現行版 AOSP 逐語確認は次回（分類単位で分割）。
+**方針遵守**：採用有無に関わらず全件登録（未採用/原則不採用も理由付き）。権限/API/クラス/データ項目/Role/OAuth Scope を別台帳。全候補の一括 Manifest 追加は禁止のまま。既存 ID（PRM-01〜32・CLS-01〜15・SCOPE 等）・要求機能は未削除。
+**未解決**：protectionLevel 未確認76件・OAuth スコープ URL 逐語・READ_BASIC_PHONE_STATE の API/protectionLevel・配布方式 Q-043/Q-047（AP-05）。採用区分の確定はユーザー承認待ち。
+**テスト状況**：ドキュメントのみ（ビルド・実機なし）。全 POC 未実施（捏造なし）。TEL へのマージは行わない（レビュー後に PR）。

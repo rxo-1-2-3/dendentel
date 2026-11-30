@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+### Added（2026-11-30・docs：権限台帳の全件化＝機械可読 CSV/JSON / branch: develop）
+- `docs/permission_ledger.csv`（UTF-8 BOM・41 列・**92 権限**）／`docs/permission_ledger.json`（新規）：採用の有無に関わらず関連全権限を調査対象として登録。生成元 `scripts/gen_permission_ledger.py`（再生成可能・ラベル根拠同梱）。
+- 件数：調査対象 92／採用 9／検証待ち 34／未採用 22／原則不採用 27／hard restricted 7／signature 16。protectionLevel は AOSP `core/res/AndroidManifest.xml` commit 65a73f4 で 16 件を `[事実]` 確認、残り 76 件は `[要検証]`。
+- `docs/permission_ledger.md`：§0（機械可読正本の明示）、§8（整合性修正：READ_BASIC_PHONE_STATE・hard restricted と privileged allowlist の区別・WAKE_LOCK 用途・FGS 基本/種別分離・ROLE 付与条件・Play 例外）、§9（件数）を追記。
+- `docs/class_catalog.md`：クラスを CLS-38 まで拡張（Telecom/Telephony/IMS/SIM/SAF/PhotoPicker/Keystore/CredentialManager 等）。公開/System/特権/非推奨と一般 APK 可否を区別。データ項目（CHAT_CAPABILITY 等）は §6 に分離。
+- `docs/oauth_scope_ledger.md`：People/Sheets/Drive/OpenID Connect の 12 スコープ（SCOPE-01〜12）に拡張。スコープ URL は逐語確認未完で `[要検証]`。
+- `docs/fact_check.md`：第5回（AOSP commit 65a73f4 参照で protectionLevel 確認）。
+- 権限/API/クラス/データ項目/Role/OAuth Scope を別台帳で管理（混同回避）。全候補の一括 Manifest 追加は禁止のまま。既存 ID・要求機能は未削除。
+
 ### Added（2026-11-30・docs：権限・API 総合台帳の分離と拡張 / branch: develop）
 - `docs/permission_ledger.md`（新規）：Android 権限の総合管理台帳。41 管理項目（権限ID〜採用区分）。既存 `permissions.md`／`permission_matrix.md` を削除せず統合・拡張。権限ID `PRM-01〜`。重複 4 件を 1 ID に統合。機能別の必要最小権限マップ（§5）で全権限の一括 Manifest 追加を禁止。
 - `docs/role_ledger.md`／`docs/class_catalog.md`／`docs/oauth_scope_ledger.md`（新規）：Role（ROLE-）・SDK クラス（CLS-）・OAuth スコープ（SCOPE-）を権限と**別台帳**で管理（混同回避）。

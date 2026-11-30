@@ -71,3 +71,25 @@
 | CALL_LOG/SMS 直接配布 | `[要検証]` | hard restricted。allowlist 依存で既定付与は版/インストーラ依存・未確認（C-13 を踏襲）。確実経路は ROLE_SMS/ROLE_DIALER。要 G3 POC。 |
 | per 権限の追加APIレベル/protectionLevel | `[要検証]` | [Manifest.permission](https://developer.android.com/reference/android/Manifest.permission)（34万字超）から逐語抽出未完。AOSP `core/res/AndroidManifest.xml` で確定要。permission_ledger §6 に集約。 |
 | Google OAuth スコープ文字列 | `[要検証]` | People API のスコープ URL 逐語確認が未完。oauth_scope_ledger に候補を `[要検証]` 記録。[People API](https://developers.google.com/people) |
+
+## 第5回ファクトチェック（2026-11-30・権限台帳の全件化と protectionLevel 確認）
+
+`[事実]`＝一次資料確認。AOSP 参照：`platform/frameworks/base` core/res/AndroidManifest.xml commit **65a73f4**（確認 2026-11-30）。
+対象 Android：権限の protectionLevel は版間で概ね安定だが、restricted フラグ・新規権限は版依存のため個別に注記。
+
+| 権限 | protectionLevel | 判定 | 出典 |
+|---|---|---|---|
+| READ_CONTACTS / WRITE_CONTACTS | dangerous | `[事実]` | AOSP 65a73f4 |
+| CALL_PHONE / READ_PHONE_STATE / PROCESS_OUTGOING_CALLS | dangerous | `[事実]` | AOSP 65a73f4 |
+| SEND_SMS / READ_SMS / RECEIVE_SMS / RECEIVE_MMS / RECEIVE_WAP_PUSH | dangerous（＋hard restricted は C-13） | `[事実]` | AOSP 65a73f4 ＋ 第3回 |
+| RECORD_AUDIO / CAMERA | dangerous | `[事実]` | AOSP 65a73f4 |
+| CALL_PRIVILEGED | signatureOrSystem | `[事実]` | AOSP 65a73f4 |
+| BLUETOOTH / BLUETOOTH_ADMIN（legacy） | dangerous | `[事実]` | AOSP 65a73f4 |
+| READ_CALL_LOG/WRITE_CALL_LOG/READ_PHONE_NUMBERS/READ_BASIC_PHONE_STATE/ANSWER_PHONE_CALLS/POST_NOTIFICATIONS/BLUETOOTH_CONNECT 等 | — | `[要検証]` | 65a73f4（旧版）に未宣言。現行版 reference/AOSP で要確認 |
+
+**注**：commit 65a73f4 は hard restricted フラグ導入前の版のため、restricted フラグは本回の AOSP 確認対象外
+（SMS/CALL_LOG の hard restricted は第3回 C-13・developer.android.com を根拠に `[事実]`）。現行版 AOSP での
+restricted フラグ・新規権限 protectionLevel の逐語確認は次回タスク（権限単位/分類単位で分割して実施）。
+
+**全件化**：関連 92 権限を permission_ledger.csv/json に 41 項目で登録（採用 9・検証待ち 34・未採用 22・原則不採用 27）。
+未確認は `[要検証]`/`[未確定]`/「該当なし」で区別。クラス 38・Role 4・OAuth Scope 12 を各台帳に分離登録。

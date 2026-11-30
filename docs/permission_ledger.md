@@ -17,6 +17,18 @@
 
 ---
 
+## §0 機械可読台帳（正本）と本書の役割
+
+全 **92 権限 × 41 項目**の管理データは機械可読の以下を**正本**とする。本 Markdown は説明資料（項目定義・
+原則・機能別マップ・整合性）であり、§2 の表は人間可読の抜粋。件数・個別値は CSV/JSON を参照。
+
+- `docs/permission_ledger.csv`（UTF-8 BOM・41 列・92 行）… 一覧/検索/機械処理用の正本
+- `docs/permission_ledger.json`（同内容＋fields/as_of/count）… プログラム処理用
+- 生成元：`scripts/gen_permission_ledger.py`（データ定義＋ラベル根拠を同梱・再生成可能）
+
+**採用の有無に関わらず**、関連する全権限を調査対象として登録している（未採用・原則不採用・検証待ちも理由付きで記載）。
+`[事実]`/`[要検証]`/`[未確定]`/「該当なし」を区別し、未確認は推測で埋めない。
+
 ## §1 管理項目（41 フィールド）の定義
 
 | # | フィールド | 定義 |
@@ -308,6 +320,44 @@
 - RCS 実送信方式（C-1）・独立型/標準置換型/切替型（Q-043）未決 `[未確定]`。
 
 ---
+
+## §8 整合性の修正・再検証（本更新で対応）
+
+| 項目 | 対応 | 判定 |
+|---|---|---|
+| READ_BASIC_PHONE_STATE（PRM-05）の API レベル/protectionLevel | AOSP 65a73f4（旧版）に未宣言。細分化権限で追加 API レベル・protectionLevel とも**要確認** | `[要検証]`（推測で埋めず検証タスク化） |
+| hard restricted と privileged allowlist の違い | **区別して定義**：hard restricted＝`setWhitelistedRestrictedPermissions`（インストーラ allowlist・ユーザー手動不可、SMS/CALL_LOG）／privileged allowlist＝`/etc/permissions` の特権 allowlist（signature\|privileged、一般 APK 不可）。CSV 列 20「インストーラーallowlist」と 21「システムアプリ限定」で分離管理 | `[事実]`（概念区別）＋個別値 `[要検証]` |
+| WAKE_LOCK（PRM-25）の正確な用途 | 「通話中・処理中のスリープ抑止」に限定。常時保持は非推奨・早期解放を明記（濫用しない） | `[事実]`（用途明確化） |
+| FGS 基本権限と種別権限の分離 | PRM-18（FOREGROUND_SERVICE＝基本）と PRM-19/20/45〜55（種別・API34+）を**別 ID で分離**。基本＋種別の両方が必要な構造を明記 | `[事実]` |
+| ROLE 取得後の実際の権限付与条件 | ROLE_DIALER/ROLE_SMS 取得は「既定アプリ化」であり、CALL_LOG/SMS の**利用可否を満たす経路**。ただし個々の dangerous 権限は別途実行時許可が必要（役割取得＝全権限自動付与ではない）。role_ledger §2/§3 と同期 | `[事実]`（AOSP roles）＋細部 `[要検証]` |
+| Google Play ポリシーの例外条件 | CALL_LOG/SMS は既定ハンドラ（役割）保有が例外要件。2026-07 プレビューで本人確認用途の READ_CALL_LOG は不可予定。FGS 種別は用途宣言が必要な場合あり | `[事実]`（2026-11-29/30）＋一部 `[要検証]` |
+| 既存の決定履歴と未確定事項の整合性 | D-001〜D-011・AP-05（配布方式 Q-043/Q-047）と矛盾なし。配布方式未決のため CALL_LOG/SMS 採用は `[未確定]` を維持 | 整合 |
+
+## §9 件数（完了条件・2026-11-30 時点）
+
+| 区分 | 件数 | 備考 |
+|---|---|---|
+| 調査対象権限総数 | 92 | CSV/JSON の行数 |
+| 登録済み権限数 | 92 | 全件登録済み |
+| 未登録権限数 | 0 | 追加調査対象が出た場合は新規 PRM-ID で追記 |
+| 公式確認済み（protectionLevel [事実]）権限数 | 16 | AOSP 65a73f4 で dangerous/signatureOrSystem 確認。残りは `[要検証]` |
+| 未確認（protectionLevel 要検証）権限数 | 76 | AOSP 現行版/リファレンスで逐次格上げ予定 |
+| 41 項目記入完了数 | 92 | 全権限で 41 列を記入（未確認は `[要検証]`/`[未確定]`/「該当なし」で明示） |
+| 採用候補数（採用） | 9 | PRM-01,02,03,04,06,15,16,17,18 |
+| 検証待ち数 | 34 | — |
+| 未採用数（未採用・通常不要・legacy・採用時のみ 含む） | 22 | — |
+| 原則不採用数 | 27 | 特権/非推奨/本要求外 |
+| hard restricted 権限数 | 7 | SMS/CALL_LOG/MMS/WAP 系 |
+| signature 系権限数 | 16 | BIND_*・署名保護 |
+| API 登録数（api_catalog EP） | 13 | EP-01〜13（api_catalog.md・既存） |
+| クラス登録数 | 38 | class_catalog CLS-01〜38 |
+| サービス登録数 | 5 | InCall/CallScreening/CallRedirection/Connection/ServiceCompat(FGS)（class_catalog §3） |
+| データ項目登録数（本件分） | 4 | CHAT_CAPABILITY/STATUS_ICON/CARRIER_PRESENCE/CARRIER_PRESENCE_VT_CAPABLE（class_catalog §6・database_catalog へ） |
+| Role 登録数 | 4 | ROLE-01〜04（role_ledger） |
+| OAuth Scope 登録数 | 12 | SCOPE-01,02,04〜12（oauth_scope_ledger・SCOPE-03 欠番） |
+
+> 元整理（`[推測]` 88 行・主要 84・原則不採用 15）との突合：同義語/重複を 1 ID 統合（§4）した結果、
+> 登録 92 件（うち原則不採用 27・未採用 22）。主要採用候補＝採用 9＋検証待ち 34＝43 を F-ID 別最小権限（§5）で確定していく。
 
 ## §7 公式資料（確認日 2026-11-30・一部 2026-11-29 継承）
 
