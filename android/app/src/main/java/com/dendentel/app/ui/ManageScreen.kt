@@ -111,7 +111,7 @@ private fun GroupsSection(container: AppContainer) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(selected = g.templateId == null, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = null)) } }, label = { Text("なし") })
                     templates.forEach { t ->
-                        FilterChip(selected = g.templateId == t.id, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = t.id)) } }, label = { Text(t.name) })
+                        FilterChip(selected = g.templateId == t.id, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = t.id)) } }, label = { Text(t.name) }, modifier = Modifier.testTag("tpl_${g.name}_${t.name}"))
                     }
                 }
             }

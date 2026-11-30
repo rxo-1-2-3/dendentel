@@ -120,7 +120,7 @@ class AppFlowTest {
         compose.onNodeWithTag("group_name").performTextInput("テスト顧客")
         compose.onNodeWithTag("group_add").performClick()
         waitText("テスト顧客")
-        compose.onNodeWithText("不在連絡").performClick() // グループにテンプレートを設定
+        compose.onNodeWithTag("tpl_テスト顧客_不在連絡").performScrollTo().performClick() // グループにテンプレートを設定
         screenshot("02_groups")
 
         // 3. 電話帳：架空の連絡先が表示される。連絡許可とグループを設定
