@@ -107,7 +107,7 @@ class ContactImporter(
             try {
                 val d = ContactsContract.RawContacts.DefaultAccount.getDefaultAccountForNewContacts(resolver)
                 val local = Target(
-                    ContactsContract.RawContacts.getLocalAccountType(), ContactsContract.RawContacts.getLocalAccountName(),
+                    ContactsContract.RawContacts.getLocalAccountType(context), ContactsContract.RawContacts.getLocalAccountName(context),
                     "端末内", true,
                 )
                 when (d.state) {
