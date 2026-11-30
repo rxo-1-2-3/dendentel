@@ -246,7 +246,7 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
                     } else info = "ダイヤル画面を開けませんでした。"
                 }) { Text("ダイヤル画面") }
                 OutlinedButton(onClick = { callConfirm = number }) { Text("直接発信") }
-                OutlinedButton(onClick = { smsTarget = number }, enabled = container.settings.current.features.sms) { Text("SMS") }
+                OutlinedButton(onClick = { smsTarget = number }) { Text("SMS") }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -406,6 +406,12 @@ private fun SmsComposeDialog(
                     }
                     OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    // SMS 権限なしで使える代わりの方法：端末の SMS アプリに宛先と本文を入れて開く（送信ボタンは利用者が押す）。ACTION_SENDTO
+                    TextButton(enabled = body.isNotBlank(), onClick = {
+                        val ok = com.dendentel.app.messaging.SmsGateway.openSmsApp(context, number, body)
+                        container.scope.launch { container.audit.log("SMS_APP_OPENED", if (ok) "SMS アプリを開いた（送信は利用者の操作）" else "SMS アプリを開けなかった") }
+                        onDone(if (ok) "SMS アプリを開きました。送信は SMS アプリで行ってください（このアプリの履歴には残りません）。" else "SMS アプリを開けませんでした。")
+                    }, modifier = Modifier.testTag("sms_open_app")) { Text("SMS アプリで開く（権限なし）") }
                 }
             },
             confirmButton = { TextButton(enabled = body.isNotBlank(), onClick = { confirming = true }) { Text("確認へ") } },

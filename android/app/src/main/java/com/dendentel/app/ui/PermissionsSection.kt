@@ -126,6 +126,13 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
             }
             HorizontalDivider()
         }
+        Text("Android の「役割」（権限ではない・未採用）", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        PermissionCatalog.roles.forEach { (name, why) ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(name, style = MaterialTheme.typography.bodyMedium)
+                Text(why, style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
     Text("権限を取り消すと、その機能は停止します。標準の電話アプリ・SMS アプリへの置き換えは未対応（未確定 Q-043）。", style = MaterialTheme.typography.bodySmall)
 }

@@ -93,4 +93,22 @@ class SmsGateway(private val context: Context) {
         }
         return result ?: SendResult.Timeout
     }
+
+    companion object {
+        /**
+         * 端末の SMS アプリを、宛先と本文を入れた状態で開く（ACTION_SENDTO）。SEND_SMS 権限は不要で、送信は利用者が SMS アプリで行う。
+         * Android 13 以降の「制限付き設定」で SMS 権限を許可できない場合の代わりの方法。
+         * 参考：[Intent.ACTION_SENDTO](https://developer.android.com/reference/android/content/Intent#ACTION_SENDTO)（確認日 2026-11-30）
+         */
+        fun openSmsApp(context: android.content.Context, number: String, body: String): Boolean = try {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.fromParts("smsto", number, null))
+                    .putExtra("sms_body", body)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            false
+        }
+    }
 }

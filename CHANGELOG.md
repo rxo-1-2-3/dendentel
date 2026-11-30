@@ -8,6 +8,8 @@
 
 ### Added（2026-11-30・v0.3.0）
 - 権限と機能スイッチ：ユーザー提示の権限一覧を permission_matrix.md と照合。READ_PHONE_NUMBERS（回線に自分の番号）、POST_NOTIFICATIONS（停止・完了通知）、VIBRATE、WAKE_LOCK（自動発信中のみ）、USE_BIOMETRIC（実発信前の本人確認・初期オフ）を追加。必須でない機能は「管理 → 設定 → 権限と機能」でオフにでき、Android 13 以降は許可の取り消しも要求できる。使わない権限は理由とともに表示。
+- 権限・API 総合一覧（2026-11-30 ユーザー提示）を照合し、全 99 権限と 4 役割の扱いを `docs/permission_ledger.md` とアプリ内「使わない権限と理由」に記録。特権・サービス保護・非推奨・技術検証・将来フェーズの権限は宣言しない。ROLE_DIALER / ROLE_SMS は利用者に確認中。
+- SMS アプリで開く（ACTION_SENDTO）：SMS 権限なしで宛先・本文入りの SMS アプリを開ける。
 - テスト：PermissionCatalogTest（マニフェストと一覧の一致など）、AppFlowTest に SMS スイッチのテスト。
 
 ### Added（2026-11-30・v0.2.3）

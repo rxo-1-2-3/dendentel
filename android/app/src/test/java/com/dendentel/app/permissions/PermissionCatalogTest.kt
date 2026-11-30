@@ -42,4 +42,14 @@ class PermissionCatalogTest {
     fun biometricIsOffByDefault() {
         assertFalse(Features().biometric)
     }
+
+    @Test
+    fun noDuplicatesAndPrivilegedNotDeclared() {
+        val names = PermissionCatalog.entries.map { it.permission }
+        assertEquals(names.size, names.toSet().size)
+        listOf("MODIFY_PHONE_STATE", "READ_PRIVILEGED_PHONE_STATE", "CAPTURE_AUDIO_OUTPUT", "WRITE_EMBEDDED_SUBSCRIPTIONS", "MANAGE_EXTERNAL_STORAGE", "USE_SIP", "USE_FINGERPRINT").forEach {
+            assertFalse(it, "android.permission.$it" in PermissionCatalog.declared)
+        }
+        assertEquals(4, PermissionCatalog.roles.size)
+    }
 }
