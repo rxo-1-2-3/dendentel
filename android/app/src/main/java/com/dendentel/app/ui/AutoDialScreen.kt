@@ -1,0 +1,309 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package com.dendentel.app.ui
+
+import android.Manifest
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.dendentel.app.AppContainer
+import com.dendentel.app.automation.AutoDialController
+import com.dendentel.app.automation.AutomationPolicy
+import com.dendentel.app.data.CallMethod
+import com.dendentel.app.data.CallResult
+import com.dendentel.app.lines.LineRepository
+import com.dendentel.app.stats.DayRange
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val ALL_ALLOWED = -1L
+private const val FAVORITES = -2L
+
+/** SCR-06 通話画面 / SCR-11 発信設定：確認付き自動連続発信。 */
+@Composable
+fun AutoDialScreen(container: AppContainer) {
+    val session by container.autoDial.session.collectAsState()
+    val s = session
+    if (s != null && s.active) {
+        RunningSession(container, s)
+    } else {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            if (s != null) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(if (s.phase == AutoDialController.Phase.FINISHED) "前回の自動発信は完了しました" else "前回の自動発信は停止しました")
+                        Text(s.message, style = MaterialTheme.typography.bodySmall)
+                        Text("処理済み ${s.completed} / ${s.targets.size} 件", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { container.autoDial.clear() }) { Text("閉じる") }
+                    }
+                }
+            }
+            SetupSession(container)
+        }
+    }
+}
+
+@Composable
+private fun SetupSession(container: AppContainer) {
+    val context = LocalContext.current
+    val settings by container.settings.state.collectAsState()
+    val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
+    val members by remember { container.db.groups().observeMembers() }.collectAsState(initial = emptyList())
+    val metas by remember { container.db.contactMeta().observeAll() }.collectAsState(initial = emptyList())
+    val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
+    val contactsState by container.contacts.state.collectAsState()
+    var source by remember { mutableStateOf(ALL_ALLOWED) }
+    var smsOnNoAnswer by remember { mutableStateOf(false) }
+    var lines by remember { mutableStateOf<List<LineRepository.Line>>(emptyList()) }
+    var lineId by remember(settings.lineId) { mutableStateOf(settings.lineId) }
+    var confirm by remember { mutableStateOf(false) }
+    var usedToday by remember { mutableStateOf(0) }
+    val (refreshKey, refresh) = rememberRefreshKey()
+    val request = rememberPermissionRequester { refresh() }
+    OnResume { refresh() }
+
+    LaunchedEffect(refreshKey) {
+        if (context.hasPermission(Manifest.permission.READ_CONTACTS)) container.contacts.refresh()
+        lines = withContext(Dispatchers.IO) { container.lines.lines() }
+        val (from, to) = DayRange.of(System.currentTimeMillis())
+        usedToday = container.db.calls().countByMethod(from, to, CallMethod.CALL)
+    }
+
+    SectionTitle("自動発信（確認付き・連続）")
+    Text(
+        "許可済みの連絡先へ 1 件ずつ発信し、通話後に結果を入力すると、間隔を空けて次へ進みます。" +
+            "結果が「不明」のとき・時間帯外・上限到達・権限なしのときは自動で停止します。",
+        style = MaterialTheme.typography.bodySmall,
+    )
+
+    if (!context.hasPermission(Manifest.permission.READ_CONTACTS)) {
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { request(arrayOf(Manifest.permission.READ_CONTACTS)) }) { Text("連絡先へのアクセスを許可する") }
+        return
+    }
+
+    SectionTitle("1. 対象")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = source == ALL_ALLOWED, onClick = { source = ALL_ALLOWED }, label = { Text("連絡許可の全員") })
+        FilterChip(selected = source == FAVORITES, onClick = { source = FAVORITES }, label = { Text("お気に入り") })
+        groups.forEach { g -> FilterChip(selected = source == g.id, onClick = { source = g.id }, label = { Text(g.name) }) }
+    }
+
+    val allContacts = (contactsState as? com.dendentel.app.contacts.ContactsStore.State.Loaded)?.contacts.orEmpty()
+    val metaMap = metas.associateBy { it.contactId }
+    val sourceContacts = when (source) {
+        ALL_ALLOWED -> allContacts
+        FAVORITES -> allContacts.filter { metaMap[it.id]?.favorite == true }
+        else -> {
+            val ids = members.filter { it.groupId == source }.map { it.contactId }.toSet()
+            allContacts.filter { it.id in ids }
+        }
+    }
+    val candidates = sourceContacts.flatMap { c ->
+        c.phoneNumbers.take(1).map { n ->
+            AutomationPolicy.Candidate(c.id, c.displayName, c.company, n, metaMap[c.id]?.consent ?: com.dendentel.app.data.Consent.UNKNOWN)
+        }
+    }
+    val built = AutomationPolicy.buildTargets(candidates)
+    val included = built.filter { it.included }
+    val limitLeft = if (settings.testMode) Int.MAX_VALUE else AutomationPolicy.remaining(usedToday, settings.dailyCallLimit)
+    val targets = included.take(limitLeft.coerceAtMost(included.size))
+
+    Text("対象 ${included.size} 件 / 除外 ${built.size - included.size} 件（各連絡先の 1 番目の番号を使用）", style = MaterialTheme.typography.bodyMedium)
+    if (!settings.testMode && included.size > targets.size) {
+        Text("日次上限のため、先頭 ${targets.size} 件だけを対象にします。", color = WarnColor)
+    }
+    built.take(50).forEach { t ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(t.excludedReason ?: "対象", style = MaterialTheme.typography.bodySmall, color = if (t.included) SmsColor else TestColor)
+        }
+    }
+    if (built.size > 50) Text("…ほか ${built.size - 50} 件", style = MaterialTheme.typography.bodySmall)
+    if (included.isEmpty()) {
+        Text("対象がいません。電話帳の連絡先詳細で「連絡許可」にした人だけが対象になります。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
+    }
+
+    SectionTitle("2. 回線")
+    if (!container.lines.hasPermission()) {
+        Text("回線を選ぶには「電話」の権限が必要です（未許可の場合は端末の既定の回線）。", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { request(arrayOf(Manifest.permission.READ_PHONE_STATE)) }) { Text("電話の状態の読み取りを許可する") }
+    } else {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = lineId == null, onClick = { lineId = null }, label = { Text("端末の既定") })
+            lines.filter { it.id != LineRepository.DEFAULT_ID }.forEach { l -> FilterChip(selected = lineId == l.id, onClick = { lineId = l.id }, label = { Text(l.label) }) }
+        }
+        Text("VoIP（090 番号の IP 電話）は未対応です（技術検証待ち）。", style = MaterialTheme.typography.bodySmall)
+    }
+
+    SectionTitle("3. 応答なし（不在）のときの SMS")
+    val groupTemplateId = groups.firstOrNull { it.id == source }?.templateId
+    val template = templates.firstOrNull { it.id == groupTemplateId }
+    if (template == null) {
+        Text("このグループにテンプレートが設定されていないため、SMS は送りません。（「管理」タブ → グループでテンプレートを設定できます）", style = MaterialTheme.typography.bodySmall)
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = smsOnNoAnswer, onCheckedChange = { smsOnNoAnswer = it }, modifier = Modifier.testTag("sms_on_no_answer"))
+            Spacer(Modifier.padding(4.dp))
+            Text("不在のとき「${template.name}」を SMS で送る")
+        }
+        Text("本文：${template.body}", style = MaterialTheme.typography.bodySmall)
+        Text("RCS は未対応のため SMS で送ります。結果が「不明」の場合は送りません。", style = MaterialTheme.typography.bodySmall)
+    }
+
+    SectionTitle("4. 条件（設定タブで変更できます・暫定値）")
+    LabeledRow("モード", if (settings.testMode) "テストモード（発信しない）" else "実発信")
+    LabeledRow("発信間隔", "${settings.intervalSec} 秒")
+    LabeledRow("発信時間帯", "${settings.windowStartHour}時〜${settings.windowEndHour}時")
+    LabeledRow("発信の日次上限", "${settings.dailyCallLimit} 件（今日の実発信 $usedToday 件）")
+    LabeledRow("再発信", "しない")
+
+    Spacer(Modifier.height(16.dp))
+    val needCall = !settings.testMode && !context.hasPermission(Manifest.permission.CALL_PHONE)
+    val needSms = !settings.testMode && smsOnNoAnswer && template != null && !context.hasPermission(Manifest.permission.SEND_SMS)
+    if (needCall || needSms) {
+        val perms = buildList {
+            if (needCall) add(Manifest.permission.CALL_PHONE)
+            if (needSms) add(Manifest.permission.SEND_SMS)
+            if (!context.hasPermission(Manifest.permission.READ_PHONE_STATE)) add(Manifest.permission.READ_PHONE_STATE)
+        }
+        Text("実発信には「電話をかける」権限${if (needSms) "と SMS の権限" else ""}が必要です。", color = WarnColor)
+        Button(onClick = { request(perms.toTypedArray()) }) { Text("権限を許可する") }
+    } else {
+        Button(
+            onClick = { confirm = true },
+            enabled = targets.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().testTag("auto_start"),
+        ) { Text(if (settings.testMode) "確認して開始（テストモード）" else "確認して開始（実発信）") }
+    }
+    Spacer(Modifier.height(24.dp))
+
+    if (confirm) {
+        val line = lines.firstOrNull { it.id == lineId }
+        val title = when (source) {
+            ALL_ALLOWED -> "連絡許可の全員"
+            FAVORITES -> "お気に入り"
+            else -> groups.firstOrNull { it.id == source }?.name ?: "グループ"
+        }
+        val sms = if (smsOnNoAnswer && template != null) AutoDialController.SmsPlan(template.name, template.body) else null
+        ConfirmDialog(
+            title = if (settings.testMode) "テストモードで開始します" else "実際に発信を開始します",
+            body = buildString {
+                appendLine("対象：$title（${targets.size} 件）")
+                targets.take(5).forEach { appendLine("・${it.name} ${it.number}") }
+                if (targets.size > 5) appendLine("…ほか ${targets.size - 5} 件")
+                appendLine("回線：${line?.label ?: "端末の既定"}")
+                appendLine("間隔：${settings.intervalSec} 秒 / 時間帯：${settings.windowStartHour}〜${settings.windowEndHour}時")
+                appendLine("不在時の SMS：${sms?.templateName ?: "送らない"}")
+                if (settings.testMode) append("\nテストモードのため、実際には発信・送信しません。")
+                else append("\n実際に電話がかかります。いつでも「停止」で止められます。")
+            },
+            confirmLabel = "開始する",
+            onConfirm = {
+                confirm = false
+                container.settings.update { it.copy(lineId = lineId) }
+                container.autoDial.start(title, targets, line, sms)
+            },
+            onDismiss = { confirm = false },
+        )
+    }
+}
+
+@Composable
+private fun RunningSession(container: AppContainer, s: AutoDialController.Session) {
+    var memo by remember(s.index) { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        SectionTitle("${s.title}：${s.index + 1} / ${s.targets.size} 件目")
+        Text(if (s.testMode) "テストモード（発信しません）" else "実発信中", color = if (s.testMode) TestColor else WarnColor)
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("現在の相手", style = MaterialTheme.typography.labelMedium)
+                Text(s.current?.name ?: "-", style = MaterialTheme.typography.headlineSmall)
+                Text(s.current?.number ?: "", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("次の相手：${s.next?.name ?: "なし"}", style = MaterialTheme.typography.bodySmall)
+                Text("回線：${s.line?.label ?: "端末の既定"}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(s.message, modifier = Modifier.testTag("session_message"))
+        if (s.phase == AutoDialController.Phase.WAITING && s.countdown > 0) {
+            Text("あと ${s.countdown} 秒で発信", style = MaterialTheme.typography.titleMedium)
+        }
+
+        when (s.phase) {
+            AutoDialController.Phase.CALLING -> {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { container.autoDial.markCallEnded() }, modifier = Modifier.fillMaxWidth()) { Text("通話終了（結果入力へ）") }
+            }
+            AutoDialController.Phase.AWAITING_RESULT -> {
+                SectionTitle("通話結果")
+                Text("回線がつながっても、人が応答したとは限りません。実際の結果を選んでください。", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ（任意）") }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        CallResult.ANSWERED to "応答",
+                        CallResult.NO_ANSWER to "不在",
+                        CallResult.BUSY to "話中",
+                        CallResult.REJECTED to "拒否・切断",
+                        CallResult.FAILED to "失敗",
+                        CallResult.UNKNOWN to "不明（停止）",
+                    ).forEach { (r, label) ->
+                        Button(onClick = { container.autoDial.submitResult(r, memo) }, modifier = Modifier.testTag("result_$r")) { Text(label) }
+                    }
+                }
+            }
+            AutoDialController.Phase.WAITING -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { container.autoDial.pause() }) { Text("一時停止") }
+                    OutlinedButton(onClick = { container.autoDial.skip() }) { Text("この相手を飛ばす") }
+                }
+            }
+            AutoDialController.Phase.PAUSED -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { container.autoDial.resume() }) { Text("再開") }
+                    OutlinedButton(onClick = { container.autoDial.skip() }) { Text("この相手を飛ばす") }
+                }
+            }
+            else -> Unit
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = { container.autoDial.stop() },
+            colors = ButtonDefaults.buttonColors(containerColor = WarnColor),
+            modifier = Modifier.fillMaxWidth().testTag("auto_stop"),
+        ) { Text("停止") }
+        Spacer(Modifier.height(24.dp))
+    }
+}

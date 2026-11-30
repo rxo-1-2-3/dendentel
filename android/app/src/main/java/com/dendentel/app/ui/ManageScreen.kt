@@ -1,0 +1,327 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package com.dendentel.app.ui
+
+import com.dendentel.app.consent.ConsentBulk
+import com.dendentel.app.data.Consent
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import com.dendentel.app.AppContainer
+import com.dendentel.app.data.GroupEntity
+import com.dendentel.app.data.TemplateEntity
+import com.dendentel.app.messaging.RcsGateway
+import com.dendentel.app.template.TemplateRenderer
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+
+/** 管理タブ：SCR-04 グループ / SCR-09 テンプレート / SCR-15 設定 / 未対応機能 / 監査ログ。 */
+@Composable
+fun ManageScreen(container: AppContainer) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val titles = listOf("グループ", "テンプレート", "設定", "未対応機能", "操作ログ")
+    Column(Modifier.fillMaxSize()) {
+        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+            titles.forEachIndexed { i, t ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }, modifier = Modifier.testTag("manage_$i"))
+            }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            when (tab) {
+                0 -> GroupsSection(container)
+                1 -> TemplatesSection(container)
+                2 -> SettingsSection(container)
+                3 -> UnsupportedSection()
+                else -> AuditSection(container)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun GroupsSection(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
+    val members by remember { container.db.groups().observeMembers() }.collectAsState(initial = emptyList())
+    val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
+    var newName by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<GroupEntity?>(null) }
+    var consentChange by remember { mutableStateOf<Pair<GroupEntity, String>?>(null) }
+
+    SectionTitle("グループ")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("新しいグループ名") }, singleLine = true, modifier = Modifier.weight(1f).testTag("group_name"))
+        Spacer(Modifier.padding(4.dp))
+        Button(enabled = newName.isNotBlank(), onClick = {
+            val n = newName.trim()
+            newName = ""
+            scope.launch { container.db.groups().insert(GroupEntity(name = n)) }
+        }, modifier = Modifier.testTag("group_add")) { Text("追加") }
+    }
+    Text("メンバーは「電話帳」タブの連絡先詳細で設定します。", style = MaterialTheme.typography.bodySmall)
+    groups.forEach { g ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text("${members.count { it.groupId == g.id }} 人", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { deleting = g }) { Text("削除") }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = { consentChange = g to Consent.ALLOWED }, modifier = Modifier.testTag("group_consent_allow_${g.name}")) { Text("全員を連絡許可に") }
+                    OutlinedButton(onClick = { consentChange = g to Consent.UNKNOWN }) { Text("全員を未確認に戻す") }
+                }
+                Text("不在時の SMS テンプレート", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected = g.templateId == null, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = null)) } }, label = { Text("なし") })
+                    templates.forEach { t ->
+                        FilterChip(selected = g.templateId == t.id, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = t.id)) } }, label = { Text(t.name) }, modifier = Modifier.testTag("tpl_${g.name}_${t.name}"))
+                    }
+                }
+            }
+        }
+    }
+    consentChange?.let { (g, consent) ->
+        val n = members.count { it.groupId == g.id }
+        val allow = consent == Consent.ALLOWED
+        ConfirmDialog(
+            if (allow) "グループ全員を連絡許可にします" else "グループ全員を未確認に戻します",
+            if (allow) "「${g.name}」の $n 人を「連絡許可あり」にし、自動発信の対象にします。\n相手から電話・SMS の許可を得ている場合だけ実行してください。「拒否」の連絡先は変わりません。"
+            else "「${g.name}」の $n 人を「未確認」に戻し、自動発信の対象から外します。「拒否」の連絡先は変わりません。",
+            if (allow) "連絡許可にする" else "未確認に戻す",
+            onConfirm = {
+                consentChange = null
+                scope.launch {
+                    val ids = container.db.groups().memberIds(g.id)
+                    val changed = ConsentBulk.set(container.db, ids, consent)
+                    container.audit.log("CONSENT_BULK", "グループの連絡許可を ${if (allow) "許可" else "未確認"} に変更 $changed 件")
+                }
+            },
+            onDismiss = { consentChange = null },
+        )
+    }
+    deleting?.let { g ->
+        ConfirmDialog(
+            "グループを削除",
+            "「${g.name}」を削除します。連絡先そのものは削除されません。",
+            "削除する",
+            onConfirm = {
+                deleting = null
+                scope.launch { container.db.groups().deleteMembersOf(g.id); container.db.groups().delete(g.id) }
+            },
+            onDismiss = { deleting = null },
+        )
+    }
+}
+
+@Composable
+private fun TemplatesSection(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
+    var editing by remember { mutableStateOf<TemplateEntity?>(null) }
+
+    SectionTitle("テンプレート（グループ別文章）")
+    Text("差し込み項目：${TemplateRenderer.PLACEHOLDERS.joinToString(" ")}（値が空の場合は送信を止めます）", style = MaterialTheme.typography.bodySmall)
+    Button(onClick = { editing = TemplateEntity(name = "", body = "") }, modifier = Modifier.testTag("template_new")) { Text("＋ 新規作成") }
+    templates.forEach { t ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text(t.name, style = MaterialTheme.typography.titleMedium)
+                Text(t.body, style = MaterialTheme.typography.bodySmall)
+                val preview = TemplateRenderer.render(t.body, "山田 太郎", "サンプル株式会社")
+                if (preview is TemplateRenderer.Result.Ok) Text("例：${preview.text}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                Row {
+                    TextButton(onClick = { editing = t }) { Text("編集") }
+                    TextButton(onClick = { scope.launch { container.db.templates().insert(t.copy(id = 0, name = t.name + "（コピー）")) } }) { Text("複製") }
+                    TextButton(onClick = { scope.launch { container.db.templates().delete(t.id) } }) { Text("削除") }
+                }
+            }
+        }
+    }
+    editing?.let { t ->
+        var name by remember(t.id) { mutableStateOf(t.name) }
+        var body by remember(t.id) { mutableStateOf(t.body) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(if (t.id == 0L) "テンプレートを作成" else "テンプレートを編集") },
+            text = {
+                Column {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("名前") }, singleLine = true, modifier = Modifier.testTag("template_name"))
+                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 3, modifier = Modifier.testTag("template_body"))
+                    Row {
+                        TemplateRenderer.PLACEHOLDERS.forEach { p -> TextButton(onClick = { body += p }) { Text("$p を挿入") } }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank() && body.isNotBlank(), onClick = {
+                    val updated = t.copy(name = name.trim(), body = body, updatedAt = System.currentTimeMillis())
+                    scope.launch { if (t.id == 0L) container.db.templates().insert(updated) else container.db.templates().update(updated) }
+                    editing = null
+                }, modifier = Modifier.testTag("template_save")) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("キャンセル") } },
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(container: AppContainer) {
+    val context = LocalContext.current
+    val settings by container.settings.state.collectAsState()
+    var confirmRealMode by remember { mutableStateOf(false) }
+    val (refreshKey, refresh) = rememberRefreshKey()
+    val request = rememberPermissionRequester { refresh() }
+    OnResume { refresh() }
+
+    SectionTitle("モード")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Switch(checked = settings.testMode, onCheckedChange = { on ->
+            if (on) container.settings.update { it.copy(testMode = true) } else confirmRealMode = true
+        }, modifier = Modifier.testTag("test_mode_switch"))
+        Spacer(Modifier.padding(4.dp))
+        Text(if (settings.testMode) "テストモード（実発信・実送信しない）" else "実発信モード")
+    }
+    Text("初期値は実発信モードです（ユーザー指示 D-009）。発信・送信の前に毎回確認画面が出ます。試しに動かすだけのときはテストモードにしてください。", style = MaterialTheme.typography.bodySmall)
+
+    SectionTitle("自動発信の条件（暫定値・未承認 AP-06）")
+    NumberField("発信間隔（秒）", settings.intervalSec) { v -> container.settings.update { it.copy(intervalSec = v) } }
+    NumberField("発信の日次上限（件）", settings.dailyCallLimit) { v -> container.settings.update { it.copy(dailyCallLimit = v) } }
+    NumberField("SMS の日次上限（件）", settings.dailySmsLimit) { v -> container.settings.update { it.copy(dailySmsLimit = v) } }
+    NumberField("発信開始時刻（時）", settings.windowStartHour) { v -> container.settings.update { it.copy(windowStartHour = v) } }
+    NumberField("発信終了時刻（時）", settings.windowEndHour) { v -> container.settings.update { it.copy(windowEndHour = v) } }
+    Text("上限 0 は「実行しない」になります（無制限にはなりません）。再発信は行いません。", style = MaterialTheme.typography.bodySmall)
+
+    SectionTitle("権限")
+    val perms = listOf(
+        Manifest.permission.READ_CONTACTS to "連絡先の読み取り（電話帳表示）",
+        Manifest.permission.WRITE_CONTACTS to "連絡先の書き込み（CSV / Excel 一括登録）",
+        Manifest.permission.CALL_PHONE to "電話をかける（直接発信・自動発信）",
+        Manifest.permission.READ_PHONE_STATE to "電話の状態（通話終了の検知・回線一覧）",
+        Manifest.permission.SEND_SMS to "SMS の送信",
+        Manifest.permission.READ_CALL_LOG to "通話履歴の読み取り（今日の着信数・任意）",
+    )
+    key(refreshKey) { perms.forEach { (p, label) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (context.hasPermission(p)) Text("許可済み", color = SmsColor)
+            else TextButton(onClick = { request(arrayOf(p)) }) { Text("許可する") }
+        }
+    } }
+    OutlinedButton(onClick = {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }) { Text("アプリ情報を開く（権限の許可・変更・取り消し）") }
+    key(refreshKey) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && RESTRICTED_PERMISSIONS.any { !context.hasPermission(it) }) {
+            Text(restrictedSettingsSteps(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
+        }
+    }
+    Text("権限を取り消すと、その機能は停止します。標準の電話アプリ・SMS アプリへの置き換えは未対応（未確定 Q-043）。", style = MaterialTheme.typography.bodySmall)
+
+    if (confirmRealMode) {
+        ConfirmDialog(
+            title = "実発信モードにしますか？",
+            body = "実発信モードでは、確認画面で「発信する」「送信する」を押すと実際に電話・SMS が送られます。通話料・SMS 料金がかかる場合があります。\n\n" +
+                "最初は自分や協力者の承認済みのテスト番号だけで試してください。緊急通報番号・特殊番号への自動発信は常に行いません。",
+            confirmLabel = "実発信モードにする",
+            onConfirm = {
+                confirmRealMode = false
+                container.settings.update { it.copy(testMode = false) }
+                container.scope.launch { container.audit.log("REAL_MODE_ENABLED", "テストモード OFF") }
+            },
+            onDismiss = { confirmRealMode = false },
+        )
+    }
+}
+
+@Composable
+private fun NumberField(label: String, value: Int, onChange: (Int) -> Unit) {
+    var text by remember(value) { mutableStateOf(value.toString()) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { v ->
+            text = v.filter { it.isDigit() }.take(4)
+            text.toIntOrNull()?.let(onChange)
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun UnsupportedSection() {
+    SectionTitle("未対応・技術検証待ちの機能")
+    Text("仕様書で要求されていますが、公開 API・事業者契約・サーバーなどの条件がそろっていないため、このアプリではまだ使えません。実装済み扱いにしていません。", style = MaterialTheme.typography.bodySmall)
+    val items = listOf(
+        "RCS の自動送信（F07）" to RcsGateway.REASON + " 代替：SMS で送信。",
+        "配信・既読の確認（F09）" to "SMS の既読は取得できません。配信確認も事業者依存のため、「送信成功」と「配信済み」を区別して記録しています。",
+        "自分の 090/080/070 番号での IP 電話（F14）" to "通信事業者の番号通知許可と着信ルーティング契約が必要です（C-2）。正規契約が確保できるまで無効です。",
+        "複数端末の同時着信・通話引き継ぎ（F15）" to "事業者・通話基盤に依存します（C-3）。",
+        "端末間の同期（F16）" to "同期サーバーの設置先・認証方式が未確定です（AP-08）。現在はこの端末の中だけに保存します。",
+        "スプレッドシート・PC からの発信（F19）" to "サーバー・認証・端末ペアリングが未確定のため未対応です。",
+        "外部 API・AI 専用 MCP（F20）" to "認証・権限分離・承認・監査の基盤が未構築のため未対応です。",
+        "相手の端末（Android / iPhone）推定（F12）" to "任意の番号から機種・OS を調べる公開 API はありません（C-7）。断定せず「不明」とします。",
+        "本人番号の認証（F13 の一部）" to "SMS 認証だけでは番号通知の権限は得られません。回線は端末の SIM のみ選べます。",
+        "標準電話アプリ・SMS アプリへの置き換え（Q-043）" to "独立型/置換型/切替型が未確定のため、現在は独立型です。",
+        "留守番電話・人の応答の自動判定（F05 の一部）" to "回線接続は人の応答と同じではありません（C-4）。結果は利用者が入力します。",
+        "VCF 入出力・重複の統合（F03 の一部）" to "CSV / Excel（.xlsx）からの一括登録は対応済み。VCF・旧 Excel（.xls）・重複した連絡先の統合（上書き）は未対応です（重複は登録しない扱い）。",
+    )
+    items.forEach { (t, b) -> InfoCard(t, b) }
+}
+
+@Composable
+private fun AuditSection(container: AppContainer) {
+    val events by remember { container.db.audit().observeRecent(200) }.collectAsState(initial = emptyList())
+    val f = remember { DateTimeFormatter.ofPattern("MM/dd HH:mm:ss") }
+    SectionTitle("操作ログ（承認・開始・停止）")
+    if (events.isEmpty()) Text("記録はまだありません。")
+    events.forEach { e ->
+        Text("${Instant.ofEpochMilli(e.at).atZone(com.dendentel.app.stats.DayRange.JST).format(f)}  ${e.action}  ${e.detail}", style = MaterialTheme.typography.bodySmall)
+    }
+}

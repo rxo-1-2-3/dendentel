@@ -1,0 +1,330 @@
+package com.dendentel.app.automation
+
+import android.content.Context
+import android.os.Build
+import com.dendentel.app.audit.AuditLogger
+import com.dendentel.app.data.AppDatabase
+import com.dendentel.app.data.CallEvent
+import com.dendentel.app.data.CallMethod
+import com.dendentel.app.data.CallResult
+import com.dendentel.app.lines.LineRepository
+import com.dendentel.app.messaging.MessageService
+import com.dendentel.app.settings.SettingsRepository
+import com.dendentel.app.stats.DayRange
+import com.dendentel.app.telephony.CallGateway
+import com.dendentel.app.telephony.CallLogReader
+import com.dendentel.app.telephony.CallStateMonitor
+import com.dendentel.app.template.TemplateRenderer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * 確認付き自動連続発信（F05 / Q-002 の「自動連続・確認付き・メモ後」方式）。
+ *
+ * 流れ：対象・件数・回線・条件を確認して開始 → 1 件発信 → 通話終了 → 結果（とメモ）を入力
+ *       → 間隔を待って次へ。結果「不明」・時間帯外・上限到達・権限なし・通話中は停止する。
+ * テストモードでは発信せず「テスト（未発信）」として記録する。
+ * セッションはメモリ上のみ。アプリ再起動後に勝手に再開しない（Q-009）。
+ */
+class AutoDialController(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val settings: SettingsRepository,
+    private val monitor: CallStateMonitor,
+    private val messages: MessageService,
+    private val audit: AuditLogger,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    enum class Phase { WAITING, CALLING, AWAITING_RESULT, PAUSED, FINISHED, STOPPED }
+
+    data class SmsPlan(val templateName: String, val body: String)
+
+    data class Session(
+        val id: String,
+        val title: String,
+        val targets: List<AutomationPolicy.Target>,
+        val index: Int,
+        val phase: Phase,
+        val testMode: Boolean,
+        val line: LineRepository.Line?,
+        val smsPlan: SmsPlan?,
+        val countdown: Int = 0,
+        val message: String = "",
+        val currentEventId: Long? = null,
+        val callStartedAt: Long = 0,
+        val completed: Int = 0,
+    ) {
+        val current: AutomationPolicy.Target? get() = targets.getOrNull(index)
+        val next: AutomationPolicy.Target? get() = targets.getOrNull(index + 1)
+        val active: Boolean get() = phase != Phase.FINISHED && phase != Phase.STOPPED
+    }
+
+    private val _session = MutableStateFlow<Session?>(null)
+    val session: StateFlow<Session?> = _session.asStateFlow()
+
+    private var timerJob: Job? = null
+    private var watchJob: Job? = null
+
+    private fun update(f: (Session) -> Session) {
+        _session.value?.let { _session.value = f(it) }
+    }
+
+    fun start(title: String, targets: List<AutomationPolicy.Target>, line: LineRepository.Line?, smsPlan: SmsPlan?) {
+        if (_session.value?.active == true) return // 同時実行防止（CALL_003）
+        val included = targets.filter { it.included }
+        val s = Session(
+            id = UUID.randomUUID().toString(),
+            title = title,
+            targets = included,
+            index = 0,
+            phase = Phase.WAITING,
+            testMode = settings.current.testMode,
+            line = line,
+            smsPlan = smsPlan,
+        )
+        _session.value = s
+        scope.launch {
+            audit.log(
+                "AUTO_DIAL_APPROVED",
+                "対象 ${included.size} 件 / ${if (s.testMode) "テストモード" else "実発信"} / 回線 ${line?.label ?: "既定"} / 応答なしSMS ${if (smsPlan != null) "あり" else "なし"}",
+            )
+            proceedToCall()
+        }
+    }
+
+    private suspend fun stopWith(reason: String) {
+        timerJob?.cancel()
+        watchJob?.cancel()
+        val s = _session.value ?: return
+        if (s.phase == Phase.CALLING || s.phase == Phase.AWAITING_RESULT) {
+            s.currentEventId?.let { id ->
+                db.calls().get(id)?.let { e ->
+                    if (e.result == CallResult.PENDING) {
+                        db.calls().update(e.copy(result = CallResult.CANCELLED, endedAt = now(), memo = "停止操作による中断"))
+                    }
+                }
+            }
+        }
+        _session.value = s.copy(phase = Phase.STOPPED, message = reason, countdown = 0)
+        audit.log("AUTO_DIAL_STOPPED", reason)
+    }
+
+    /** 緊急停止・停止ボタン。 */
+    fun stop(reason: String = "利用者が停止しました") {
+        scope.launch { stopWith(reason) }
+    }
+
+    fun pause() {
+        val s = _session.value ?: return
+        if (s.phase != Phase.WAITING) return
+        timerJob?.cancel()
+        update { it.copy(phase = Phase.PAUSED, message = "一時停止中", countdown = 0) }
+    }
+
+    fun resume() {
+        val s = _session.value ?: return
+        if (s.phase != Phase.PAUSED) return
+        startCountdown()
+    }
+
+    /** 待機中に次の相手を飛ばす。 */
+    fun skip() {
+        val s = _session.value ?: return
+        if (s.phase != Phase.WAITING && s.phase != Phase.PAUSED) return
+        timerJob?.cancel()
+        advance(s)
+    }
+
+    /** 通話終了を自動検知できない場合の手動操作。 */
+    fun markCallEnded() {
+        if (_session.value?.phase == Phase.CALLING) {
+            watchJob?.cancel()
+            update { it.copy(phase = Phase.AWAITING_RESULT, message = "通話結果を選んでください") }
+        }
+    }
+
+    fun clear() {
+        if (_session.value?.active != true) _session.value = null
+    }
+
+    private fun advance(s: Session) {
+        val nextIndex = s.index + 1
+        if (nextIndex >= s.targets.size) {
+            _session.value = s.copy(index = nextIndex, phase = Phase.FINISHED, message = "全ての対象を処理しました", countdown = 0)
+            scope.launch { audit.log("AUTO_DIAL_FINISHED", "完了 ${s.completed} 件") }
+        } else {
+            _session.value = s.copy(index = nextIndex)
+            startCountdown()
+        }
+    }
+
+    private fun startCountdown() {
+        timerJob?.cancel()
+        timerJob = scope.launch {
+            val interval = settings.current.intervalSec
+            for (sec in interval downTo 1) {
+                update { it.copy(phase = Phase.WAITING, countdown = sec, message = "次の発信まで待機中") }
+                delay(1000)
+            }
+            update { it.copy(countdown = 0) }
+            proceedToCall()
+        }
+    }
+
+    private suspend fun proceedToCall() {
+        val s = _session.value ?: return
+        if (!s.active) return
+        val target = s.current ?: run {
+            _session.value = s.copy(phase = Phase.FINISHED, message = "全ての対象を処理しました")
+            return
+        }
+        val cfg = settings.current
+        val t = now()
+        if (!AutomationPolicy.inTimeWindow(DayRange.hourOf(t), cfg.windowStartHour, cfg.windowEndHour)) {
+            stopWith("発信時間帯（${cfg.windowStartHour}時〜${cfg.windowEndHour}時）の外のため停止しました")
+            return
+        }
+        // 念のため直前に再判定（拒否リスト変更・番号判定）
+        val consent = db.contactMeta().get(target.contactId)?.consent
+        if (consent != com.dendentel.app.data.Consent.ALLOWED ||
+            AutomationPolicy.checkNumber(target.number) != AutomationPolicy.NumberCheck.OK
+        ) {
+            update { it.copy(message = "${target.name} は対象外になったため飛ばしました") }
+            advance(_session.value ?: return)
+            return
+        }
+        if (!s.testMode) {
+            val (from, to) = DayRange.of(t)
+            val used = db.calls().countByMethod(from, to, CallMethod.CALL)
+            if (AutomationPolicy.remaining(used, cfg.dailyCallLimit) <= 0) {
+                stopWith("発信の日次上限（${cfg.dailyCallLimit} 件）に達したため停止しました")
+                return
+            }
+            if (!CallGateway.hasCallPermission(context)) {
+                stopWith("電話をかける権限がないため停止しました（PERM_001）")
+                return
+            }
+            monitor.start()
+            val st = monitor.state.value
+            if (st == CallStateMonitor.State.OFFHOOK || st == CallStateMonitor.State.RINGING) {
+                stopWith("通話中のため停止しました（CALL_003）")
+                return
+            }
+        }
+
+        val eventId = db.calls().insert(
+            CallEvent(
+                callId = UUID.randomUUID().toString(),
+                sessionId = s.id,
+                startedAt = t,
+                contactId = target.contactId,
+                contactName = target.name,
+                number = target.number,
+                lineLabel = s.line?.label ?: "既定",
+                device = Build.MODEL ?: "",
+                method = if (s.testMode) CallMethod.TEST else CallMethod.CALL,
+            )
+        )
+
+        if (s.testMode) {
+            _session.value = s.copy(
+                phase = Phase.AWAITING_RESULT,
+                currentEventId = eventId,
+                callStartedAt = t,
+                message = "テストモード：実際には発信していません。結果を選ぶと次へ進みます",
+            )
+            return
+        }
+
+        when (CallGateway.placeCall(context, target.number, s.line?.handle)) {
+            CallGateway.PlaceResult.Placed -> {
+                val canDetect = monitor.state.value != CallStateMonitor.State.UNAVAILABLE
+                _session.value = s.copy(
+                    phase = Phase.CALLING,
+                    currentEventId = eventId,
+                    callStartedAt = t,
+                    message = if (canDetect) "発信中…通話が終わると結果入力に進みます"
+                    else "通話終了を自動検知できません。通話後に「通話終了」を押してください",
+                )
+                if (canDetect) watchCallEnd()
+            }
+            CallGateway.PlaceResult.NoPermission -> {
+                db.calls().get(eventId)?.let { db.calls().update(it.copy(result = CallResult.FAILED, endedAt = now(), memo = "PERM_001")) }
+                stopWith("電話をかける権限がないため停止しました（PERM_001）")
+            }
+            CallGateway.PlaceResult.Failed -> {
+                db.calls().get(eventId)?.let { db.calls().update(it.copy(result = CallResult.FAILED, endedAt = now(), memo = "CALL_004")) }
+                stopWith("発信に失敗したため停止しました（CALL_004）")
+            }
+        }
+    }
+
+    private fun watchCallEnd() {
+        watchJob?.cancel()
+        watchJob = scope.launch {
+            var sawActive = false
+            monitor.state.collect { st ->
+                if (st == CallStateMonitor.State.OFFHOOK || st == CallStateMonitor.State.RINGING) sawActive = true
+                if (sawActive && st == CallStateMonitor.State.IDLE) {
+                    update { it.copy(phase = Phase.AWAITING_RESULT, message = "通話が終了しました。結果を選んでください") }
+                    watchJob?.cancel()
+                }
+            }
+        }
+    }
+
+    /** 通話結果の入力。不明なら停止（CALL_005）。不在かつ応答なし SMS が承認済みならテンプレート送信。 */
+    fun submitResult(result: String, memo: String) {
+        scope.launch {
+            val s = _session.value ?: return@launch
+            if (s.phase != Phase.AWAITING_RESULT && s.phase != Phase.CALLING) return@launch
+            watchJob?.cancel()
+            val target = s.current ?: return@launch
+            val duration = if (!s.testMode) CallLogReader.lastOutgoingDuration(context, s.callStartedAt) else null
+            s.currentEventId?.let { id ->
+                db.calls().get(id)?.let { e ->
+                    db.calls().update(e.copy(result = result, endedAt = now(), memo = memo.trim(), durationSec = duration))
+                }
+            }
+            val done = s.copy(completed = s.completed + 1)
+            _session.value = done
+            if (result == CallResult.UNKNOWN) {
+                stopWith("結果が不明のため停止しました（CALL_005）。メッセージも送信しません")
+                return@launch
+            }
+            if (result == CallResult.NO_ANSWER && s.smsPlan != null) {
+                when (val r = TemplateRenderer.render(s.smsPlan.body, target.name, target.company)) {
+                    is TemplateRenderer.Result.Missing -> {
+                        stopWith("テンプレートの差し込み項目 ${r.keys.joinToString()} が空のため停止しました")
+                        return@launch
+                    }
+                    is TemplateRenderer.Result.Ok -> {
+                        val outcome = messages.send(
+                            contactId = target.contactId,
+                            name = target.name,
+                            number = target.number,
+                            body = r.text,
+                            line = s.line,
+                            testMode = s.testMode,
+                            dailyLimit = settings.current.dailySmsLimit,
+                            sessionId = s.id,
+                        )
+                        when (outcome) {
+                            is MessageService.Outcome.Refused -> { stopWith("SMS を送信できないため停止しました：${outcome.reason}"); return@launch }
+                            is MessageService.Outcome.Failed -> { stopWith("SMS 送信で問題が起きたため停止しました：${outcome.reason}"); return@launch }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+            advance(_session.value ?: return@launch)
+        }
+    }
+}

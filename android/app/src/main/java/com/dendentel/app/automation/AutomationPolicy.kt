@@ -1,0 +1,102 @@
+package com.dendentel.app.automation
+
+import com.dendentel.app.contacts.ContactMerger
+
+/**
+ * 自動発信・自動送信の安全判定（Android 非依存・単体テスト対象）。
+ *
+ * - 緊急通報番号・特殊番号・有料特殊番号は自動処理から常に除外（AGENTS.md §6, CALL_001）。
+ * - 拒否リスト・未確認の連絡先は自動処理の対象外（Q-041）。
+ * - 同一番号の重複は除外（POC-018 重複防止）。
+ * - 数値（間隔・上限・時間帯）は [暫定] 値。無制限を初期値にしない（AP-06 承認待ち）。
+ */
+object AutomationPolicy {
+
+    /** 緊急通報番号（国内＋代表的な国際番号）。 */
+    val EMERGENCY_NUMBERS = setOf("110", "118", "119", "112", "911", "999")
+
+    /** 有料・特殊番号のプレフィックス（ナビダイヤル、ダイヤルQ2 等）。[設計案] 一覧は要追加検証。 */
+    val PAID_SPECIAL_PREFIXES = listOf("0570", "0990", "0180", "0910")
+
+    enum class NumberCheck { OK, EMERGENCY, SPECIAL, PAID_SPECIAL, INVALID }
+
+    /** 自動処理用の番号判定。手動の ACTION_DIAL（人がダイヤル画面で押す）はこの判定の対象外。 */
+    fun checkNumber(raw: String): NumberCheck {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return NumberCheck.INVALID
+        // USSD・特殊コード（* # ,）は自動発信しない
+        if (trimmed.any { it == '*' || it == '#' || it == ',' || it == ';' }) return NumberCheck.INVALID
+        if (trimmed.any { !(it.isDigit() || it == '+' || it == '-' || it == ' ' || it == '(' || it == ')' || it == '.') }) {
+            return NumberCheck.INVALID
+        }
+        val n = toDomestic(ContactMerger.normalize(trimmed))
+        if (n.isEmpty() || n == "+") return NumberCheck.INVALID
+        if (n in EMERGENCY_NUMBERS) return NumberCheck.EMERGENCY
+        // 1 で始まる 3〜4 桁の番号はサービス番号（117 時報, 177 天気, 171 災害用伝言, 104 番号案内 等）
+        if (n.startsWith("1") && n.length <= 4) return NumberCheck.SPECIAL
+        if (n.length < 5) return NumberCheck.INVALID
+        if (PAID_SPECIAL_PREFIXES.any { n.startsWith(it) }) return NumberCheck.PAID_SPECIAL
+        return NumberCheck.OK
+    }
+
+    /** +81 で始まる番号を国内表記（先頭 0）にそろえる。比較専用。 */
+    fun toDomestic(normalized: String): String =
+        if (normalized.startsWith("+81")) "0" + normalized.removePrefix("+81") else normalized
+
+    fun reasonLabel(check: NumberCheck): String = when (check) {
+        NumberCheck.OK -> "対象"
+        NumberCheck.EMERGENCY -> "緊急通報番号のため除外"
+        NumberCheck.SPECIAL -> "特殊番号のため除外"
+        NumberCheck.PAID_SPECIAL -> "有料特殊番号のため除外"
+        NumberCheck.INVALID -> "番号が不正なため除外"
+    }
+
+    /** 発信可能な時間帯か（開始時 <= 現在時 < 終了時）。開始=終了は「終日不可」として安全側に倒す。 */
+    fun inTimeWindow(hour: Int, startHour: Int, endHour: Int): Boolean {
+        if (startHour == endHour) return false
+        return if (startHour < endHour) hour in startHour until endHour
+        else hour >= startHour || hour < endHour // 日をまたぐ設定
+    }
+
+    /** 日次上限の残り。上限 0 以下は「実行不可」（無制限にはしない）。 */
+    fun remaining(usedToday: Int, dailyLimit: Int): Int =
+        if (dailyLimit <= 0) 0 else (dailyLimit - usedToday).coerceAtLeast(0)
+
+    data class Candidate(
+        val contactId: Long,
+        val name: String,
+        val company: String,
+        val number: String,
+        val consent: String,
+    )
+
+    data class Target(
+        val contactId: Long,
+        val name: String,
+        val company: String,
+        val number: String,
+        val excludedReason: String? = null,
+    ) {
+        val included: Boolean get() = excludedReason == null
+    }
+
+    /**
+     * 自動発信の対象リストを作る。各候補に除外理由を付けて返す（画面で確認できるように）。
+     * 含まれるのは「連絡許可あり」かつ「番号判定 OK」かつ「重複でない」もののみ。
+     */
+    fun buildTargets(candidates: List<Candidate>): List<Target> {
+        val seen = mutableSetOf<String>()
+        return candidates.map { c ->
+            val check = checkNumber(c.number)
+            val key = toDomestic(ContactMerger.normalize(c.number))
+            val reason = when {
+                c.consent == com.dendentel.app.data.Consent.DENIED -> "拒否リストのため除外"
+                c.consent != com.dendentel.app.data.Consent.ALLOWED -> "連絡許可が未確認のため除外"
+                check != NumberCheck.OK -> reasonLabel(check)
+                !seen.add(key) -> "重複番号のため除外"
+                else -> null
+            }
+            Target(c.contactId, c.name, c.company, c.number, reason)
+        }
+    }
+}

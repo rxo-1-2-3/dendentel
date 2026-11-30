@@ -1,0 +1,140 @@
+package com.dendentel.app.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface GroupDao {
+    @Query("SELECT * FROM groups ORDER BY name")
+    fun observeAll(): Flow<List<GroupEntity>>
+
+    @Query("SELECT * FROM groups WHERE id = :id")
+    suspend fun get(id: Long): GroupEntity?
+
+    @Insert
+    suspend fun insert(group: GroupEntity): Long
+
+    @Update
+    suspend fun update(group: GroupEntity)
+
+    @Query("DELETE FROM groups WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM group_members WHERE groupId = :groupId")
+    suspend fun deleteMembersOf(groupId: Long)
+
+    @Query("SELECT * FROM group_members")
+    fun observeMembers(): Flow<List<GroupMember>>
+
+    @Query("SELECT contactId FROM group_members WHERE groupId = :groupId")
+    suspend fun memberIds(groupId: Long): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMember(member: GroupMember)
+
+    @Query("DELETE FROM group_members WHERE groupId = :groupId AND contactId = :contactId")
+    suspend fun removeMember(groupId: Long, contactId: Long)
+}
+
+@Dao
+interface ContactMetaDao {
+    @Query("SELECT * FROM contact_meta")
+    fun observeAll(): Flow<List<ContactMeta>>
+
+    @Query("SELECT * FROM contact_meta")
+    suspend fun all(): List<ContactMeta>
+
+    @Query("SELECT * FROM contact_meta WHERE contactId = :contactId")
+    suspend fun get(contactId: Long): ContactMeta?
+
+    @Upsert
+    suspend fun upsert(meta: ContactMeta)
+}
+
+@Dao
+interface TemplateDao {
+    @Query("SELECT * FROM templates ORDER BY name")
+    fun observeAll(): Flow<List<TemplateEntity>>
+
+    @Query("SELECT * FROM templates WHERE id = :id")
+    suspend fun get(id: Long): TemplateEntity?
+
+    @Insert
+    suspend fun insert(template: TemplateEntity): Long
+
+    @Update
+    suspend fun update(template: TemplateEntity)
+
+    @Query("DELETE FROM templates WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface CallEventDao {
+    @Query("SELECT * FROM call_events ORDER BY startedAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<CallEvent>>
+
+    @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
+    suspend fun between(from: Long, to: Long): List<CallEvent>
+
+    @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
+    fun observeBetween(from: Long, to: Long): Flow<List<CallEvent>>
+
+    @Query("SELECT COUNT(*) FROM call_events WHERE startedAt >= :from AND startedAt < :to AND method = :method")
+    suspend fun countByMethod(from: Long, to: Long, method: String): Int
+
+    @Insert
+    suspend fun insert(event: CallEvent): Long
+
+    @Query("SELECT * FROM call_events WHERE id = :id")
+    suspend fun get(id: Long): CallEvent?
+
+    @Update
+    suspend fun update(event: CallEvent)
+}
+
+@Dao
+interface MessageEventDao {
+    @Query("SELECT * FROM message_events ORDER BY createdAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<MessageEvent>>
+
+    @Query("SELECT COUNT(*) FROM message_events WHERE createdAt >= :from AND createdAt < :to AND actualMethod = :method")
+    suspend fun countByActualMethod(from: Long, to: Long, method: String): Int
+
+    @Insert
+    suspend fun insert(event: MessageEvent): Long
+
+    @Update
+    suspend fun update(event: MessageEvent)
+}
+
+@Dao
+interface AuditDao {
+    @Insert
+    suspend fun insert(event: AuditEvent)
+
+    @Query("SELECT * FROM audit_events ORDER BY at DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<AuditEvent>>
+}
+
+@Dao
+interface ImportDao {
+    @Insert
+    suspend fun insertAll(records: List<ImportRecord>)
+
+    @Query("SELECT * FROM import_records WHERE batchId = :batchId")
+    suspend fun byBatch(batchId: String): List<ImportRecord>
+
+    @Query("DELETE FROM import_records WHERE batchId = :batchId")
+    suspend fun deleteBatch(batchId: String)
+
+    @Query("SELECT batchId, MIN(createdAt) AS createdAt, COUNT(*) AS count FROM import_records GROUP BY batchId ORDER BY createdAt DESC")
+    fun observeBatches(): Flow<List<ImportBatchSummary>>
+}
+
+data class ImportBatchSummary(val batchId: String, val createdAt: Long, val count: Int)
