@@ -144,7 +144,9 @@ fun ContactsScreen(container: AppContainer) {
                             context.startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))
                         } catch (_: ActivityNotFoundException) { }
                     }) { Text("＋ 新規登録") }
-                    TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録") }
+                    if (container.settings.current.features.contactImport) {
+                        TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録") }
+                    }
                     TextButton(onClick = { container.scope.launch { container.contacts.refresh() } }) { Text("再読込") }
                 }
                 val unknownCount = com.dendentel.app.consent.ConsentReview.unknownCount(st.contacts, metaMap)
@@ -244,7 +246,7 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
                     } else info = "ダイヤル画面を開けませんでした。"
                 }) { Text("ダイヤル画面") }
                 OutlinedButton(onClick = { callConfirm = number }) { Text("直接発信") }
-                OutlinedButton(onClick = { smsTarget = number }) { Text("SMS") }
+                OutlinedButton(onClick = { smsTarget = number }, enabled = container.settings.current.features.sms) { Text("SMS") }
             }
             Spacer(Modifier.height(8.dp))
         }

@@ -55,3 +55,24 @@
 - 全権限を一括取得しない。必要最小限・拒否時の代替・権限取消時停止。
 - 緊急/特殊番号は常に自動発信対象外。発信者番号偽装は禁止。
 - CSV は SAF（保存先選択）。全ファイルアクセスは要求しない。
+
+## 5. アプリでの実装状況と機能スイッチ（2026-11-30・v0.3.0）
+
+ユーザー提示の権限一覧を本表と照合し、次のとおり実装した（一覧の正本はコード `PermissionCatalog.kt`、マニフェストとの一致は単体テストで確認）。
+動作に必須でない権限は「管理 → 設定 → 権限と機能」のスイッチでオフにでき、オフの機能はその権限を使わない。
+`[事実]` 実行時権限は Android 13 以降 `revokeSelfPermissionOnKill` で「アプリ終了時の取り消し」を要求できる。それ以前と、インストール時権限（VIBRATE / WAKE_LOCK / USE_BIOMETRIC）はアプリから取り消せないため、スイッチで使用停止＋端末設定への導線とする。
+参考：https://developer.android.com/reference/android/content/Context#revokeSelfPermissionOnKill(java.lang.String)（確認日 2026-11-30）
+
+| 区分 | 権限 | 用途 |
+|---|---|---|
+| 必須 | READ_CONTACTS / CALL_PHONE / READ_PHONE_STATE | 電話帳・発信・通話終了検知と回線一覧 |
+| スイッチ | WRITE_CONTACTS | 一括登録（F03） |
+| スイッチ | SEND_SMS | SMS（F06） |
+| スイッチ | READ_CALL_LOG | ホームの発着信数（F04） |
+| スイッチ（新規） | READ_PHONE_NUMBERS | 回線一覧に自分の番号（F13）。取得できない SIM あり |
+| スイッチ（新規） | POST_NOTIFICATIONS | 自動発信の停止・完了通知（F05）。通知に個人情報を出さない |
+| スイッチ（新規） | VIBRATE | 停止・完了で振動 |
+| スイッチ（新規） | WAKE_LOCK | 自動発信中のみ CPU スリープ抑制（最長 2 時間） |
+| スイッチ（新規・初期オフ） | USE_BIOMETRIC | 実発信の自動発信開始前の本人確認（F21 候補、Android 11 以降） |
+| 宣言しない | READ_BASIC_PHONE_STATE, WRITE_CALL_LOG, ANSWER_PHONE_CALLS, PROCESS_OUTGOING_CALLS（非推奨）, MANAGE_OWN_CALLS, BIND_INCALL_SERVICE / BIND_SCREENING_SERVICE / BIND_CALL_REDIRECTION_SERVICE（システム保護用）, INTERNET, ACCESS_NETWORK_STATE, FOREGROUND_SERVICE(_PHONE_CALL), RECEIVE_BOOT_COMPLETED, BLUETOOTH_CONNECT, MODIFY_AUDIO_SETTINGS, RECORD_AUDIO, CAMERA, READ_MEDIA_IMAGES, SCHEDULE_EXACT_ALARM | 理由はアプリ内「使わない権限と理由」に表示。VoIP・標準アプリ置換・サーバー連携・予約発信は未確定／技術検証待ちのため |
+

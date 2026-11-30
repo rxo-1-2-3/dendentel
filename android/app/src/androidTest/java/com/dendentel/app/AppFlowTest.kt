@@ -95,7 +95,7 @@ class AppFlowTest {
     @Before
     fun setUp() {
         // テストモード固定・時間帯は終日・間隔最小（CI の時刻に依存させない）
-        container.settings.update { it.copy(testMode = true, windowStartHour = 0, windowEndHour = 24, intervalSec = 5) }
+        container.settings.update { it.copy(testMode = true, windowStartHour = 0, windowEndHour = 24, intervalSec = 5, features = com.dendentel.app.settings.Features()) }
         container.autoDial.stop("テスト開始前のリセット")
         compose.waitForIdle()
         container.autoDial.clear()
@@ -270,5 +270,22 @@ class AppFlowTest {
             // 元に戻す
             before.forEach { (id, m) -> container.db.contactMeta().upsert(m ?: com.dendentel.app.data.ContactMeta(id)) }
         }
+    }
+
+    @Test
+    fun featureSwitch_turnsOffSmsAndShowsUnusedPermissions() {
+        compose.onNodeWithTag("tab_MANAGE").performClick()
+        compose.onNodeWithTag("manage_2").performClick()
+        waitTag("feature_sms")
+        compose.onNodeWithTag("feature_sms").performScrollTo().performClick()
+        compose.waitUntil(10_000) { !container.settings.current.features.sms }
+        compose.onNodeWithTag("show_unused_permissions").performScrollTo().performClick()
+        waitText("PROCESS_OUTGOING_CALLS", substring = true)
+        screenshot("16_permissions")
+        runBlocking {
+            val r = container.messages.send(null, "架空", "09000000001", "テスト本文", null, testMode = true, dailyLimit = 30)
+            assertTrue("SMS オフなら送信もテスト記録もしない", r is com.dendentel.app.messaging.MessageService.Outcome.Refused)
+        }
+        container.settings.updateFeatures { it.copy(sms = true) }
     }
 }
