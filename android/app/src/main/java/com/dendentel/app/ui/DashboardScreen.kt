@@ -54,7 +54,7 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
     OnResume { refresh() }
 
     LaunchedEffect(refreshKey, today.size) {
-        logCounts = withContext(Dispatchers.IO) { CallLogReader.count(context, from, to) }
+        logCounts = if (container.settings.current.features.callLog) withContext(Dispatchers.IO) { CallLogReader.count(context, from, to) } else null
         lineLabels = withContext(Dispatchers.IO) { container.lines.lines().map { it.label } }
         if (lineLabels.isEmpty()) lineDiag = withContext(Dispatchers.IO) { container.lines.diagnostics() }
     }
@@ -75,7 +75,9 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text("端末の通話履歴", style = MaterialTheme.typography.titleSmall)
                 val lc = logCounts
-                if (lc == null) {
+                if (!container.settings.current.features.callLog) {
+                    Text("通話履歴の機能はオフです（管理 → 設定 → 権限と機能）。", style = MaterialTheme.typography.bodySmall)
+                } else if (lc == null) {
                     Text("通話履歴の権限がないため表示できません（任意）。", style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = { request(arrayOf(Manifest.permission.READ_CALL_LOG)) }) {
                         Text("通話履歴の読み取りを許可する")

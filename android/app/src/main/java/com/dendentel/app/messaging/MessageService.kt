@@ -21,6 +21,8 @@ class MessageService(
     private val lines: LineRepository,
     private val audit: AuditLogger,
     private val now: () -> Long = System::currentTimeMillis,
+    /** 機能スイッチ「SMS」。オフなら送信もテスト記録もしない。 */
+    private val smsEnabled: () -> Boolean = { true },
 ) {
     sealed interface Outcome {
         data object TestRecorded : Outcome
@@ -39,6 +41,7 @@ class MessageService(
         dailyLimit: Int,
         sessionId: String? = null,
     ): Outcome {
+        if (!smsEnabled()) return Outcome.Refused("SMS 機能がオフです（管理 → 設定 → 権限と機能 でオンにできます）")
         if (body.isBlank()) return Outcome.Refused("本文が空です")
         if (contactId != null && db.contactMeta().get(contactId)?.consent == Consent.DENIED) {
             return Outcome.Refused("拒否リストの連絡先には送信しません（MSG_005）")
