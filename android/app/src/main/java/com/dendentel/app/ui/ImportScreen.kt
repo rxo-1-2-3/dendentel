@@ -213,12 +213,14 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
 
     if (confirming) {
         val p = plan
+        val targetLabel = remember { container.importer.targetLabel() }
         if (p != null) {
             ConfirmDialog(
                 title = "電話帳に登録します",
                 body = "${p.toImport.size} 件を端末の電話帳に新しく登録します。\n" +
                     "重複・エラーの ${p.rows.size - p.toImport.size} 件は登録しません。\n" +
-                    "登録後も「これまでの一括登録」から取り消せます。",
+                    "保存先：$targetLabel\n" +
+                    "登録後も「これまでの一括登録」から取り消せます（保存先がアカウントの場合は、そのアカウントからも削除されます）。",
                 confirmLabel = "登録する",
                 onConfirm = {
                     confirming = false
@@ -227,7 +229,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         try {
                             val r = container.importer.import(p.toImport) { n -> progress = n }
                             plan = null
-                            info = "${r.created} 件を登録しました。" + if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else ""
+                            info = "${r.created} 件を登録しました。" + (if (r.target.isNotEmpty()) "保存先：${r.target}。" else "") +
+                                if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else ""
                             error = r.error
                             container.contacts.refresh()
                         } catch (e: kotlinx.coroutines.CancellationException) {
