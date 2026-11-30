@@ -38,6 +38,13 @@
 | DBテーブルID | `TBL-` + 2桁 | TBL-01〜 | database_catalog.md（新規） |
 | APIエンドポイントID | `EP-` + 2桁 | EP-01〜 | api_catalog.md（新規）。※エラーの `API_00x` とは別体系 |
 | 承認待ちID | `AP-` + 2桁 | AP-01〜 | known_issues.md / 本ファイル |
+| 権限ID | `PRM-` + 2桁 | PRM-01〜 | permission_ledger.md（新規・2026-11-30） |
+| 役割ID | `ROLE-` + 2桁 | ROLE-01〜 | role_ledger.md（新規・2026-11-30） |
+| クラスID | `CLS-` + 2桁 | CLS-01〜 | class_catalog.md（新規・2026-11-30） |
+| OAuthスコープID | `SCOPE-` + 2桁 | SCOPE-01〜 | oauth_scope_ledger.md（新規・2026-11-30） |
+
+> 2026-11-30 追記：権限・役割・クラス・OAuth スコープを**別台帳**に分離（混同防止）。
+> これらの ID 体系は設計案（運用採用）。採用区分の確定はユーザー承認のみ。
 
 **エラーコードは独自設計であり Android 公式エラー番号ではない**（error_catalog.md 末尾に既述）。
 

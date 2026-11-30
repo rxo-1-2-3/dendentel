@@ -56,3 +56,18 @@
 **OS 制限の明記**：APK 直接配布であっても、hard restricted permission・FGS 種別宣言・バックグラウンド起動制限・Restricted Settings/Enhanced Confirmation Mode 等の **Android OS 制限は等しく適用される**（Play ポリシーを免れるだけ）。
 
 第3回参照先（確認日 2026-11-29）: [Android17 release notes](https://developer.android.com/about/versions/17/release-notes), [AGP9.2 notes](https://developer.android.com/build/releases/agp-9-2-0-release-notes), [Compose compiler](https://developer.android.com/jetpack/compose/compiler), [Compose BOM](https://developer.android.com/jetpack/compose/bom), [PackageInstaller.SessionParams](https://developer.android.com/reference/kotlin/android/content/pm/PackageInstaller.SessionParams), [RCS for Business release notes](https://developers.google.com/business-communications/rcs-business-messaging/guides/release-notes).
+
+## 第4回ファクトチェック（2026-11-30・権限総合台帳の整備に伴う確認）
+
+`[事実]`＝一次資料確認（確認日 2026-11-30）。権限台帳 `permission_ledger.md`・`role_ledger.md`・`class_catalog.md` の根拠。
+第3回（2026-11-29）の hard restricted 訂正（C-13）を踏襲し、台帳の配布欄をこれに揃えた。
+
+| 項目 | 判定 | 要点（出典） |
+|---|---|---|
+| FGS phoneCall 前提 | `[事実]` | API34+ で種別宣言必須。`FOREGROUND_SERVICE_PHONE_CALL`＋（MANAGE_OWN_CALLS or ROLE_DIALER）。Android15+ は BOOT_COMPLETED 起動不可。[FGS service types](https://developer.android.com/develop/background-work/services/fgs/service-types) |
+| FGS microphone 前提 | `[事実]` | `FOREGROUND_SERVICE_MICROPHONE`＋RECORD_AUDIO。while-in-use 制限で BG/BOOT_COMPLETED 起動は原則不可。同上 |
+| Bluetooth 権限 | `[事実]` | BLUETOOTH_CONNECT/SCAN/ADVERTISE は実行時権限「Nearby devices」。API31+ target 向け。[Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions) |
+| 役割の一般アプリ可否 | `[事実]` | DIALER/SMS/CALL_SCREENING/CALL_REDIRECTION は一般アプリ要件のみ。SYSTEM_* は OEM 限定で本アプリ対象外。[AOSP Android roles](https://source.android.com/docs/core/permissions/android-roles) |
+| CALL_LOG/SMS 直接配布 | `[要検証]` | hard restricted。allowlist 依存で既定付与は版/インストーラ依存・未確認（C-13 を踏襲）。確実経路は ROLE_SMS/ROLE_DIALER。要 G3 POC。 |
+| per 権限の追加APIレベル/protectionLevel | `[要検証]` | [Manifest.permission](https://developer.android.com/reference/android/Manifest.permission)（34万字超）から逐語抽出未完。AOSP `core/res/AndroidManifest.xml` で確定要。permission_ledger §6 に集約。 |
+| Google OAuth スコープ文字列 | `[要検証]` | People API のスコープ URL 逐語確認が未完。oauth_scope_ledger に候補を `[要検証]` 記録。[People API](https://developers.google.com/people) |

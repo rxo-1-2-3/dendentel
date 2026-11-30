@@ -45,3 +45,14 @@
 **確認**：実発信・実送信なし。未実施テストを PASS にしていない。ソフト未導入（承認待ち）。強制 push なし。
 
 > 第3弾コミット番号は確定後に追記。
+
+## 2026-11-30 / ブランチ develop（権限・API 総合台帳の分離と拡張）
+
+**種別**：docs（ユーザー承認：2026-11-30「Android 権限・API 管理台帳を拡張、develop ブランチにコミット」）
+**追加**：docs/permission_ledger.md（41項目・PRM-01〜）、docs/role_ledger.md（ROLE-01〜）、docs/class_catalog.md（CLS-01〜）、docs/oauth_scope_ledger.md（SCOPE-01〜）
+**変更**：docs/permissions.md・docs/permission_matrix.md（削除せず台帳への参照を追記）、docs/decision_log.md（ID体系追加）、docs/fact_check.md（第4回）、CHANGELOG.md、reports/change_report.md（本欄）
+**方針遵守**：権限/API/クラス/データ項目/Role/OAuth Scope を別台帳で管理（混同回避）。全権限の一括 Manifest 追加を禁止し機能別最小権限を §5 に定義。特権権限（ACCESS_RCS_USER_CAPABILITY_EXCHANGE・READ_PRECISE_PHONE_STATE）は原則不採用。重複 4 件を 1 権限IDに統合。既存の要求機能・確定内容は未削除。
+**C-13 整合**：CALL_LOG/SMS は hard restricted。直接配布の既定 allowlist 付与は `[要検証]`（版/インストーラ依存・要 G3 POC）。「直接配布なら利用可」の旧記述は台帳側でも撤回し、確実経路を ROLE_SMS/ROLE_DIALER と明記。
+**ファクトチェック**：`[事実]`（2026-11-30）＝FGS phoneCall/microphone 前提、Bluetooth 実行時許可、役割の一般アプリ可否（AOSP）。`[要検証]`＝per 権限の追加APIレベル／protectionLevel／非推奨（Manifest.permission 34万字超から逐語抽出未完）、OAuth スコープ文字列（People API）。
+**未解決**：配布方式 Q-043／Play 公開 Q-047（AP-05）未決のため CALL_LOG/SMS 系の採用可否は確定不可。RCS 実送信方式（C-1）未決。採用区分の確定はユーザー承認待ち。
+**テスト状況**：本更新はドキュメントのみ（ビルド・実機テストなし）。テスト結果の捏造なし＝全 POC 未実施のまま。

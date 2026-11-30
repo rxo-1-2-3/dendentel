@@ -1,3 +1,8 @@
+> 追記 2026-11-30：本一覧（説明的・正本）は維持。41 管理項目を付与した総合台帳は
+> `permission_ledger.md`（新規）に統合した。Role は `role_ledger.md`、関連クラスは `class_catalog.md`、
+> Google OAuth スコープは `oauth_scope_ledger.md` で**別管理**（混同しない）。機能別の必要最小権限は
+> `permission_ledger.md` §5 に従い、全権限を一括で AndroidManifest.xml に追加しない。
+
 ## 16. 使用権限一覧（候補）
 
 | 権限・役割 | 用途・条件 |

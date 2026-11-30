@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+### Added（2026-11-30・docs：権限・API 総合台帳の分離と拡張 / branch: develop）
+- `docs/permission_ledger.md`（新規）：Android 権限の総合管理台帳。41 管理項目（権限ID〜採用区分）。既存 `permissions.md`／`permission_matrix.md` を削除せず統合・拡張。権限ID `PRM-01〜`。重複 4 件を 1 ID に統合。機能別の必要最小権限マップ（§5）で全権限の一括 Manifest 追加を禁止。
+- `docs/role_ledger.md`／`docs/class_catalog.md`／`docs/oauth_scope_ledger.md`（新規）：Role（ROLE-）・SDK クラス（CLS-）・OAuth スコープ（SCOPE-）を権限と**別台帳**で管理（混同回避）。
+- `docs/fact_check.md`：第4回（2026-11-30）追記。FGS・Bluetooth・役割の一般アプリ可否を `[事実]` 確認。per 権限の追加APIレベル/protectionLevel は `[要検証]`。
+- 第3回（C-13）の **hard restricted 訂正**を台帳の配布欄に反映（CALL_LOG/SMS の直接配布既定付与は `[要検証]`、確実経路は ROLE_SMS/ROLE_DIALER）。
+- `docs/decision_log.md`：ID 体系に `PRM-/ROLE-/CLS-/SCOPE-` を追加（設計案）。既存の要求機能・確定内容は未削除。
+
 ### Changed（2026-11-29・第3弾 / branch: develop）
 - ファクトチェック修正：Android 17/API 37 安定版、Compose 1.12+（compileSdk37/AGP9）、AGP9.2↔Gradle9.4.1 を反映。
 - **訂正**：CALL_LOG/SMS は hard restricted。直接配布の既定付与は未確認（要検証）。確実経路は ROLE_SMS/ROLE_DIALER。前回記述を撤回（permission_matrix / review_findings C-13 / fact_check 第3回）。
