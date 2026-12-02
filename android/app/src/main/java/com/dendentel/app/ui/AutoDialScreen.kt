@@ -51,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val ALL_ALLOWED = -1L
+private val lastCallFormat = java.text.SimpleDateFormat("M/d（E）HH:mm", java.util.Locale.JAPAN)
 private const val FAVORITES = -2L
 
 /** SCR-06 通話画面 / SCR-11 発信設定：確認付き自動連続発信。 */
@@ -84,12 +85,19 @@ fun AutoDialScreen(container: AppContainer) {
 private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     val context = LocalContext.current
     val settings by container.settings.state.collectAsState()
-    val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
+    val groupsOrNull by remember { container.db.groups().observeAll() }.collectAsState(initial = null)
+    val groups = groupsOrNull.orEmpty()
     val members by remember { container.db.groups().observeMembers() }.collectAsState(initial = emptyList())
     val metas by remember { container.db.contactMeta().observeAll() }.collectAsState(initial = emptyList())
     val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
     val contactsState by container.contacts.state.collectAsState()
-    var source by remember { mutableStateOf(ALL_ALLOWED) }
+    // 前回最後に使った対象（グループ）を最初から選んでおく（2026-12-02 ユーザー要望 v0.7.4）
+    var source by remember { mutableStateOf(container.settings.current.lastAutoSource) }
+    LaunchedEffect(groupsOrNull) {
+        val g = groupsOrNull ?: return@LaunchedEffect
+        if (source > 0 && g.none { it.id == source }) source = ALL_ALLOWED // 削除されたグループ
+    }
+    val recentCalls by remember { container.db.calls().observeRecent(2000) }.collectAsState(initial = emptyList())
     // タップした人から順番に発信する（2026-12-02 ユーザー要望）。対象（グループなど）を変えたら最初からに戻す
     var startFromId by remember(source) { mutableStateOf<Long?>(null) }
     var showAllTargets by remember { mutableStateOf(false) }
@@ -168,6 +176,9 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
 
     val startIndex = startFromId?.let { id -> targets.indexOfFirst { it.contactId == id } }?.takeIf { it >= 0 } ?: 0
     val runTargets = targets.drop(startIndex)
+    // 前回どこまでかけたか（最後に発信した人に「ここまで」と前回の架電日時を出す・v0.7.4）
+    val last = remember(built, recentCalls, source) { AutomationPolicy.lastCalled(built, recentCalls, source.takeIf { it > 0 }) }
+    val lastLabel = last?.let { "ここまで（前回 ${lastCallFormat.format(java.util.Date(it.startedAt))}${if (it.test) "・テスト" else ""}）" }
 
     Text("対象 ${included.size} 件 / 除外 ${built.size - included.size} 件（各連絡先の 1 番目の番号を使用）", style = MaterialTheme.typography.bodyMedium)
     Text("名前をタップすると、その人から順番に発信します。", style = MaterialTheme.typography.bodySmall)
@@ -183,8 +194,23 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             }
         }
     }
+    if (last != null) {
+        val lt = built[last.index]
+        val nextId = targets.dropWhile { it.contactId != lt.contactId }.drop(1).firstOrNull()?.contactId
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("auto_last_called")) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Text("前回はここまで：${lt.name}（${targets.indexOfFirst { it.contactId == lt.contactId } + 1} 件目）", style = MaterialTheme.typography.bodyMedium)
+                Text("前回の架電：${lastCallFormat.format(java.util.Date(last.startedAt))}${if (last.test) "（テストモード）" else ""}", style = MaterialTheme.typography.bodySmall)
+                if (nextId != null && startFromId != nextId) {
+                    TextButton(onClick = { startFromId = nextId }, modifier = Modifier.testTag("auto_start_next")) { Text("次の人から始める") }
+                }
+            }
+        }
+    }
     val pick: (AutomationPolicy.Target) -> Unit = { t -> if (t.included) startFromId = t.contactId }
-    built.take(PREVIEW_ROWS).forEach { t -> TargetRow(t, isStart = t.included && t.contactId == targets.getOrNull(startIndex)?.contactId, onClick = pick) }
+    built.take(PREVIEW_ROWS).forEach { t ->
+        TargetRow(t, isStart = t.included && t.contactId == targets.getOrNull(startIndex)?.contactId, onClick = pick, lastMark = lastLabel.takeIf { last?.contactId == t.contactId })
+    }
     if (built.size > PREVIEW_ROWS) {
         OutlinedButton(onClick = { showAllTargets = true }, modifier = Modifier.fillMaxWidth().testTag("auto_show_all")) {
             Text("全 ${built.size} 件を見る・開始する人を選ぶ（ほか ${built.size - PREVIEW_ROWS} 件）")
@@ -194,6 +220,8 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
         AllTargetsDialog(
             built = built,
             startId = targets.getOrNull(startIndex)?.contactId,
+            lastId = last?.contactId,
+            lastMark = lastLabel,
             onPick = { t -> pick(t); showAllTargets = false },
             onDismiss = { showAllTargets = false },
         )
@@ -311,7 +339,10 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             onConfirm = {
                 confirm = false
                 container.settings.update { it.copy(lineId = lineId) }
-                val begin = { container.autoDial.start(title, runTargets, line, sms, groupId = source.takeIf { it > 0 }) }
+                val begin = {
+                    container.settings.update { it.copy(lastAutoSource = source) } // 次回はこの対象を最初から選んでおく
+                    container.autoDial.start(title, runTargets, line, sms, groupId = source.takeIf { it > 0 })
+                }
                 // 機能スイッチ「指紋・顔認証」がオンなら、実発信の前に本人確認（テストモードでは不要）
                 if (!settings.testMode && settings.features.biometric) {
                     val why = BiometricGate.availability(context)
@@ -441,7 +472,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
 private const val PREVIEW_ROWS = 30
 
 @Composable
-private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (AutomationPolicy.Target) -> Unit) {
+private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (AutomationPolicy.Target) -> Unit, lastMark: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -451,7 +482,12 @@ private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (Au
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text((if (isStart) "▶ " else "") + t.name, style = MaterialTheme.typography.bodyMedium, color = if (isStart) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text((if (isStart) "▶ " else "") + t.name, style = MaterialTheme.typography.bodyMedium, color = if (isStart) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                if (lastMark != null) {
+                    Text("  ◀ $lastMark", style = MaterialTheme.typography.labelSmall, color = UnknownColor, modifier = Modifier.testTag("last_mark"))
+                }
+            }
             Text(t.number + if (t.email.isNotBlank()) "  ${t.email}" else "", style = MaterialTheme.typography.bodySmall)
         }
         Text(
@@ -467,6 +503,8 @@ private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (Au
 private fun AllTargetsDialog(
     built: List<AutomationPolicy.Target>,
     startId: Long?,
+    lastId: Long?,
+    lastMark: String?,
     onPick: (AutomationPolicy.Target) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -496,7 +534,7 @@ private fun AllTargetsDialog(
                         val (n, t) = shown[i]
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${n + 1}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(end = 8.dp))
-                            Column(Modifier.weight(1f)) { TargetRow(t, isStart = t.included && t.contactId == startId, onClick = onPick) }
+                            Column(Modifier.weight(1f)) { TargetRow(t, isStart = t.included && t.contactId == startId, onClick = onPick, lastMark = lastMark.takeIf { lastId == t.contactId }) }
                         }
                         androidx.compose.material3.HorizontalDivider()
                     }

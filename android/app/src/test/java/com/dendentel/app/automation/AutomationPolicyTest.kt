@@ -122,4 +122,24 @@ class AutomationPolicyTest {
         assertEquals("現使（現在使われておりません）のため除外", targets[0].excludedReason)
         assertTrue(targets[1].included)
     }
+
+    @Test
+    fun lastCalled_prefersGroupAndSkipsDialerOnly() {
+        fun t(id: Long, name: String) = AutomationPolicy.Target(id, name, "", "090-0000-00$id")
+        val targets = listOf(t(11, "A"), t(12, "B"), t(13, "C"), AutomationPolicy.Target(14, "D", "", "110", excludedReason = "除外"))
+        fun e(contactId: Long?, at: Long, group: Long? = null, result: String = com.dendentel.app.data.CallResult.NO_ANSWER, method: String = com.dendentel.app.data.CallMethod.CALL) =
+            com.dendentel.app.data.CallEvent(callId = "c$at", startedAt = at, contactId = contactId, contactName = "x", number = "0", method = method, result = result, groupId = group)
+        // 新しい順
+        val recent = listOf(
+            e(13, 500, result = com.dendentel.app.data.CallResult.DIALER_OPENED),
+            e(99, 400),
+            e(11, 300),
+            e(12, 200, group = 7, method = com.dendentel.app.data.CallMethod.TEST),
+        )
+        val noGroup = AutomationPolicy.lastCalled(targets, recent, null)!!
+        assertEquals(11L, noGroup.contactId); assertEquals(0, noGroup.index); assertEquals(false, noGroup.test)
+        val inGroup = AutomationPolicy.lastCalled(targets, recent, 7)!!
+        assertEquals(12L, inGroup.contactId); assertEquals(1, inGroup.index); assertEquals(true, inGroup.test)
+        assertEquals(null, AutomationPolicy.lastCalled(targets, emptyList(), null))
+    }
 }

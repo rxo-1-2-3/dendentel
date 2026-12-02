@@ -122,4 +122,20 @@ object AutomationPolicy {
             Target(c.contactId, c.name, c.company, c.number, reason, email = c.email)
         }
     }
+
+    /** 前回どこまでかけたか（2026-12-02 ユーザー要望 v0.7.4）。 */
+    data class LastCalled(val contactId: Long, val startedAt: Long, val test: Boolean, val index: Int)
+
+    /**
+     * 対象の中で一番最近に発信した人を探す。
+     * - グループを選んでいるときは、そのグループの自動発信の記録を優先し、なければ対象の人への最新の記録。
+     * - 「ダイヤル画面を開いただけ」の記録は数えない。recent は新しい順。
+     */
+    fun lastCalled(targets: List<Target>, recent: List<com.dendentel.app.data.CallEvent>, groupId: Long?): LastCalled? {
+        val index = HashMap<Long, Int>()
+        targets.forEachIndexed { i, t -> if (t.included) index.putIfAbsent(t.contactId, i) }
+        val usable = recent.filter { it.direction == com.dendentel.app.data.Direction.OUTGOING && it.result != com.dendentel.app.data.CallResult.DIALER_OPENED && it.contactId != null && it.contactId in index }
+        val e = (if (groupId != null) usable.firstOrNull { it.groupId == groupId } else null) ?: usable.firstOrNull() ?: return null
+        return LastCalled(e.contactId!!, e.startedAt, e.method == com.dendentel.app.data.CallMethod.TEST, index.getValue(e.contactId))
+    }
 }

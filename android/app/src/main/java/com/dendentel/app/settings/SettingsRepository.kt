@@ -20,6 +20,8 @@ data class AppSettings(
     val features: Features = Features(),
     /** 画面の色（2026-12-02 ユーザー要望 v0.7.3）：端末に合わせる／ライト／ダーク。通話中の小窓にも使う。 */
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** 自動発信で前回最後に使った対象（グループの ID。-1＝連絡許可の全員、-2＝お気に入り・v0.7.4）。 */
+    val lastAutoSource: Long = -1L,
 )
 
 enum class ThemeMode(val label: String) {
@@ -83,6 +85,7 @@ class SettingsRepository(context: Context) {
                 callerOverlay = prefs.getBoolean("f_callerOverlay", d.features.callerOverlay),
             ),
             themeMode = ThemeMode.parse(prefs.getString("themeMode", null)),
+            lastAutoSource = prefs.getLong("lastAutoSource", d.lastAutoSource),
         )
     }
 
@@ -105,6 +108,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("f_biometric", s.features.biometric)
             .putBoolean("f_callerOverlay", s.features.callerOverlay)
             .putString("themeMode", s.themeMode.name)
+            .putLong("lastAutoSource", s.lastAutoSource)
             .apply()
         _state.value = s
     }
