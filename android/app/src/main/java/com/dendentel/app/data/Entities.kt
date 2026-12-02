@@ -16,6 +16,8 @@ data class GroupEntity(
     /** グループ別テンプレート（TBL-07）。未設定は null。 */
     val templateId: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** 一括登録を 100 件ずつに分けて自動で作ったグループなら、その一括登録の ID（D-015）。手で作ったグループは null。 */
+    val importBatchId: String? = null,
 )
 
 /** TBL-04 group_members（端末連絡先 ID × グループ） */
@@ -73,6 +75,9 @@ data class CallEvent(
     val result: String = CallResult.PENDING,
     val durationSec: Int? = null,
     val memo: String = "",
+    /** 自動発信でグループを選んで発信したときのグループ（履歴に表示する）。グループ名は発信時点の名前。 */
+    val groupId: Long? = null,
+    val groupName: String? = null,
 )
 
 object Direction {

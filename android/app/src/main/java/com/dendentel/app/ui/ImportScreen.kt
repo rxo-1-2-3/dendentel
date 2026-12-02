@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -28,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,6 +72,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     var allowConsent by remember { mutableStateOf(false) }
     var consentTarget by remember { mutableStateOf<String?>(null) }
     var groupTarget by remember { mutableStateOf<String?>(null) }
+    var groupName by remember { mutableStateOf("") }
+    var regroupName by remember { mutableStateOf("") }
     val batches by remember { container.db.imports().observeBatches() }.collectAsState(initial = emptyList())
     val request = rememberPermissionRequester { }
     var cleanupBusy by remember { mutableStateOf(false) }
@@ -186,6 +190,19 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
                     if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
                     if (p.truncated) Text("${ImportPlanner.MAX_ROWS} 行を超える分は読み込んでいません。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = groupName,
+                        onValueChange = { groupName = it.take(com.dendentel.app.importer.ImportGrouping.MAX_NAME) },
+                        label = { Text("グループ名（100 件ずつのグループの名前）") },
+                        placeholder = { Text("空なら「一括 12/02 09:15」のように日時") },
+                        singleLine = true,
+                        enabled = progress < 0,
+                        modifier = Modifier.fillMaxWidth().testTag("import_group_name"),
+                    )
+                    Text(
+                        "登録した順に 100 件ずつ「${groupName.trim().ifEmpty { "一括 (日時)" }} 0001〜0100」「… 0101〜0200」のグループに分けます。名前はあとから管理タブで変えられます。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = allowConsent, onCheckedChange = { allowConsent = it }, enabled = progress < 0, modifier = Modifier.testTag("import_allow_consent"))
                         Text("連絡許可ありで登録する（自動発信の対象にする）", style = MaterialTheme.typography.bodyMedium)
@@ -259,7 +276,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             modifier = Modifier.testTag("import_undo"),
                         ) { Text("取り消す") }
                     }
-                    TextButton(onClick = { groupTarget = b.batchId }, enabled = !busy, modifier = Modifier.testTag("import_group100")) {
+                    TextButton(onClick = { regroupName = ""; groupTarget = b.batchId }, enabled = !busy, modifier = Modifier.testTag("import_group100")) {
                         Text("100 件ずつのグループに分ける")
                     }
                 }
@@ -281,6 +298,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     "重複・エラーの ${p.rows.size - p.toImport.size} 件は登録しません。\n" +
                     "保存先：この端末の中だけ（Google などのアカウントには保存しません。保存できないときは何も登録せずに止めます）\n" +
                     "連絡許可：${if (allowConsent) "許可あり（自動発信の対象になります）" else "未確認（自動発信の対象外）"}\n" +
+                    "グループ：100 件ずつ「${groupName.trim().ifEmpty { "一括 (日時)" }} 0001〜0100」…\n" +
                     "登録後も「これまでの一括登録」や「一括登録した連絡先を削除」から削除できます。\n" +
                     "登録中に電話をかけたり SMS を送ったりすることはありません。",
                 confirmLabel = "登録する",
@@ -289,7 +307,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     progress = 0
                     container.scope.launch {
                         try {
-                            val r = container.importer.import(p.toImport, consentAllowed = allowConsent) { n -> progress = n }
+                            val r = container.importer.import(p.toImport, consentAllowed = allowConsent, groupName = groupName) { n -> progress = n }
                             plan = null
                             info = "${r.created} 件をこの端末の中に登録しました。" +
                                 (if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else "") +
@@ -334,25 +352,43 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     }
     groupTarget?.let { id ->
         val count = batches.firstOrNull { it.batchId == id }?.count ?: 0
-        ConfirmDialog(
-            title = "100 件ずつのグループに分けます",
-            body = "この一括登録の $count 件を、登録した順に 100 件ずつのグループに分けます（例：「一括 12/02 09:15 #a1b2c3 0001〜0100」）。\n" +
-                "この一括登録のグループが既にある場合は作り直します（そのグループに設定したテンプレートは外れます）。連絡先そのものは変わりません。",
-            confirmLabel = "分ける",
-            onConfirm = {
-                groupTarget = null
-                container.scope.launch {
-                    info = try {
-                        if (!container.importer.canRead()) "連絡先の読み取りの許可が必要です。"
-                        else "${container.importer.groupBatch(id)} 個のグループに分けました（自動発信・管理タブで選べます）。"
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        "グループ分けに失敗しました（${e.javaClass.simpleName}）。"
-                    }
+        val name = regroupName
+        AlertDialog(
+            onDismissRequest = { groupTarget = null },
+            title = { Text("100 件ずつのグループに分けます") },
+            text = {
+                Column {
+                    Text(
+                        "この一括登録の $count 件を、登録した順に 100 件ずつのグループに分けます。\n" +
+                            "この一括登録のグループが既にある場合は作り直します（そのグループに設定したテンプレートは外れます）。連絡先そのものは変わりません。",
+                    )
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { regroupName = it.take(com.dendentel.app.importer.ImportGrouping.MAX_NAME) },
+                        label = { Text("グループ名") },
+                        placeholder = { Text("空なら一括登録の日時") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("regroup_name"),
+                    )
+                    Text("例：「${name.trim().ifEmpty { "一括 (日時)" }} 0001〜0100」", style = MaterialTheme.typography.bodySmall)
                 }
             },
-            onDismiss = { groupTarget = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    groupTarget = null
+                    container.scope.launch {
+                        info = try {
+                            if (!container.importer.canRead()) "連絡先の読み取りの許可が必要です。"
+                            else "${container.importer.groupBatch(id, name)} 個のグループに分けました（自動発信・管理タブで選べます）。"
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            "グループ分けに失敗しました（${e.javaClass.simpleName}）。"
+                        }
+                    }
+                }) { Text("分ける") }
+            },
+            dismissButton = { TextButton(onClick = { groupTarget = null }) { Text("キャンセル") } },
         )
     }
     undoTarget?.let { id ->

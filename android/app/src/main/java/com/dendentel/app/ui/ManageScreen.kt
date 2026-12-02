@@ -90,6 +90,7 @@ private fun GroupsSection(container: AppContainer) {
     val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
     var newName by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<GroupEntity?>(null) }
+    var renaming by remember { mutableStateOf<GroupEntity?>(null) }
     var consentChange by remember { mutableStateOf<Pair<GroupEntity, String>?>(null) }
 
     SectionTitle("グループ")
@@ -109,6 +110,7 @@ private fun GroupsSection(container: AppContainer) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(g.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Text("${members.count { it.groupId == g.id }} 人", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { renaming = g }, modifier = Modifier.testTag("group_rename_${g.name}")) { Text("名前") }
                     TextButton(onClick = { deleting = g }) { Text("削除") }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -142,6 +144,33 @@ private fun GroupsSection(container: AppContainer) {
                 }
             },
             onDismiss = { consentChange = null },
+        )
+    }
+    renaming?.let { g ->
+        var name by remember(g.id) { mutableStateOf(g.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("グループ名を変更") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(60) },
+                        label = { Text("グループ名") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("group_rename_field"),
+                    )
+                    Text("自動発信の画面と通話履歴に、この名前が表示されます。", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    val n = name.trim()
+                    renaming = null
+                    scope.launch { container.db.groups().update(g.copy(name = n)) }
+                }, modifier = Modifier.testTag("group_rename_save")) { Text("変更する") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("キャンセル") } },
         )
     }
     deleting?.let { g ->

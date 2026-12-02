@@ -59,6 +59,8 @@ class AutoDialController(
         val currentEventId: Long? = null,
         val callStartedAt: Long = 0,
         val completed: Int = 0,
+        /** グループを選んで始めたときのグループ ID（通話記録に残す）。 */
+        val groupId: Long? = null,
     ) {
         val current: AutomationPolicy.Target? get() = targets.getOrNull(index)
         val next: AutomationPolicy.Target? get() = targets.getOrNull(index + 1)
@@ -75,7 +77,7 @@ class AutoDialController(
         _session.value?.let { _session.value = f(it) }
     }
 
-    fun start(title: String, targets: List<AutomationPolicy.Target>, line: LineRepository.Line?, smsPlan: SmsPlan?) {
+    fun start(title: String, targets: List<AutomationPolicy.Target>, line: LineRepository.Line?, smsPlan: SmsPlan?, groupId: Long? = null) {
         if (_session.value?.active == true) return // 同時実行防止（CALL_003）
         val included = targets.filter { it.included }
         val s = Session(
@@ -87,6 +89,7 @@ class AutoDialController(
             testMode = settings.current.testMode,
             line = line,
             smsPlan = smsPlan,
+            groupId = groupId,
         )
         _session.value = s
         scope.launch {
@@ -153,11 +156,16 @@ class AutoDialController(
         if (_session.value?.active != true) _session.value = null
     }
 
-    private fun advance(s: Session) {
+    /** 次の相手へ。callNow = true なら待ち時間なしですぐ発信する（「次の相手に発信」ボタン）。 */
+    private fun advance(s: Session, callNow: Boolean = false) {
         val nextIndex = s.index + 1
         if (nextIndex >= s.targets.size) {
             _session.value = s.copy(index = nextIndex, phase = Phase.FINISHED, message = "全ての対象を処理しました", countdown = 0)
             scope.launch { audit.log("AUTO_DIAL_FINISHED", "完了 ${s.completed} 件") }
+        } else if (callNow) {
+            timerJob?.cancel()
+            _session.value = s.copy(index = nextIndex, phase = Phase.WAITING, countdown = 0, message = "次の相手に発信します")
+            timerJob = scope.launch { proceedToCall() }
         } else {
             _session.value = s.copy(index = nextIndex)
             startCountdown()
@@ -218,6 +226,8 @@ class AutoDialController(
                 lineLabel = s.line?.label ?: "既定",
                 device = Build.MODEL ?: "",
                 method = if (s.testMode) CallMethod.TEST else CallMethod.CALL,
+                groupId = s.groupId,
+                groupName = if (s.groupId != null) s.title else null,
             )
         )
 
@@ -268,8 +278,11 @@ class AutoDialController(
         }
     }
 
-    /** 通話結果の入力。不明なら停止（CALL_005）。不在かつ応答なし SMS が承認済みならテンプレート送信。 */
-    fun submitResult(result: String, memo: String) {
+    /**
+     * 通話結果の入力。不明なら停止（CALL_005）。不在かつ応答なし SMS が承認済みならテンプレート送信。
+     * callNextNow = true（「次の相手に発信」ボタン）なら、発信間隔を待たずにすぐ次の相手に発信する。
+     */
+    fun submitResult(result: String, memo: String, callNextNow: Boolean = false) {
         scope.launch {
             val s = _session.value ?: return@launch
             if (s.phase != Phase.AWAITING_RESULT && s.phase != Phase.CALLING) return@launch
@@ -312,7 +325,7 @@ class AutoDialController(
                     }
                 }
             }
-            advance(_session.value ?: return@launch)
+            advance(_session.value ?: return@launch, callNow = callNextNow)
         }
     }
 }

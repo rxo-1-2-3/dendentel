@@ -65,6 +65,18 @@ fun HistoryScreen(container: AppContainer) {
     var editing by remember { mutableStateOf<CallEvent?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var pendingCsv by remember { mutableStateOf<String?>(null) }
+    // 履歴に出すグループ名：自動発信で選んだグループ（今の名前。削除済みなら発信時の名前）。
+    // それ以外の発信は、その連絡先が入っているグループ。
+    val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
+    val members by remember { container.db.groups().observeMembers() }.collectAsState(initial = emptyList())
+    val groupNames = remember(groups) { groups.associate { it.id to it.name } }
+    val contactGroups = remember(members, groupNames) {
+        members.groupBy({ it.contactId }, { groupNames[it.groupId] }).mapValues { (_, v) -> v.filterNotNull() }
+    }
+    fun groupLabel(e: CallEvent): String? =
+        e.groupId?.let { groupNames[it] ?: e.groupName }
+            ?: e.groupName
+            ?: e.contactId?.let { contactGroups[it] }?.takeIf { it.isNotEmpty() }?.joinToString("・")
 
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
         val content = pendingCsv
@@ -132,6 +144,7 @@ fun HistoryScreen(container: AppContainer) {
                                 color = if (e.result == CallResult.UNKNOWN || e.result == CallResult.PENDING) UnknownColor else MaterialTheme.colorScheme.onSurface)
                         }
                         Text("${e.contactName}  ${e.number}", style = MaterialTheme.typography.bodyMedium)
+                        groupLabel(e)?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                         if (e.memo.isNotBlank()) Text("メモ：${e.memo}", style = MaterialTheme.typography.bodySmall)
                     }
                     HorizontalDivider()
@@ -176,6 +189,7 @@ fun HistoryScreen(container: AppContainer) {
             text = {
                 Column {
                     Text("${e.contactName}  ${e.number}")
+                    groupLabel(e)?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall) }
                     Text("${fmt(e.startedAt)} / ${CsvExporter.methodLabel(e.method)}", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ") })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

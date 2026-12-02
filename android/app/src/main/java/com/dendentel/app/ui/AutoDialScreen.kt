@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -238,7 +239,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             onConfirm = {
                 confirm = false
                 container.settings.update { it.copy(lineId = lineId) }
-                val begin = { container.autoDial.start(title, targets, line, sms) }
+                val begin = { container.autoDial.start(title, targets, line, sms, groupId = source.takeIf { it > 0 }) }
                 // 機能スイッチ「指紋・顔認証」がオンなら、実発信の前に本人確認（テストモードでは不要）
                 if (!settings.testMode && settings.features.biometric) {
                     val why = BiometricGate.availability(context)
@@ -256,6 +257,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
 @Composable
 private fun RunningSession(container: AppContainer, s: AutoDialController.Session) {
     var memo by remember(s.index) { mutableStateOf("") }
+    var picked by remember(s.index) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         SectionTitle("${s.title}：${s.index + 1} / ${s.targets.size} 件目")
         Text(if (s.testMode) "テストモード（発信しません）" else "実発信中", color = if (s.testMode) TestColor else WarnColor)
@@ -284,8 +286,6 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
             AutoDialController.Phase.AWAITING_RESULT -> {
                 SectionTitle("通話結果")
                 Text("回線がつながっても、人が応答したとは限りません。実際の結果を選んでください。", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ（任意）") }, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         CallResult.ANSWERED to "応答",
@@ -295,7 +295,30 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                         CallResult.FAILED to "失敗",
                         CallResult.UNKNOWN to "不明（停止）",
                     ).forEach { (r, label) ->
-                        Button(onClick = { container.autoDial.submitResult(r, memo) }, modifier = Modifier.testTag("result_$r")) { Text(label) }
+                        FilterChip(selected = picked == r, onClick = { picked = r }, label = { Text(label) }, modifier = Modifier.testTag("result_$r"))
+                    }
+                }
+                OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ（任意）") }, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
+                Spacer(Modifier.height(8.dp))
+                val r = picked
+                val hasNext = s.next != null
+                Button(
+                    onClick = { if (r != null) container.autoDial.submitResult(r, memo, callNextNow = true) },
+                    enabled = r != null,
+                    modifier = Modifier.fillMaxWidth().testTag("auto_next"),
+                ) {
+                    Text(
+                        when {
+                            r == null -> "結果を選ぶと次の相手に発信できます"
+                            r == CallResult.UNKNOWN -> "結果を記録して停止"
+                            hasNext -> "次の相手に発信（${s.next?.name}）"
+                            else -> "結果を記録して終了"
+                        }
+                    )
+                }
+                if (r != null && r != CallResult.UNKNOWN && hasNext) {
+                    TextButton(onClick = { container.autoDial.submitResult(r, memo) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("結果を記録して ${container.settings.current.intervalSec} 秒後に次へ")
                     }
                 }
             }

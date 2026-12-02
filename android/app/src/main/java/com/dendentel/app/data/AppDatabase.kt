@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AuditEvent::class,
         ImportRecord::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -41,13 +41,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3：自動グループの一括登録 ID と、通話記録のグループを追加（既存データは保持）。 */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `groups` ADD COLUMN `importBatchId` TEXT")
+                db.execSQL("ALTER TABLE `call_events` ADD COLUMN `groupId` INTEGER")
+                db.execSQL("ALTER TABLE `call_events` ADD COLUMN `groupName` TEXT")
+            }
+        }
+
         fun create(context: Context, inMemory: Boolean = false): AppDatabase {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, "dendentel.db")
             }
-            return builder.addMigrations(MIGRATION_1_2).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
         }
     }
 }

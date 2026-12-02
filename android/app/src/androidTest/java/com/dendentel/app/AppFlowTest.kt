@@ -175,6 +175,7 @@ class AppFlowTest {
         waitTag("result_NO_ANSWER")
         screenshot("07_auto_result")
         compose.onNodeWithTag("result_NO_ANSWER").performScrollTo().performClick()
+        compose.onNodeWithTag("auto_next").performScrollTo().performClick() // 対象 1 件なので「結果を記録して終了」
         waitText("前回の自動発信は完了しました")
         screenshot("08_auto_finished")
 

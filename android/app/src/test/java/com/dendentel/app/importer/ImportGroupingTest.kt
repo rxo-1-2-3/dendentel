@@ -33,14 +33,22 @@ class ImportGroupingTest {
     }
 
     @Test
-    fun prefixHasDateAndBatchTag() {
+    fun nameIsUserInputOrDate() {
         // 2026-12-02 09:15 JST
         val t = 1_796_170_500_000L
-        val p = ImportGrouping.prefix("a1b2c3d4-0000-1111-2222-333344445555", t, jst)
-        assertEquals("一括 12/02 09:15 #a1b2c3", p)
-        val name = ImportGrouping.name(p, 1..100, 5000)
-        assertTrue(ImportGrouping.belongsTo(name, "a1b2c3d4-0000-1111-2222-333344445555"))
-        assertFalse(ImportGrouping.belongsTo(name, "ffffff00-0000-1111-2222-333344445555"))
-        assertFalse(ImportGrouping.belongsTo("テスト顧客", "a1b2c3d4-0000-1111-2222-333344445555"))
+        assertEquals("一括 12/02 09:15", ImportGrouping.defaultPrefix(t, jst))
+        assertEquals("一括 12/02 09:15", ImportGrouping.prefixOf(null, t, jst))
+        assertEquals("一括 12/02 09:15", ImportGrouping.prefixOf("   ", t, jst))
+        assertEquals("東京 リスト", ImportGrouping.prefixOf("  東京   リスト ", t, jst))
+        assertEquals(ImportGrouping.MAX_NAME, ImportGrouping.prefixOf("あ".repeat(100), t, jst).length)
+        assertEquals("東京リスト 0001〜0100", ImportGrouping.name(ImportGrouping.prefixOf("東京リスト", t, jst), 1..100, 5000))
+    }
+
+    @Test
+    fun recognizesV050GroupNames() {
+        val id = "a1b2c3d4-0000-1111-2222-333344445555"
+        assertTrue(ImportGrouping.belongsTo("一括 12/02 09:15 #a1b2c3 0001〜0100", id))
+        assertFalse(ImportGrouping.belongsTo("一括 12/02 09:15 #ffffff 0001〜0100", id))
+        assertFalse(ImportGrouping.belongsTo("テスト顧客", id))
     }
 }
