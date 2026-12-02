@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
 import com.dendentel.app.data.GroupEntity
 import com.dendentel.app.data.TemplateEntity
+import com.dendentel.app.data.MailTemplate
 import com.dendentel.app.messaging.RcsGateway
 import com.dendentel.app.template.TemplateRenderer
 import kotlinx.coroutines.launch
@@ -73,7 +75,15 @@ fun ManageScreen(container: AppContainer) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             when (tab) {
                 0 -> GroupsSection(container)
-                1 -> TemplatesSection(container)
+                1 -> {
+                    // SMS とメールのテンプレートを切り替える（メールは 2026-12-02 ユーザー要望 v0.7.2）
+                    var kind by rememberSaveable { mutableIntStateOf(0) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = kind == 0, onClick = { kind = 0 }, label = { Text("SMS のテンプレート") }, modifier = Modifier.testTag("tpl_kind_sms"))
+                        FilterChip(selected = kind == 1, onClick = { kind = 1 }, label = { Text("メールのテンプレート") }, modifier = Modifier.testTag("tpl_kind_mail"))
+                    }
+                    if (kind == 0) TemplatesSection(container) else MailTemplatesSection(container)
+                }
                 2 -> SettingsSection(container)
                 3 -> UnsupportedSection()
                 else -> AuditSection(container)
@@ -243,6 +253,83 @@ private fun TemplatesSection(container: AppContainer) {
                     scope.launch { if (t.id == 0L) container.db.templates().insert(updated) else container.db.templates().update(updated) }
                     editing = null
                 }, modifier = Modifier.testTag("template_save")) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("キャンセル") } },
+        )
+    }
+}
+
+/** メールのテンプレート：タイトル・件名・本文を複数保存する（2026-12-02 ユーザー要望 v0.7.2）。メール作成画面のプルダウンから選んで引用する。 */
+@Composable
+private fun MailTemplatesSection(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    val templates by remember { container.db.mailTemplates().observeAll() }.collectAsState(initial = emptyList())
+    var editing by remember { mutableStateOf<MailTemplate?>(null) }
+    var deleting by remember { mutableStateOf<MailTemplate?>(null) }
+
+    SectionTitle("メールのテンプレート（${templates.size}）")
+    Text(
+        "アポイントのお客さんへメールを送る画面の「テンプレートから引用」で、タイトルの一覧から選べます。" +
+            "差し込み項目：${TemplateRenderer.PLACEHOLDERS.joinToString(" ")}（件名・本文のどちらにも使えます）",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Button(onClick = { editing = MailTemplate(title = "") }, modifier = Modifier.testTag("mail_template_new")) { Text("＋ 新規作成") }
+    if (templates.isEmpty()) Text("まだありません。「＋ 新規作成」で、タイトル・件名・本文を保存してください。", style = MaterialTheme.typography.bodySmall)
+    templates.forEach { t ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("mail_template_${t.title}")) {
+            Column(Modifier.padding(12.dp)) {
+                Text(t.title, style = MaterialTheme.typography.titleMedium)
+                if (t.subject.isNotBlank()) Text("件名：${t.subject}", style = MaterialTheme.typography.bodyMedium)
+                Text(t.body, style = MaterialTheme.typography.bodySmall, maxLines = 6)
+                Row {
+                    TextButton(onClick = { editing = t }) { Text("編集") }
+                    TextButton(onClick = { scope.launch { container.db.mailTemplates().insert(t.copy(id = 0, title = t.title + "（コピー）", updatedAt = System.currentTimeMillis())) } }) { Text("複製") }
+                    TextButton(onClick = { deleting = t }) { Text("削除") }
+                }
+            }
+        }
+    }
+    deleting?.let { t ->
+        ConfirmDialog(
+            "メールのテンプレートを削除",
+            "「${t.title}」を削除します。",
+            "削除する",
+            onConfirm = { deleting = null; scope.launch { container.db.mailTemplates().delete(t.id) } },
+            onDismiss = { deleting = null },
+        )
+    }
+    editing?.let { t ->
+        var title by remember(t.id) { mutableStateOf(t.title) }
+        var subject by remember(t.id) { mutableStateOf(t.subject) }
+        var body by remember(t.id) { mutableStateOf(t.body) }
+        var target by remember(t.id) { mutableIntStateOf(1) } // 差し込み項目を入れる先：0＝件名、1＝本文
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(if (t.id == 0L) "メールのテンプレートを作成" else "メールのテンプレートを編集") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("タイトル（一覧に出る名前）") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mail_template_title"))
+                    OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("件名") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mail_template_subject"))
+                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 6, modifier = Modifier.fillMaxWidth().testTag("mail_template_body"))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("差し込み先：", style = MaterialTheme.typography.bodySmall)
+                        FilterChip(selected = target == 0, onClick = { target = 0 }, label = { Text("件名") })
+                        Spacer(Modifier.width(4.dp))
+                        FilterChip(selected = target == 1, onClick = { target = 1 }, label = { Text("本文") })
+                    }
+                    Row {
+                        TemplateRenderer.PLACEHOLDERS.forEach { p ->
+                            TextButton(onClick = { if (target == 0) subject += p else body += p }) { Text("$p を挿入") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = title.isNotBlank() && (subject.isNotBlank() || body.isNotBlank()), onClick = {
+                    val updated = t.copy(title = title.trim(), subject = subject.trim(), body = body, updatedAt = System.currentTimeMillis())
+                    scope.launch { if (t.id == 0L) container.db.mailTemplates().insert(updated) else container.db.mailTemplates().update(updated) }
+                    editing = null
+                }, modifier = Modifier.testTag("mail_template_save")) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("キャンセル") } },
         )

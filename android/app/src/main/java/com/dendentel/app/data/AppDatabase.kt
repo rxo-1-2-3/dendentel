@@ -19,8 +19,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ImportRecord::class,
         Appointment::class,
         AppContact::class,
+        MailTemplate::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -33,6 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun imports(): ImportDao
     abstract fun appointments(): AppointmentDao
     abstract fun appContacts(): AppContactDao
+    abstract fun mailTemplates(): MailTemplateDao
 
     companion object {
         /** v1 → v2：一括登録の取り消し用テーブルを追加（既存データは保持）。 */
@@ -81,13 +83,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v5 → v6：メールのテンプレートの表を追加（既存データは保持）。 */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `mail_templates` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `subject` TEXT NOT NULL, `body` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         fun create(context: Context, inMemory: Boolean = false): AppDatabase {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, "dendentel.db")
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
         }
     }
 }

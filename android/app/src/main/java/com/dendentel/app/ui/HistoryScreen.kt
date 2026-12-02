@@ -275,7 +275,6 @@ fun HistoryScreen(container: AppContainer) {
         EmailComposeDialog(
             container = container,
             appointment = a,
-            templates = templates.map { it.name to it.body },
             onDone = { msg, used ->
                 mailAppointment = null
                 if (msg != null) info = msg

@@ -84,6 +84,21 @@ interface TemplateDao {
 }
 
 @Dao
+interface MailTemplateDao {
+    @Query("SELECT * FROM mail_templates ORDER BY title")
+    fun observeAll(): Flow<List<MailTemplate>>
+
+    @Insert
+    suspend fun insert(t: MailTemplate): Long
+
+    @Update
+    suspend fun update(t: MailTemplate)
+
+    @Query("DELETE FROM mail_templates WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
 interface CallEventDao {
     @Query("SELECT * FROM call_events ORDER BY startedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<CallEvent>>

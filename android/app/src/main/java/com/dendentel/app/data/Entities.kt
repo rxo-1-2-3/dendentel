@@ -55,6 +55,16 @@ data class TemplateEntity(
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
+/** メールのテンプレート（タイトル・件名・本文。2026-12-02 ユーザー要望 v0.7.2）。{名前} {会社} を差し込める。 */
+@Entity(tableName = "mail_templates")
+data class MailTemplate(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val subject: String = "",
+    val body: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
 /** TBL-05 call_events */
 @Entity(tableName = "call_events")
 data class CallEvent(
