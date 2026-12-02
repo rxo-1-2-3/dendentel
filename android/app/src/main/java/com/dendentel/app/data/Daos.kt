@@ -16,6 +16,9 @@ interface GroupDao {
     @Query("SELECT * FROM groups WHERE id = :id")
     suspend fun get(id: Long): GroupEntity?
 
+    @Query("SELECT * FROM groups ORDER BY name")
+    suspend fun all(): List<GroupEntity>
+
     @Insert
     suspend fun insert(group: GroupEntity): Long
 

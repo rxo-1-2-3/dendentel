@@ -230,11 +230,8 @@ private fun SettingsSection(container: AppContainer) {
 
     SectionTitle("自動発信の条件（暫定値・未承認 AP-06）")
     NumberField("発信間隔（秒）", settings.intervalSec) { v -> container.settings.update { it.copy(intervalSec = v) } }
-    NumberField("発信の日次上限（件）", settings.dailyCallLimit) { v -> container.settings.update { it.copy(dailyCallLimit = v) } }
     NumberField("SMS の日次上限（件）", settings.dailySmsLimit) { v -> container.settings.update { it.copy(dailySmsLimit = v) } }
-    NumberField("発信開始時刻（時）", settings.windowStartHour) { v -> container.settings.update { it.copy(windowStartHour = v) } }
-    NumberField("発信終了時刻（時）", settings.windowEndHour) { v -> container.settings.update { it.copy(windowEndHour = v) } }
-    Text("上限 0 は「実行しない」になります（無制限にはなりません）。再発信は行いません。", style = MaterialTheme.typography.bodySmall)
+    Text("発信の時間帯と 1 日の発信上限はありません（D-014）。止めたいときは自動発信の「停止」を押してください。SMS の上限 0 は「送らない」になります。再発信は行いません。", style = MaterialTheme.typography.bodySmall)
 
     PermissionsSection(container, refreshKey, refresh, request)
 

@@ -10,7 +10,6 @@ import com.dendentel.app.data.CallResult
 import com.dendentel.app.lines.LineRepository
 import com.dendentel.app.messaging.MessageService
 import com.dendentel.app.settings.SettingsRepository
-import com.dendentel.app.stats.DayRange
 import com.dendentel.app.telephony.CallGateway
 import com.dendentel.app.telephony.CallLogReader
 import com.dendentel.app.telephony.CallStateMonitor
@@ -185,12 +184,7 @@ class AutoDialController(
             _session.value = s.copy(phase = Phase.FINISHED, message = "全ての対象を処理しました")
             return
         }
-        val cfg = settings.current
         val t = now()
-        if (!AutomationPolicy.inTimeWindow(DayRange.hourOf(t), cfg.windowStartHour, cfg.windowEndHour)) {
-            stopWith("発信時間帯（${cfg.windowStartHour}時〜${cfg.windowEndHour}時）の外のため停止しました")
-            return
-        }
         // 念のため直前に再判定（拒否リスト変更・番号判定）
         val consent = db.contactMeta().get(target.contactId)?.consent
         if (consent != com.dendentel.app.data.Consent.ALLOWED ||
@@ -201,12 +195,6 @@ class AutoDialController(
             return
         }
         if (!s.testMode) {
-            val (from, to) = DayRange.of(t)
-            val used = db.calls().countByMethod(from, to, CallMethod.CALL)
-            if (AutomationPolicy.remaining(used, cfg.dailyCallLimit) <= 0) {
-                stopWith("発信の日次上限（${cfg.dailyCallLimit} 件）に達したため停止しました")
-                return
-            }
             if (!CallGateway.hasCallPermission(context)) {
                 stopWith("電話をかける権限がないため停止しました（PERM_001）")
                 return

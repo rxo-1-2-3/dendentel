@@ -66,6 +66,9 @@ class BulkImportTest {
         assertEquals(n, result.created)
         assertEquals(0, result.failed)
         assertEquals(0, result.notLocal)
+        // 登録した順に 100 件ずつのグループ（D-015）
+        assertEquals(n / 100, result.groups)
+        assertEquals(n / 100, c.importer.batchGroupCount(result.batchId))
         assertEquals(n, lastProgress)
 
         // 登録中に発信・SMS の記録が増えていない
@@ -103,6 +106,7 @@ class BulkImportTest {
         assertEquals(n, deleted.deleted)
         assertEquals(0, deleted.remaining)
         assertEquals(0, deleted.missing)
+        assertEquals("取り消すと自動グループも消える", 0, c.importer.batchGroupCount(result.batchId))
         assertTrue(c.db.imports().byBatch(result.batchId).isEmpty())
         c.contacts.refresh()
         assertEquals(before, c.contacts.contacts.size)

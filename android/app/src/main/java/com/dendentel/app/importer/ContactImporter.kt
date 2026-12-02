@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds
 import androidx.core.content.ContextCompat
+import androidx.room.withTransaction
 import com.dendentel.app.audit.AuditLogger
 import com.dendentel.app.consent.ConsentBulk
 import com.dendentel.app.data.AppDatabase
@@ -100,13 +101,17 @@ class ContactImporter(
     fun canRead() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    /** created：登録できた件数、failed：登録できなかった件数、error：中断・失敗の理由（画面表示用）、notLocal：端末内以外に入ってしまった件数。 */
+    /**
+     * created：登録できた件数、failed：登録できなかった件数、error：中断・失敗の理由（画面表示用）、notLocal：端末内以外に入ってしまった件数、
+     * groups：100 件ずつに分けて作ったグループの数（D-015）。
+     */
     data class Result(
         val batchId: String,
         val created: Int,
         val failed: Int,
         val error: String? = null,
         val notLocal: Int = 0,
+        val groups: Int = 0,
     )
 
     /** 端末内（ローカル）の保存先。Android 11 以降は機種ごとの「端末内」アカウント（多くは null）を使う。 */
@@ -252,6 +257,17 @@ class ContactImporter(
             lastError = e
             error = "登録の途中でエラーが起きたため中断しました（${describe(e)}）。登録できた分は「これまでの一括登録」から取り消せます。"
         }
+        // 4) 登録できた分を、登録した順に 100 件ずつのグループに分ける（D-015）。失敗しても登録自体は成功扱い。
+        var groups = 0
+        if (created > 0) {
+            groups = try {
+                groupBatch(batchId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                0
+            }
+        }
         val failed = rows.size - created
         if (error == null && failed > 0) error = "登録できなかった理由（最後のエラー）：${describe(lastError)}"
         if (notLocal > 0) {
@@ -265,7 +281,7 @@ class ContactImporter(
                 (if (notLocal > 0) "・端末内以外 $notLocal 件" else "") +
                 (lastError?.let { "・エラー種別 ${it.javaClass.simpleName}" } ?: ""),
         )
-        Result(batchId, created, failed, error, notLocal)
+        Result(batchId, created, failed, error, notLocal, groups)
     }
 
     /** 複数の連絡先を 1 回の applyBatch で端末内に登録し、それぞれの raw contact ID を返す。 */
@@ -406,11 +422,51 @@ class ContactImporter(
         r
     }
 
-    /** 取り込みの取り消し：その取り込みで作成した連絡先だけを削除し、消えたかを確かめる。 */
+    /**
+     * 取り込みの取り消し：その取り込みで作成した連絡先だけを削除し、消えたかを確かめる。
+     * 全件消えたら、その取り込みの 100 件ずつのグループ（D-015）も削除する。
+     */
     suspend fun undo(batchId: String, onProgress: (Int) -> Unit = {}): DeleteResult {
         val ids = db.imports().byBatch(batchId).map { it.rawContactId }
-        return deleteRawContacts(ids, onProgress)
+        val r = deleteRawContacts(ids, onProgress)
+        if (db.imports().byBatch(batchId).isEmpty()) runCatching { deleteBatchGroups(batchId) }
+        return r
     }
+
+    /**
+     * その一括登録で作った連絡先を、登録した順に 100 件ずつのグループに分ける（2026-12-02 ユーザー要望 D-015）。
+     * 同じ一括登録の自動グループが既にあれば、いったん削除して作り直す（削除済みの連絡先を除いて番号を振り直す）。
+     * 作ったグループの数を返す。連絡先そのものは変更しない。
+     */
+    suspend fun groupBatch(batchId: String, size: Int = ImportGrouping.SIZE): Int = withContext(Dispatchers.IO) {
+        val records = db.imports().byBatch(batchId).sortedBy { it.id }
+        if (records.isEmpty()) return@withContext 0
+        val contactIds = contactIdsOf(records.map { it.rawContactId })
+        val ordered = records.mapNotNull { contactIds[it.rawContactId] }.distinct()
+        if (ordered.isEmpty()) return@withContext 0
+        val prefix = ImportGrouping.prefix(batchId, records.minOf { it.createdAt })
+        val parts = ImportGrouping.split(prefix, ordered, size)
+        db.withTransaction {
+            deleteBatchGroups(batchId)
+            parts.forEach { (name, ids) ->
+                val gid = db.groups().insert(GroupEntity(name = name))
+                ids.forEach { db.groups().addMember(GroupMember(gid, it)) }
+            }
+        }
+        audit.log("IMPORT_GROUPS", "一括登録分 ${ordered.size} 件を $size 件ずつ ${parts.size} グループに分けた")
+        parts.size
+    }
+
+    /** その一括登録の自動グループ（D-015）を削除する。連絡先そのものは削除しない。削除したグループ数を返す。 */
+    suspend fun deleteBatchGroups(batchId: String): Int {
+        val mine = db.groups().all().filter { ImportGrouping.belongsTo(it.name, batchId) }
+        mine.forEach { g -> db.groups().deleteMembersOf(g.id); db.groups().delete(g.id) }
+        return mine.size
+    }
+
+    /** その一括登録の自動グループの数。 */
+    suspend fun batchGroupCount(batchId: String): Int =
+        db.groups().all().count { ImportGrouping.belongsTo(it.name, batchId) }
 
     /**
      * 削除候補を探す。

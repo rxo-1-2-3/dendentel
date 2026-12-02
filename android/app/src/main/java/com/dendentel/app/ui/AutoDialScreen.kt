@@ -121,7 +121,8 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(selected = source == ALL_ALLOWED, onClick = { source = ALL_ALLOWED }, label = { Text("連絡許可の全員") })
         FilterChip(selected = source == FAVORITES, onClick = { source = FAVORITES }, label = { Text("お気に入り") })
-        groups.forEach { g -> FilterChip(selected = source == g.id, onClick = { source = g.id }, label = { Text(g.name) }) }
+        val memberCount = members.groupingBy { it.groupId }.eachCount()
+        groups.forEach { g -> FilterChip(selected = source == g.id, onClick = { source = g.id }, label = { Text("${g.name}（${memberCount[g.id] ?: 0}）") }) }
     }
 
     val allContacts = (contactsState as? com.dendentel.app.contacts.ContactsStore.State.Loaded)?.contacts.orEmpty()
@@ -141,13 +142,10 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     }
     val built = AutomationPolicy.buildTargets(candidates)
     val included = built.filter { it.included }
-    val limitLeft = if (settings.testMode) Int.MAX_VALUE else AutomationPolicy.remaining(usedToday, settings.dailyCallLimit)
-    val targets = included.take(limitLeft.coerceAtMost(included.size))
+    // 発信の時間帯・1 日の上限は設けない（D-014）
+    val targets = included
 
     Text("対象 ${included.size} 件 / 除外 ${built.size - included.size} 件（各連絡先の 1 番目の番号を使用）", style = MaterialTheme.typography.bodyMedium)
-    if (!settings.testMode && included.size > targets.size) {
-        Text("日次上限のため、先頭 ${targets.size} 件だけを対象にします。", color = WarnColor)
-    }
     built.take(50).forEach { t ->
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(t.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -192,8 +190,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     SectionTitle("4. 条件（設定タブで変更できます・暫定値）")
     LabeledRow("モード", if (settings.testMode) "テストモード（発信しない）" else "実発信")
     LabeledRow("発信間隔", "${settings.intervalSec} 秒")
-    LabeledRow("発信時間帯", "${settings.windowStartHour}時〜${settings.windowEndHour}時")
-    LabeledRow("発信の日次上限", "${settings.dailyCallLimit} 件（今日の実発信 $usedToday 件）")
+    LabeledRow("発信時間帯・1 日の上限", "なし（今日の実発信 $usedToday 件）")
     LabeledRow("再発信", "しない")
 
     Spacer(Modifier.height(16.dp))
@@ -232,7 +229,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
                 targets.take(5).forEach { appendLine("・${it.name} ${it.number}") }
                 if (targets.size > 5) appendLine("…ほか ${targets.size - 5} 件")
                 appendLine("回線：${line?.label ?: "端末の既定"}")
-                appendLine("間隔：${settings.intervalSec} 秒 / 時間帯：${settings.windowStartHour}〜${settings.windowEndHour}時")
+                appendLine("間隔：${settings.intervalSec} 秒（時間帯・1 日の上限なし）")
                 appendLine("不在時の SMS：${sms?.templateName ?: "送らない"}")
                 if (settings.testMode) append("\nテストモードのため、実際には発信・送信しません。")
                 else append("\n実際に電話がかかります。いつでも「停止」で止められます。")

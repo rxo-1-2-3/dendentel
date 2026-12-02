@@ -118,7 +118,7 @@ class AppFlowTest {
     @Before
     fun setUp() {
         // テストモード固定・時間帯は終日・間隔最小（CI の時刻に依存させない）
-        container.settings.update { it.copy(testMode = true, windowStartHour = 0, windowEndHour = 24, intervalSec = 5, features = com.dendentel.app.settings.Features()) }
+        container.settings.update { it.copy(testMode = true, intervalSec = 5, features = com.dendentel.app.settings.Features()) }
         container.autoDial.stop("テスト開始前のリセット")
         compose.waitForIdle()
         container.autoDial.clear()
@@ -162,8 +162,8 @@ class AppFlowTest {
 
         // 4. 自動発信（テストモード）：緊急番号は除外され、対象は 1 件
         compose.onNodeWithTag("tab_AUTO").performClick()
-        waitText("テスト顧客")
-        compose.onNodeWithText("テスト顧客").performClick()
+        waitText("テスト顧客（", substring = true)
+        compose.onNodeWithText("テスト顧客（", substring = true).performClick()
         waitText("対象 1 件", substring = true)
         waitText("緊急通報番号のため除外")
         compose.onNodeWithTag("sms_on_no_answer").performScrollTo().performClick()

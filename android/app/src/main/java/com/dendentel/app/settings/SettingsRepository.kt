@@ -6,16 +6,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * アプリ設定。数値は全て [暫定] 値（AP-06 承認待ち）。無制限を初期値にしない。
+ * アプリ設定。数値は全て [暫定] 値（AP-06 承認待ち）。
  * テストモードは初期 OFF（2026-11-30 ユーザー指示 D-009）。実発信・実送信の前の確認画面は常に出す。
+ * 発信の時間帯と 1 日の発信上限は設けない（2026-12-02 ユーザー指示 D-014）。SMS の 1 日の上限は残す。
  */
 data class AppSettings(
     val testMode: Boolean = false,
     val intervalSec: Int = 30,
-    val dailyCallLimit: Int = 30,
     val dailySmsLimit: Int = 30,
-    val windowStartHour: Int = 9,
-    val windowEndHour: Int = 20,
     /** 自動発信で選ぶ回線（PhoneAccountHandle の id）。null は端末の既定。 */
     val lineId: String? = null,
     /** 機能スイッチ（2026-11-30 ユーザー要望：動作に必須でない権限はアプリ内でオフにできる）。オフの機能はその権限を使わない。 */
@@ -53,10 +51,7 @@ class SettingsRepository(context: Context) {
         return AppSettings(
             testMode = prefs.getBoolean("testMode", d.testMode),
             intervalSec = prefs.getInt("intervalSec", d.intervalSec),
-            dailyCallLimit = prefs.getInt("dailyCallLimit", d.dailyCallLimit),
             dailySmsLimit = prefs.getInt("dailySmsLimit", d.dailySmsLimit),
-            windowStartHour = prefs.getInt("windowStartHour", d.windowStartHour),
-            windowEndHour = prefs.getInt("windowEndHour", d.windowEndHour),
             lineId = prefs.getString("lineId", null),
             features = Features(
                 contactImport = prefs.getBoolean("f_contactImport", d.features.contactImport),
@@ -78,10 +73,7 @@ class SettingsRepository(context: Context) {
         prefs.edit()
             .putBoolean("testMode", s.testMode)
             .putInt("intervalSec", s.intervalSec)
-            .putInt("dailyCallLimit", s.dailyCallLimit)
             .putInt("dailySmsLimit", s.dailySmsLimit)
-            .putInt("windowStartHour", s.windowStartHour)
-            .putInt("windowEndHour", s.windowEndHour)
             .putString("lineId", s.lineId)
             .putBoolean("f_contactImport", s.features.contactImport)
             .putBoolean("f_sms", s.features.sms)
@@ -99,10 +91,7 @@ class SettingsRepository(context: Context) {
         /** 入力値の範囲制限。[暫定] 上限値も未承認。 */
         fun sanitize(s: AppSettings) = s.copy(
             intervalSec = s.intervalSec.coerceIn(5, 3600),
-            dailyCallLimit = s.dailyCallLimit.coerceIn(0, 500),
             dailySmsLimit = s.dailySmsLimit.coerceIn(0, 500),
-            windowStartHour = s.windowStartHour.coerceIn(0, 23),
-            windowEndHour = s.windowEndHour.coerceIn(0, 24),
         )
     }
 }

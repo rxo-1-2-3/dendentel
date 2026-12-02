@@ -69,6 +69,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     var undoTarget by remember { mutableStateOf<String?>(null) }
     var allowConsent by remember { mutableStateOf(false) }
     var consentTarget by remember { mutableStateOf<String?>(null) }
+    var groupTarget by remember { mutableStateOf<String?>(null) }
     val batches by remember { container.db.imports().observeBatches() }.collectAsState(initial = emptyList())
     val request = rememberPermissionRequester { }
     var cleanupBusy by remember { mutableStateOf(false) }
@@ -258,6 +259,9 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             modifier = Modifier.testTag("import_undo"),
                         ) { Text("取り消す") }
                     }
+                    TextButton(onClick = { groupTarget = b.batchId }, enabled = !busy, modifier = Modifier.testTag("import_group100")) {
+                        Text("100 件ずつのグループに分ける")
+                    }
                 }
                 if (undoProgress >= 0) {
                     Text("取り消し中… $undoProgress 件（終わるまでこの画面のままお待ちください）")
@@ -288,7 +292,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             val r = container.importer.import(p.toImport, consentAllowed = allowConsent) { n -> progress = n }
                             plan = null
                             info = "${r.created} 件をこの端末の中に登録しました。" +
-                                if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else ""
+                                (if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else "") +
+                                (if (r.groups > 0) "\n登録した順に 100 件ずつ ${r.groups} 個のグループに分けました（自動発信・管理タブで選べます）。" else "")
                             error = r.error
                             container.contacts.refresh()
                         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -325,6 +330,29 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 }
             },
             onDismiss = { consentTarget = null },
+        )
+    }
+    groupTarget?.let { id ->
+        val count = batches.firstOrNull { it.batchId == id }?.count ?: 0
+        ConfirmDialog(
+            title = "100 件ずつのグループに分けます",
+            body = "この一括登録の $count 件を、登録した順に 100 件ずつのグループに分けます（例：「一括 12/02 09:15 #a1b2c3 0001〜0100」）。\n" +
+                "この一括登録のグループが既にある場合は作り直します（そのグループに設定したテンプレートは外れます）。連絡先そのものは変わりません。",
+            confirmLabel = "分ける",
+            onConfirm = {
+                groupTarget = null
+                container.scope.launch {
+                    info = try {
+                        if (!container.importer.canRead()) "連絡先の読み取りの許可が必要です。"
+                        else "${container.importer.groupBatch(id)} 個のグループに分けました（自動発信・管理タブで選べます）。"
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        "グループ分けに失敗しました（${e.javaClass.simpleName}）。"
+                    }
+                }
+            },
+            onDismiss = { groupTarget = null },
         )
     }
     undoTarget?.let { id ->
