@@ -97,4 +97,29 @@ class AutomationPolicyTest {
         assertEquals("a@example.com", t.email)
         assertTrue(t.included)
     }
+
+    @Test
+    fun notInServiceNumbersAreExcludedUntilCorrected() {
+        fun ev(t: Long, number: String, result: String) = com.dendentel.app.data.CallEvent(
+            callId = "c$t", startedAt = t, contactName = "架空", number = number, method = com.dendentel.app.data.CallMethod.CALL, result = result,
+        )
+        val history = listOf(
+            ev(1, "070-9000-0001", com.dendentel.app.data.CallResult.NO_ANSWER),
+            ev(2, "07090000001", com.dendentel.app.data.CallResult.NOT_IN_SERVICE),   // 一番新しい結果が現使 → 対象外
+            ev(3, "+81 70-9000-0001", com.dendentel.app.data.CallResult.PENDING),     // 記録中は結果に数えない
+            ev(4, "080-9000-0002", com.dendentel.app.data.CallResult.NOT_IN_SERVICE),
+            ev(5, "080-9000-0002", com.dendentel.app.data.CallResult.ANSWERED),       // あとで応答 → 対象に戻る
+        )
+        val keys = AutomationPolicy.notInServiceKeys(history)
+        assertEquals(setOf("07090000001"), keys)
+        val targets = AutomationPolicy.buildTargets(
+            listOf(
+                AutomationPolicy.Candidate(1, "A", "", "+81-70-9000-0001", Consent.ALLOWED),
+                AutomationPolicy.Candidate(2, "B", "", "080-9000-0002", Consent.ALLOWED),
+            ),
+            keys,
+        )
+        assertEquals("現使（現在使われておりません）のため除外", targets[0].excludedReason)
+        assertTrue(targets[1].included)
+    }
 }

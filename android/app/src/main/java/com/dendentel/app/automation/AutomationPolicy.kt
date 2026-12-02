@@ -88,7 +88,25 @@ object AutomationPolicy {
      * 自動発信の対象リストを作る。各候補に除外理由を付けて返す（画面で確認できるように）。
      * 含まれるのは「連絡許可あり」かつ「番号判定 OK」かつ「重複でない」もののみ。
      */
-    fun buildTargets(candidates: List<Candidate>): List<Target> {
+    /** 結果として数えない記録（記録中・取消・ダイヤル画面を開いただけ）。 */
+    private val NOT_A_RESULT = setOf(
+        com.dendentel.app.data.CallResult.PENDING,
+        com.dendentel.app.data.CallResult.CANCELLED,
+        com.dendentel.app.data.CallResult.DIALER_OPENED,
+    )
+
+    /**
+     * 「現使」（現在使われておりません）の番号（比較用の国内表記）。2026-12-02 ユーザー要望で次回から自動発信の対象外にする。
+     * 番号ごとに一番新しい結果が「現使」のものだけ。履歴で結果を直せば、また対象に戻る。
+     */
+    fun notInServiceKeys(history: List<com.dendentel.app.data.CallEvent>): Set<String> =
+        history.asSequence()
+            .filter { it.result !in NOT_A_RESULT }
+            .groupBy { toDomestic(ContactMerger.normalize(it.number)) }
+            .filterValues { events -> events.maxByOrNull { it.startedAt }?.result == com.dendentel.app.data.CallResult.NOT_IN_SERVICE }
+            .keys
+
+    fun buildTargets(candidates: List<Candidate>, notInService: Set<String> = emptySet()): List<Target> {
         val seen = mutableSetOf<String>()
         return candidates.map { c ->
             val check = checkNumber(c.number)
@@ -97,6 +115,7 @@ object AutomationPolicy {
                 c.consent == com.dendentel.app.data.Consent.DENIED -> "拒否リストのため除外"
                 c.consent != com.dendentel.app.data.Consent.ALLOWED -> "連絡許可が未確認のため除外"
                 check != NumberCheck.OK -> reasonLabel(check)
+                key in notInService -> "現使（現在使われておりません）のため除外"
                 !seen.add(key) -> "重複番号のため除外"
                 else -> null
             }
