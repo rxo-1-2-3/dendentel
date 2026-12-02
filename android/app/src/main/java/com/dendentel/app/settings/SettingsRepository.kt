@@ -33,6 +33,7 @@ data class Features(
     val vibrate: Boolean = true,         // VIBRATE：自動発信の停止・完了で振動
     val wakeLock: Boolean = true,        // WAKE_LOCK：自動発信中に端末がスリープで止まらないようにする
     val biometric: Boolean = false,      // USE_BIOMETRIC：実発信の自動発信を始める前に本人確認（初期はオフ）
+    val callerOverlay: Boolean = true,   // SYSTEM_ALERT_WINDOW：通話中、電話の画面の上に相手の名前の小窓を出す（D-018）
 )
 
 class SettingsRepository(context: Context) {
@@ -62,6 +63,7 @@ class SettingsRepository(context: Context) {
                 vibrate = prefs.getBoolean("f_vibrate", d.features.vibrate),
                 wakeLock = prefs.getBoolean("f_wakeLock", d.features.wakeLock),
                 biometric = prefs.getBoolean("f_biometric", d.features.biometric),
+                callerOverlay = prefs.getBoolean("f_callerOverlay", d.features.callerOverlay),
             ),
         )
     }
@@ -83,6 +85,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("f_vibrate", s.features.vibrate)
             .putBoolean("f_wakeLock", s.features.wakeLock)
             .putBoolean("f_biometric", s.features.biometric)
+            .putBoolean("f_callerOverlay", s.features.callerOverlay)
             .apply()
         _state.value = s
     }

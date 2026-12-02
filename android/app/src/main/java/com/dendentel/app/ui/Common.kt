@@ -270,3 +270,15 @@ fun <T> PickerDropdown(
         }
     }
 }
+
+/** 「他のアプリの上に重ねて表示」の設定画面を開く（通話中の名前の小窓・D-018）。 */
+fun Context.openOverlaySettings() {
+    try {
+        startActivity(
+            android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (e: android.content.ActivityNotFoundException) {
+        openAppDetails()
+    }
+}

@@ -52,4 +52,13 @@ class PermissionCatalogTest {
         }
         assertEquals(4, PermissionCatalog.roles.size)
     }
+
+    @Test
+    fun overlayIsSpecialOptionalWithSwitch() {
+        val e = PermissionCatalog.entries.single { it.permission == "android.permission.SYSTEM_ALERT_WINDOW" }
+        assertTrue(e.special)
+        assertEquals(PermissionCatalog.Kind.OPTIONAL, e.kind)
+        assertEquals("callerOverlay", e.featureKey)
+        assertTrue(Features().callerOverlay)
+    }
 }

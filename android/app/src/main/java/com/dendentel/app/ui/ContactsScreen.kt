@@ -359,6 +359,11 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
                             return@ConfirmDialog
                         }
                         val r = CallGateway.placeCall(context, number, line?.handle)
+                        if (r == CallGateway.PlaceResult.Placed) {
+                            container.callerOverlay.showForManualCall(
+                                com.dendentel.app.effects.CallerOverlay.Info(contact.displayName, contact.company, number, contact.emails.firstOrNull().orEmpty())
+                            )
+                        }
                         scope.launch {
                             container.audit.log("MANUAL_CALL_APPROVED", "直接発信")
                             container.db.calls().insert(

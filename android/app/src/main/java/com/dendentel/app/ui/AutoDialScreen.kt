@@ -27,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -207,6 +208,21 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     LabeledRow("発信間隔", "${settings.intervalSec} 秒")
     LabeledRow("発信時間帯・1 日の上限", "なし（今日の実発信 $usedToday 件）")
     LabeledRow("再発信", "しない")
+    // 通話中の名前の小窓（D-018）：許可がないと出せないので案内する
+    key(refreshKey) {
+        if (!settings.testMode && settings.features.callerOverlay && !android.provider.Settings.canDrawOverlays(context)) {
+            Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("通話中に相手の名前を出すには", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "一括登録した連絡先は電話アプリに名前が出ません。「他のアプリの上に重ねて表示」を許可すると、通話中に電話の画面の上へ名前・会社・番号・メールの小窓を出します（連絡先は Google などに保存しません）。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedButton(onClick = { context.openOverlaySettings() }, modifier = Modifier.testTag("auto_overlay_permission")) { Text("許可する（設定を開く）") }
+                }
+            }
+        }
+    }
 
     Spacer(Modifier.height(16.dp))
     val needCall = !settings.testMode && !context.hasPermission(Manifest.permission.CALL_PHONE)

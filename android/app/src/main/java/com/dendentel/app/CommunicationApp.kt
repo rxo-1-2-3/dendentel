@@ -34,6 +34,7 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val autoDial = AutoDialController(appContext, db, settings, callMonitor, messages, audit, scope)
     val effects = com.dendentel.app.effects.SessionEffects(appContext, settings, autoDial, scope)
     val callMemo = com.dendentel.app.effects.CallMemoNotifier(appContext, settings, autoDial, scope)
+    val callerOverlay = com.dendentel.app.effects.CallerOverlay(appContext, settings, autoDial, callMonitor, scope)
 }
 
 class CommunicationApp : Application() {

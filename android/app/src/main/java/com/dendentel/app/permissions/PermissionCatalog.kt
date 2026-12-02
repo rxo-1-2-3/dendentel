@@ -22,6 +22,8 @@ object PermissionCatalog {
         val featureKey: String? = null,
         val note: String = "",
         val minSdk: Int = 0,
+        /** 特別な許可（端末の設定画面で利用者がオンにする。例：他のアプリの上に重ねて表示）。 */
+        val special: Boolean = false,
     )
 
     private const val P = "android.permission."
@@ -37,6 +39,10 @@ object PermissionCatalog {
         Entry(P + "POST_NOTIFICATIONS", "通知の表示", Kind.OPTIONAL, runtime = true, featureKey = "notifications", note = "自動発信の停止・完了の通知（F05）", minSdk = 33),
         Entry(P + "VIBRATE", "バイブレーション", Kind.OPTIONAL, featureKey = "vibrate", note = "自動発信の停止・完了で振動"),
         Entry(P + "WAKE_LOCK", "スリープの抑制", Kind.OPTIONAL, featureKey = "wakeLock", note = "自動発信中（最長 2 時間）だけ CPU のスリープを抑えて待ち時間が止まらないようにする"),
+        Entry(
+            P + "SYSTEM_ALERT_WINDOW", "他のアプリの上に重ねて表示", Kind.OPTIONAL, featureKey = "callerOverlay", special = true,
+            note = "通話中、電話の画面の上に相手の名前・会社・番号・メールの小窓を出す（一括登録した連絡先は電話アプリに名前が出ないため・D-018）。端末の設定で許可します",
+        ),
         Entry(P + "USE_BIOMETRIC", "指紋・顔認証", Kind.OPTIONAL, featureKey = "biometric", note = "実発信の自動発信を始める前の本人確認（F21 候補）。初期はオフ", minSdk = 30),
 
         Entry(P + "READ_BASIC_PHONE_STATE", "基本的な電話状態", Kind.NOT_USED, note = "READ_PHONE_STATE で足りるため不要"),
@@ -116,7 +122,6 @@ object PermissionCatalog {
         Entry(P + "ACCESS_COARSE_LOCATION", "おおよその位置情報", Kind.NOT_USED, note = "不要"),
         Entry(P + "ACCESS_BACKGROUND_LOCATION", "バックグラウンド位置情報", Kind.NOT_USED, note = "不要"),
         Entry(P + "QUERY_ALL_PACKAGES", "インストール済みアプリの照会", Kind.NOT_USED, note = "不要"),
-        Entry(P + "SYSTEM_ALERT_WINDOW", "他アプリの上への表示", Kind.NOT_USED, note = "不要"),
         Entry(P + "BIND_ACCESSIBILITY_SERVICE", "ユーザー補助サービス", Kind.NOT_USED, note = "不採用"),
         Entry(P + "PACKAGE_USAGE_STATS", "アプリ利用状況", Kind.NOT_USED, note = "不要"),
         Entry(P + "REQUEST_INSTALL_PACKAGES", "APK のインストール要求", Kind.NOT_USED, note = "不要（アプリ内更新は採用していない）"),
@@ -147,6 +152,7 @@ object PermissionCatalog {
         "vibrate" -> features.vibrate
         "wakeLock" -> features.wakeLock
         "biometric" -> features.biometric
+        "callerOverlay" -> features.callerOverlay
         else -> error("unknown feature $key")
     }
 
@@ -159,6 +165,7 @@ object PermissionCatalog {
         "vibrate" -> features.copy(vibrate = on)
         "wakeLock" -> features.copy(wakeLock = on)
         "biometric" -> features.copy(biometric = on)
+        "callerOverlay" -> features.copy(callerOverlay = on)
         else -> error("unknown feature $key")
     }
 

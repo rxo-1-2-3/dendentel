@@ -55,7 +55,7 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
     key(refreshKey, settings.features) {
         PermissionCatalog.entries.filter { it.kind != Kind.NOT_USED }.forEach { e ->
             val applicable = sdk >= e.minSdk
-            val granted = !e.runtime || !applicable || context.hasPermission(e.permission)
+            val granted = if (e.special) android.provider.Settings.canDrawOverlays(context) else !e.runtime || !applicable || context.hasPermission(e.permission)
             val on = PermissionCatalog.enabled(settings.features, e.featureKey)
             Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -76,7 +76,8 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
                                     }
                                     container.settings.updateFeatures { PermissionCatalog.set(it, key, v) }
                                     container.scope.launch { container.audit.log("FEATURE_SWITCH", "${e.label}：${if (v) "オン" else "オフ"}") }
-                                    if (v && e.runtime && applicable && !context.hasPermission(e.permission)) request(arrayOf(e.permission))
+                                    if (v && e.special && !granted) context.openOverlaySettings()
+                                    else if (v && e.runtime && applicable && !context.hasPermission(e.permission)) request(arrayOf(e.permission))
                                     info = null
                                 },
                                 modifier = Modifier.testTag("feature_${e.featureKey}"),
@@ -85,6 +86,17 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
                     }
                     Text(e.note, style = MaterialTheme.typography.bodySmall)
                     when {
+                        e.special -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (granted) "端末の設定：許可済み" else "端末の設定：未許可",
+                                color = if (granted) SmsColor else WarnColor,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { context.openOverlaySettings() }, modifier = Modifier.testTag("open_overlay_settings")) {
+                                Text(if (granted) "設定を開く" else "許可する（設定を開く）")
+                            }
+                        }
                         !applicable -> Text("この Android では許可は不要です。", style = MaterialTheme.typography.labelSmall)
                         !e.runtime -> Text("インストール時に自動で付く権限です（アプリからは取り消せないため、スイッチで使用を止めます）。", style = MaterialTheme.typography.labelSmall)
                         granted -> Row(verticalAlignment = Alignment.CenterVertically) {
