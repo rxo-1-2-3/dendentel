@@ -1,0 +1,111 @@
+package com.dendentel.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.dendentel.app.AppContainer
+import com.dendentel.app.data.CallEvent
+import com.dendentel.app.data.CallMethod
+import com.dendentel.app.data.CallResult
+import com.dendentel.app.export.CsvExporter
+import com.dendentel.app.export.PersonHistory
+import com.dendentel.app.stats.DayRange
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val dateTimeFormat = DateTimeFormatter.ofPattern("yyyy/MM/dd（E） HH:mm", Locale.JAPANESE)
+private fun fullTime(t: Long) = Instant.ofEpochMilli(t).atZone(DayRange.JST).format(dateTimeFormat)
+
+/**
+ * 相手ごとの架電履歴（2026-12-02 ユーザー要望）。履歴で人をタップすると開く。
+ * その人（同じ連絡先、または同じ電話番号）への過去の発信を新しい順に、日時・結果・通話時間・グループ・メモの全文で表示する。
+ * 各回をタップすると結果とメモを直せる。
+ */
+@Composable
+fun PersonCallHistory(
+    container: AppContainer,
+    person: CallEvent,
+    groupLabel: (CallEvent) -> String?,
+    onEdit: (CallEvent) -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler { onBack() }
+    val events by remember(person.contactId, person.number) {
+        container.db.calls().observeByPerson(person.contactId, person.number)
+    }.collectAsState(initial = emptyList())
+    val contact = person.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id } }
+    val s = PersonHistory.summarize(events)
+
+    LazyColumn(Modifier.fillMaxSize().testTag("person_history")) {
+        item(key = "header") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                TextButton(onClick = onBack, modifier = Modifier.testTag("person_back")) { Text("← 履歴に戻る") }
+                Text(contact?.displayName ?: person.contactName, style = MaterialTheme.typography.headlineSmall)
+                contact?.company?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                Text((contact?.phoneNumbers?.takeIf { it.isNotEmpty() } ?: listOf(person.number)).joinToString("  "), style = MaterialTheme.typography.titleMedium)
+                contact?.emails?.takeIf { it.isNotEmpty() }?.let { Text(it.joinToString("  "), style = MaterialTheme.typography.bodyMedium) }
+                Text(
+                    "架電 ${s.calls} 回（記録 ${s.records} 件）・応答 ${s.answered}・不在 ${s.noAnswer}・アポイント ${s.appointments}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 6.dp).testTag("person_summary"),
+                )
+                s.lastAt?.let { Text("最後にかけた日時：${fullTime(it)}", style = MaterialTheme.typography.bodySmall) }
+                Text("各回をタップすると、結果とメモを直せます。", style = MaterialTheme.typography.bodySmall)
+                if (events.isEmpty()) Text("記録はまだありません。", Modifier.padding(vertical = 12.dp))
+                HorizontalDivider(Modifier.padding(top = 8.dp))
+            }
+        }
+        items(events, key = { it.id }) { e ->
+            Column(Modifier.fillMaxWidth().clickable { onEdit(e) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(fullTime(e.startedAt), style = MaterialTheme.typography.titleSmall)
+                    when (e.method) {
+                        CallMethod.TEST -> Badge("テスト", TestColor)
+                        CallMethod.DIAL -> Badge("ダイヤル画面", CallColor)
+                        else -> Badge("発信", CallColor)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "結果：" + CsvExporter.resultLabel(e.result),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when (e.result) {
+                            CallResult.APPOINTMENT -> SmsColor
+                            CallResult.UNKNOWN, CallResult.PENDING -> UnknownColor
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    PersonHistory.durationLabel(e.durationSec)?.let { Text("通話 $it", style = MaterialTheme.typography.bodySmall) }
+                }
+                if (e.number != person.number) Text("番号：${e.number}", style = MaterialTheme.typography.bodySmall)
+                groupLabel(e)?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                Text(
+                    if (e.memo.isBlank()) "メモ：なし" else "メモ：${e.memo}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            HorizontalDivider()
+        }
+    }
+}

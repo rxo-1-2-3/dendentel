@@ -88,6 +88,10 @@ interface CallEventDao {
     @Query("SELECT * FROM call_events ORDER BY startedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<CallEvent>>
 
+    /** 相手ごとの架電履歴：同じ連絡先、または同じ電話番号への記録（新しい順）。 */
+    @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
+    fun observeByPerson(contactId: Long?, number: String): Flow<List<CallEvent>>
+
     @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
     suspend fun between(from: Long, to: Long): List<CallEvent>
 

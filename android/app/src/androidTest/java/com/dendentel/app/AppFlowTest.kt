@@ -201,6 +201,13 @@ class AppFlowTest {
         compose.onNodeWithTag("tab_HISTORY").performClick()
         waitText("TestTaro", substring = true)
         screenshot("09_history")
+        // 人をタップすると、その人の架電履歴（日時・結果・メモ）が開く
+        compose.onNodeWithTag("call_row_TestTaro").performClick()
+        waitTag("person_summary")
+        waitText("結果：不在")
+        screenshot("09b_person_history")
+        compose.onNodeWithTag("person_back").performClick()
+        waitTag("history_appointments")
         compose.onNodeWithTag("tab_MANAGE").performClick()
         compose.onNodeWithTag("manage_3").performClick()
         waitText("RCS の自動送信（F07）")

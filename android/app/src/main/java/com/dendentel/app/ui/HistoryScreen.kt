@@ -69,6 +69,8 @@ fun HistoryScreen(container: AppContainer) {
     val appointments by remember { container.db.appointments().observeAll() }.collectAsState(initial = emptyList())
     var openAppointment by remember { mutableStateOf<Appointment?>(null) }
     var editing by remember { mutableStateOf<CallEvent?>(null) }
+    // 履歴で人をタップしたとき、その人の架電履歴を開く（2026-12-02 ユーザー要望）
+    var person by remember { mutableStateOf<CallEvent?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var pendingCsv by remember { mutableStateOf<String?>(null) }
     // 履歴に出すグループ名：自動発信で選んだグループ（今の名前。削除済みなら発信時の名前）。
@@ -96,7 +98,10 @@ fun HistoryScreen(container: AppContainer) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    val p = person
+    if (p != null) {
+        PersonCallHistory(container, p, ::groupLabel, onEdit = { editing = it }, onBack = { person = null })
+    } else Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             SectionTitle("CSV 出力（UTF-8 BOM・日本時間）")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -139,7 +144,7 @@ fun HistoryScreen(container: AppContainer) {
             if (calls.isEmpty()) Text("記録はまだありません。", Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxSize()) {
                 items(calls, key = { it.id }) { e ->
-                    Column(Modifier.fillMaxWidth().clickable { editing = e }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { person = e }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("call_row_${e.contactName}")) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             when (e.method) {
                                 CallMethod.TEST -> Badge("テスト", TestColor)
@@ -153,7 +158,8 @@ fun HistoryScreen(container: AppContainer) {
                         Text("${e.contactName}  ${e.number}", style = MaterialTheme.typography.bodyMedium)
                         if (e.result == CallResult.APPOINTMENT) Text("★ アポイント（「アポイント」で詳細を入力できます）", style = MaterialTheme.typography.bodySmall, color = SmsColor)
                         groupLabel(e)?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-                        if (e.memo.isNotBlank()) Text("メモ：${e.memo}", style = MaterialTheme.typography.bodySmall)
+                        if (e.memo.isNotBlank()) Text("メモ：${e.memo}", style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                        Text("タップでこの人の架電履歴", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     HorizontalDivider()
                 }
