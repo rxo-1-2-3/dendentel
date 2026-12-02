@@ -88,4 +88,13 @@ class AutomationPolicyTest {
         assertEquals("緊急通報番号のため除外", t[5].excludedReason)
         assertNull(t[6].excludedReason)
     }
+
+    @Test
+    fun targetCarriesEmailForDisplay() {
+        val t = AutomationPolicy.buildTargets(
+            listOf(AutomationPolicy.Candidate(1, "A", "", "070-9000-0001", Consent.ALLOWED, email = "a@example.com"))
+        ).single()
+        assertEquals("a@example.com", t.email)
+        assertTrue(t.included)
+    }
 }

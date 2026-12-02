@@ -38,5 +38,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 通話中メモの通知から入力を受け取る（アプリ内だけ・2026-12-02） -->
+        <receiver
+            android:name=".effects.CallMemoReceiver"
+            android:exported="false" />
     </application>
 </manifest>

@@ -68,6 +68,8 @@ object AutomationPolicy {
         val company: String,
         val number: String,
         val consent: String,
+        /** 表示用のメールアドレス（なければ空）。 */
+        val email: String = "",
     )
 
     data class Target(
@@ -76,6 +78,8 @@ object AutomationPolicy {
         val company: String,
         val number: String,
         val excludedReason: String? = null,
+        /** 表示用のメールアドレス（なければ空）。 */
+        val email: String = "",
     ) {
         val included: Boolean get() = excludedReason == null
     }
@@ -96,7 +100,7 @@ object AutomationPolicy {
                 !seen.add(key) -> "重複番号のため除外"
                 else -> null
             }
-            Target(c.contactId, c.name, c.company, c.number, reason)
+            Target(c.contactId, c.name, c.company, c.number, reason, email = c.email)
         }
     }
 }

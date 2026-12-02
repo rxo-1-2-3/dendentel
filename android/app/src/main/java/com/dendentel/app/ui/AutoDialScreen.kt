@@ -149,7 +149,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     }
     val candidates = sourceContacts.flatMap { c ->
         c.phoneNumbers.take(1).map { n ->
-            AutomationPolicy.Candidate(c.id, c.displayName, c.company, n, metaMap[c.id]?.consent ?: com.dendentel.app.data.Consent.UNKNOWN)
+            AutomationPolicy.Candidate(c.id, c.displayName, c.company, n, metaMap[c.id]?.consent ?: com.dendentel.app.data.Consent.UNKNOWN, email = c.emails.firstOrNull().orEmpty())
         }
     }
     val built = AutomationPolicy.buildTargets(candidates)
@@ -160,7 +160,10 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     Text("対象 ${included.size} 件 / 除外 ${built.size - included.size} 件（各連絡先の 1 番目の番号を使用）", style = MaterialTheme.typography.bodyMedium)
     built.take(50).forEach { t ->
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(t.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.weight(1f)) {
+                Text(t.name, style = MaterialTheme.typography.bodyMedium)
+                Text(t.number + if (t.email.isNotBlank()) "  ${t.email}" else "", style = MaterialTheme.typography.bodySmall)
+            }
             Text(t.excludedReason ?: "対象", style = MaterialTheme.typography.bodySmall, color = if (t.included) SmsColor else TestColor)
         }
     }
@@ -267,7 +270,11 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
 
 @Composable
 private fun RunningSession(container: AppContainer, s: AutoDialController.Session) {
-    var memo by remember(s.index) { mutableStateOf("") }
+    // 通話中メモ：画面と通知の両方から書ける。通話後の結果入力のメモ欄に引き継ぐ（2026-12-02 ユーザー要望）
+    val callMemo by container.autoDial.callMemo.collectAsState()
+    var memo by remember(s.index, s.currentEventId) { mutableStateOf(callMemo) }
+    LaunchedEffect(callMemo) { if (callMemo != memo) memo = callMemo } // 通知から足された分を反映
+    fun editMemo(v: String) { memo = v; container.autoDial.setCallMemo(v) }
     var picked by remember(s.index) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         SectionTitle("${s.title}：${s.index + 1} / ${s.targets.size} 件目")
@@ -278,6 +285,10 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 Text("現在の相手", style = MaterialTheme.typography.labelMedium)
                 Text(s.current?.name ?: "-", style = MaterialTheme.typography.headlineSmall)
                 Text(s.current?.number ?: "", style = MaterialTheme.typography.titleMedium)
+                s.current?.email?.takeIf { it.isNotBlank() }?.let {
+                    Text("メール：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_email"))
+                }
+                s.current?.company?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Spacer(Modifier.height(6.dp))
                 Text("次の相手：${s.next?.name ?: "なし"}", style = MaterialTheme.typography.bodySmall)
                 Text("回線：${s.line?.label ?: "端末の既定"}", style = MaterialTheme.typography.bodySmall)
@@ -291,6 +302,18 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
 
         when (s.phase) {
             AutoDialController.Phase.CALLING -> {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = memo,
+                    onValueChange = { editMemo(it) },
+                    label = { Text("通話中メモ（通話後の結果入力に引き継ぎます）") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth().testTag("call_memo"),
+                )
+                Text(
+                    "通話中は電話の画面が前に出ます。このアプリに切り替えるか、通知の「メモを書く」からメモできます。",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = { container.autoDial.markCallEnded() }, modifier = Modifier.fillMaxWidth()) { Text("通話終了（結果入力へ）") }
             }
@@ -310,7 +333,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                         FilterChip(selected = picked == r, onClick = { picked = r }, label = { Text(label) }, modifier = Modifier.testTag("result_$r"))
                     }
                 }
-                OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ（任意）") }, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
+                OutlinedTextField(value = memo, onValueChange = { editMemo(it) }, label = { Text("メモ（任意・通話中メモも入っています）") }, minLines = 2, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
                 Spacer(Modifier.height(8.dp))
                 val r = picked
                 val hasNext = s.next != null

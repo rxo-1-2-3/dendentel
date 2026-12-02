@@ -179,6 +179,7 @@ fun ContactsScreen(container: AppContainer) {
                                 if (c.phoneNumbers.isEmpty()) "（電話番号なし）" else c.phoneNumbers.joinToString("  "),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
+                            if (c.emails.isNotEmpty()) Text(c.emails.joinToString("  "), style = MaterialTheme.typography.bodySmall)
                         }
                         HorizontalDivider()
                     }
@@ -256,6 +257,11 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
                 OutlinedButton(onClick = { smsTarget = number }) { Text("SMS") }
             }
             Spacer(Modifier.height(8.dp))
+        }
+
+        if (contact.emails.isNotEmpty()) {
+            SectionTitle("メール")
+            contact.emails.forEach { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("contact_email")) }
         }
 
         SectionTitle("連絡許可（自動発信・自動送信の対象）")

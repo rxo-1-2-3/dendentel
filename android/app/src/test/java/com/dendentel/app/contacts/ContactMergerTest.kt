@@ -42,4 +42,17 @@ class ContactMergerTest {
         assertEquals("+818000000003", ContactMerger.normalize("+81 80 0000 0003"))
         assertEquals("09000000001", ContactMerger.normalize("090-0000-0001"))
     }
+
+    @Test
+    fun mergesEmailsAndSearchesThem() {
+        val list = ContactMerger.merge(
+            linkedMapOf(1L to "架空太郎", 2L to "架空花子"),
+            listOf(1L to "070-9000-0001"),
+            emptyMap(),
+            listOf(1L to "taro@example.com", 1L to " TARO@example.com ", 1L to "t2@example.com"),
+        )
+        assertEquals(listOf("taro@example.com", "t2@example.com"), list[0].emails)
+        assertEquals(emptyList<String>(), list[1].emails)
+        assertEquals(listOf(1L), ContactMerger.filter(list, "t2@exa").map { it.id })
+    }
 }

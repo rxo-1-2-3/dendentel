@@ -71,6 +71,25 @@ class AutoDialController(
     private val _session = MutableStateFlow<Session?>(null)
     val session: StateFlow<Session?> = _session.asStateFlow()
 
+    /**
+     * 通話中メモ（2026-12-02 ユーザー要望）。発信ごとに空にし、通話中に画面や通知から書いた内容を
+     * 通話後の結果入力のメモ欄にそのまま引き継ぐ。メモリ上のみ（結果を記録したときに通話記録へ保存）。
+     */
+    private val _callMemo = MutableStateFlow("")
+    val callMemo: StateFlow<String> = _callMemo.asStateFlow()
+
+    fun setCallMemo(text: String) {
+        _callMemo.value = text.take(MEMO_MAX)
+    }
+
+    /** 通知の入力欄から届いたメモを、改行して後ろに足す。 */
+    fun appendCallMemo(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        val cur = _callMemo.value.trimEnd()
+        _callMemo.value = (if (cur.isEmpty()) t else "$cur\n$t").take(MEMO_MAX)
+    }
+
     private var timerJob: Job? = null
     private var watchJob: Job? = null
 
@@ -216,6 +235,7 @@ class AutoDialController(
             }
         }
 
+        _callMemo.value = "" // 新しい相手の通話中メモ
         val eventId = db.calls().insert(
             CallEvent(
                 callId = UUID.randomUUID().toString(),
@@ -294,7 +314,7 @@ class AutoDialController(
                 db.calls().get(id)?.let { e ->
                     val updated = e.copy(result = result, endedAt = now(), memo = memo.trim(), durationSec = duration)
                     db.calls().update(updated)
-                    if (result == CallResult.APPOINTMENT) runCatching { db.ensureAppointment(updated, target.company) }
+                    if (result == CallResult.APPOINTMENT) runCatching { db.ensureAppointment(updated, target.company, target.email) }
                 }
             }
             val done = s.copy(completed = s.completed + 1)
@@ -331,4 +351,10 @@ class AutoDialController(
             advance(_session.value ?: return@launch, callNow = callNextNow)
         }
     }
+
+    companion object {
+        /** 通話中メモの最大文字数。 */
+        const val MEMO_MAX = 2000
+    }
+
 }

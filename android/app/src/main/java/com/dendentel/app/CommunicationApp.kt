@@ -33,6 +33,7 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val importer = com.dendentel.app.importer.ContactImporter(appContext, db, audit)
     val autoDial = AutoDialController(appContext, db, settings, callMonitor, messages, audit, scope)
     val effects = com.dendentel.app.effects.SessionEffects(appContext, settings, autoDial, scope)
+    val callMemo = com.dendentel.app.effects.CallMemoNotifier(appContext, settings, autoDial, scope)
 }
 
 class CommunicationApp : Application() {

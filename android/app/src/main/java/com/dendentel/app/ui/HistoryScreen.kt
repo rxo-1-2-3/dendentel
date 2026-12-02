@@ -215,7 +215,8 @@ fun HistoryScreen(container: AppContainer) {
     openAppointment?.let { a ->
         val contact = a.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id } }
         val info = contact?.let { c ->
-            "電話帳：${c.displayName}" + (if (c.company.isNotBlank()) "（${c.company}）" else "") + "\n" + c.phoneNumbers.joinToString("  ")
+            "電話帳：${c.displayName}" + (if (c.company.isNotBlank()) "（${c.company}）" else "") + "\n" + c.phoneNumbers.joinToString("  ") +
+                (if (c.emails.isNotEmpty()) "\n" + c.emails.joinToString("  ") else "")
         }
         AppointmentEditor(
             appointment = a,
@@ -253,8 +254,8 @@ fun HistoryScreen(container: AppContainer) {
                                     val updated = e.copy(result = r, memo = memo, endedAt = e.endedAt ?: System.currentTimeMillis())
                                     container.db.calls().update(updated)
                                     if (r == CallResult.APPOINTMENT) {
-                                        val company = e.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id }?.company }.orEmpty()
-                                        container.db.ensureAppointment(updated, company)
+                                        val c = e.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id } }
+                                        container.db.ensureAppointment(updated, c?.company.orEmpty(), c?.emails?.firstOrNull().orEmpty())
                                     }
                                 }
                                 editing = null

@@ -28,4 +28,10 @@ class AppContactsTest {
         assertEquals(listOf("070-9000-0001", "080-9000-0002"), c.phoneNumbers)
         assertTrue(c.inApp)
     }
+
+    @Test
+    fun toContactKeepsEmails() {
+        val c = AppContacts.toContact(AppContact(id = 3, batchId = "b", name = "架空", emails = "a@example.com\n\nA@example.com\nb@example.com"))
+        assertEquals(listOf("a@example.com", "b@example.com"), c.emails)
+    }
 }

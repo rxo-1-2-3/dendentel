@@ -8,6 +8,8 @@ data class Contact(
     val company: String = "",
     /** アプリの中だけに保存した連絡先（一括登録分・D-016）。端末の電話帳にはない。 */
     val inApp: Boolean = false,
+    /** メールアドレス（表示用・2026-12-02 ユーザー要望）。 */
+    val emails: List<String> = emptyList(),
 )
 
 /** アプリ内の連絡先（[com.dendentel.app.data.AppContact]）と画面用の連絡先の変換。ID は負の数にして端末の連絡先と区別する。 */
@@ -22,6 +24,7 @@ object AppContacts {
         phoneNumbers = a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { ContactMerger.normalize(it) },
         company = a.company,
         inApp = true,
+        emails = a.emails.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
     )
 }
 
@@ -36,12 +39,20 @@ object ContactMerger {
         names: Map<Long, String>,
         numbers: List<Pair<Long, String>>,
         companies: Map<Long, String> = emptyMap(),
+        emails: List<Pair<Long, String>> = emptyList(),
     ): List<Contact> {
         val byId = numbers.groupBy({ it.first }, { it.second })
+        val mailById = emails.groupBy({ it.first }, { it.second.trim() })
         return names.map { (id, name) ->
             val distinct = byId[id].orEmpty()
                 .distinctBy { normalize(it) }
-            Contact(id = id, displayName = name, phoneNumbers = distinct, company = companies[id].orEmpty())
+            Contact(
+                id = id,
+                displayName = name,
+                phoneNumbers = distinct,
+                company = companies[id].orEmpty(),
+                emails = mailById[id].orEmpty().filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
+            )
         }
     }
 
@@ -53,6 +64,7 @@ object ContactMerger {
         return contacts.filter { c ->
             c.displayName.contains(q, ignoreCase = true) ||
                 c.company.contains(q, ignoreCase = true) ||
+                c.emails.any { it.contains(q, ignoreCase = true) } ||
                 (qDigits.isNotEmpty() && c.phoneNumbers.any { normalize(it).contains(qDigits) })
         }
     }
