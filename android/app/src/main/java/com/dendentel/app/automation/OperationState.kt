@@ -115,7 +115,7 @@ class AutoDialController(
         scope.launch {
             audit.log(
                 "AUTO_DIAL_APPROVED",
-                "対象 ${included.size} 件 / ${if (s.testMode) "テストモード" else "実発信"} / 回線 ${line?.label ?: "既定"} / 応答なしSMS ${if (smsPlan != null) "あり" else "なし"}",
+                "対象 ${included.size} 件 / ${if (s.testMode) "テストモード" else "実発信"} / 回線 ${line?.label ?: "既定"} / アポイントの相手へのSMS ${if (smsPlan != null) "あり" else "なし"}",
             )
             proceedToCall()
         }
@@ -300,7 +300,7 @@ class AutoDialController(
     }
 
     /**
-     * 通話結果の入力。不明なら停止（CALL_005）。不在かつ応答なし SMS が承認済みならテンプレート送信。
+     * 通話結果の入力。不明なら停止（CALL_005）。結果が「アポイント」で、開始時に SMS を選んでいればテンプレート送信（不在のときは送らない・2026-12-02 ユーザー要望 v0.7.0）。
      * callNextNow = true（「次の相手に発信」ボタン）なら、発信間隔を待たずにすぐ次の相手に発信する。
      */
     fun submitResult(result: String, memo: String, callNextNow: Boolean = false) {
@@ -323,7 +323,7 @@ class AutoDialController(
                 stopWith("結果が不明のため停止しました（CALL_005）。メッセージも送信しません")
                 return@launch
             }
-            if (result == CallResult.NO_ANSWER && s.smsPlan != null) {
+            if (result == CallResult.APPOINTMENT && s.smsPlan != null) {
                 when (val r = TemplateRenderer.render(s.smsPlan.body, target.name, target.company)) {
                     is TemplateRenderer.Result.Missing -> {
                         stopWith("テンプレートの差し込み項目 ${r.keys.joinToString()} が空のため停止しました")

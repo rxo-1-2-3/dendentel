@@ -128,7 +128,7 @@ private fun GroupsSection(container: AppContainer) {
                     OutlinedButton(onClick = { consentChange = g to Consent.ALLOWED }, modifier = Modifier.testTag("group_consent_allow_${g.name}")) { Text("全員を連絡許可に") }
                     OutlinedButton(onClick = { consentChange = g to Consent.UNKNOWN }) { Text("全員を未確認に戻す") }
                 }
-                if (open) Text("不在時の SMS テンプレート", style = MaterialTheme.typography.labelMedium)
+                if (open) Text("SMS テンプレート（アポイントの相手へ）", style = MaterialTheme.typography.labelMedium)
                 if (open) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(selected = g.templateId == null, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = null)) } }, label = { Text("なし") })
                     templates.forEach { t ->

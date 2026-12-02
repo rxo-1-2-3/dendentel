@@ -62,7 +62,7 @@ object ImportPlanner {
         Field.NAME to listOf("名前", "氏名", "表示名", "フルネーム", "お名前", "name", "full name", "担当者"),
         Field.DEPARTMENT to listOf("部署", "部門", "所属", "department"),
         Field.COMPANY to listOf("会社", "会社名", "企業", "企業名", "組織", "法人名", "company", "organization"),
-        Field.EMAIL to listOf("メール", "mail", "email", "e-mail"),
+        Field.EMAIL to listOf("メール", "メアド", "mail", "email", "e-mail"),
         Field.ADDRESS to listOf("住所", "所在地", "address"),
         Field.MEMO to listOf("メモ", "備考", "note", "notes", "memo"),
         Field.GROUP to listOf("グループ", "group", "分類"),
@@ -141,13 +141,17 @@ object ImportPlanner {
                 name = company
                 warnings.add("名前が空のため会社名を名前にしました")
             }
+            // メール：「@」を含むものだけ登録する（v0.7.0。架電中の小窓・電話帳に表示する）
+            val mailParts = values(Field.EMAIL).flatMap { it.text.split('\n', ';', ',', '、', ' ', '　', '/', '／') }.map { it.trim() }.filter { it.isNotEmpty() }
+            val emails = mailParts.filter { it.contains('@') }.distinctBy { it.lowercase() }
+            mailParts.filterNot { it.contains('@') }.forEach { warnings.add("「$it」はメールアドレスではないため登録しません") }
             val contact = ParsedContact(
                 name = name,
                 furigana = text(Field.FURIGANA),
                 company = company,
                 department = text(Field.DEPARTMENT),
                 phones = distinctPhones,
-                emails = values(Field.EMAIL).flatMap { it.text.split('\n', ';', ',', '、', ' ') }.map { it.trim() }.filter { it.isNotEmpty() },
+                emails = emails,
                 address = text(Field.ADDRESS),
                 memo = values(Field.MEMO).joinToString("\n") { it.text.trim() }.trim(),
                 groups = values(Field.GROUP).flatMap { it.text.split(',', '、', ';', '/') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),

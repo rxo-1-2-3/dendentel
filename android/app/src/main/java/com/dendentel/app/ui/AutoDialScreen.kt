@@ -93,7 +93,8 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     // タップした人から順番に発信する（2026-12-02 ユーザー要望）。対象（グループなど）を変えたら最初からに戻す
     var startFromId by remember(source) { mutableStateOf<Long?>(null) }
     var showAllTargets by remember { mutableStateOf(false) }
-    var smsOnNoAnswer by remember { mutableStateOf(false) }
+    var smsOnAppointment by remember { mutableStateOf(false) }
+    var smsTemplateId by remember { mutableStateOf<Long?>(null) }
     var lines by remember { mutableStateOf<List<LineRepository.Line>>(emptyList()) }
     var lineId by remember(settings.lineId) { mutableStateOf(settings.lineId) }
     var confirm by remember { mutableStateOf(false) }
@@ -214,21 +215,33 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
         Text("VoIP（090 番号の IP 電話）は未対応です（技術検証待ち）。", style = MaterialTheme.typography.bodySmall)
     }
 
-    SectionTitle("3. 応答なし（不在）のときの SMS")
+    // 3. アポイントになった相手への SMS（2026-12-02 ユーザー要望 v0.7.0）。不在（応答なし）のときは送らない。
+    SectionTitle("3. アポイントになった相手への SMS")
     val groupTemplateId = groups.firstOrNull { it.id == source }?.templateId
-    val template = templates.firstOrNull { it.id == groupTemplateId }
+    val template = templates.firstOrNull { it.id == (smsTemplateId ?: groupTemplateId) } ?: templates.firstOrNull()
+    Text("不在（応答なし）のときは SMS を送りません。", style = MaterialTheme.typography.bodySmall)
     if (!settings.features.sms) {
         Text("SMS 機能がオフのため、SMS は送りません（管理 → 設定 → 権限と機能）。", style = MaterialTheme.typography.bodySmall)
     } else if (template == null) {
-        Text("このグループにテンプレートが設定されていないため、SMS は送りません。（「管理」タブ → グループでテンプレートを設定できます）", style = MaterialTheme.typography.bodySmall)
+        Text("SMS のテンプレートがまだありません。（「管理」タブ → テンプレートで作れます）", style = MaterialTheme.typography.bodySmall)
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = smsOnNoAnswer, onCheckedChange = { smsOnNoAnswer = it }, modifier = Modifier.testTag("sms_on_no_answer"))
+            Switch(checked = smsOnAppointment, onCheckedChange = { smsOnAppointment = it }, modifier = Modifier.testTag("sms_on_appointment"))
             Spacer(Modifier.padding(4.dp))
-            Text("不在のとき「${template.name}」を SMS で送る")
+            Text("結果を「アポイント」にしたら「${template.name}」を SMS で送る")
+        }
+        if (templates.size > 1) {
+            PickerDropdown(
+                label = "テンプレート：${template.name}",
+                items = templates.map { it.id to it.name },
+                isChecked = { it == template.id },
+                onPick = { smsTemplateId = it },
+                modifier = Modifier.testTag("sms_template_picker"),
+                itemTagPrefix = "sms_template_",
+            )
         }
         Text("本文：${template.body}", style = MaterialTheme.typography.bodySmall)
-        Text("RCS は未対応のため SMS で送ります。結果が「不明」の場合は送りません。", style = MaterialTheme.typography.bodySmall)
+        Text("{名前}・{会社} は相手ごとに差し込みます。RCS は未対応のため SMS で送ります。", style = MaterialTheme.typography.bodySmall)
     }
 
     SectionTitle("4. 条件（設定タブで変更できます・暫定値）")
@@ -254,7 +267,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
 
     Spacer(Modifier.height(16.dp))
     val needCall = !settings.testMode && !context.hasPermission(Manifest.permission.CALL_PHONE)
-    val needSms = !settings.testMode && settings.features.sms && smsOnNoAnswer && template != null && !context.hasPermission(Manifest.permission.SEND_SMS)
+    val needSms = !settings.testMode && settings.features.sms && smsOnAppointment && template != null && !context.hasPermission(Manifest.permission.SEND_SMS)
     if (needCall || needSms) {
         val perms = buildList {
             if (needCall) add(Manifest.permission.CALL_PHONE)
@@ -280,7 +293,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             FAVORITES -> "お気に入り"
             else -> groups.firstOrNull { it.id == source }?.name ?: "グループ"
         }
-        val sms = if (settings.features.sms && smsOnNoAnswer && template != null) AutoDialController.SmsPlan(template.name, template.body) else null
+        val sms = if (settings.features.sms && smsOnAppointment && template != null) AutoDialController.SmsPlan(template.name, template.body) else null
         ConfirmDialog(
             title = if (settings.testMode) "テストモードで開始します" else "実際に発信を開始します",
             body = buildString {
@@ -290,7 +303,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
                 if (runTargets.size > 5) appendLine("…ほか ${runTargets.size - 5} 件")
                 appendLine("回線：${line?.label ?: "端末の既定"}")
                 appendLine("間隔：${settings.intervalSec} 秒（時間帯・1 日の上限なし）")
-                appendLine("不在時の SMS：${sms?.templateName ?: "送らない"}")
+                appendLine("アポイントの相手への SMS：${sms?.templateName ?: "送らない"}（不在のときは送りません）")
                 if (settings.testMode) append("\nテストモードのため、実際には発信・送信しません。")
                 else append("\n実際に電話がかかります。いつでも「停止」で止められます。")
             },

@@ -396,8 +396,9 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
     }
 }
 
+/** 手動の SMS 作成・確認・送信。電話帳とアポイント（履歴）から使う（v0.7.0 でアポイントの相手にも）。 */
 @Composable
-private fun SmsComposeDialog(
+fun SmsComposeDialog(
     container: AppContainer,
     contact: Contact,
     number: String,
@@ -405,6 +406,9 @@ private fun SmsComposeDialog(
     testMode: Boolean,
     onDone: (String?) -> Unit,
     requestPermission: () -> Unit,
+    /** 送信記録に残す連絡先 ID（電話帳にない相手は null）。 */
+    contactId: Long? = contact.id,
+    title: String = "SMS を作成",
 ) {
     val context = LocalContext.current
     var body by remember { mutableStateOf("") }
@@ -416,7 +420,7 @@ private fun SmsComposeDialog(
     if (!confirming) {
         AlertDialog(
             onDismissRequest = { onDone(null) },
-            title = { Text("SMS を作成") },
+            title = { Text(title) },
             text = {
                 Column {
                     Text("宛先：${contact.displayName}（$number）", style = MaterialTheme.typography.bodySmall)
@@ -459,7 +463,7 @@ private fun SmsComposeDialog(
                     return@ConfirmDialog
                 }
                 container.scope.launch {
-                    val r = container.messages.send(contact.id, contact.displayName, number, body, line, testMode, settings.dailySmsLimit)
+                    val r = container.messages.send(contactId, contact.displayName, number, body, line, testMode, settings.dailySmsLimit)
                     onDone(
                         when (r) {
                             MessageService.Outcome.TestRecorded -> "テストとして記録しました（送信していません）"

@@ -26,7 +26,7 @@ data class AppSettings(
  */
 data class Features(
     val contactImport: Boolean = true,   // WRITE_CONTACTS：CSV / Excel 一括登録
-    val sms: Boolean = true,             // SEND_SMS：SMS 送信（手動・不在時）
+    val sms: Boolean = true,             // SEND_SMS：SMS 送信（手動・アポイントの相手へ）
     val callLog: Boolean = true,         // READ_CALL_LOG：ホームの今日の発着信数
     val phoneNumbers: Boolean = true,    // READ_PHONE_NUMBERS：回線一覧に自分の番号を表示
     val notifications: Boolean = true,   // POST_NOTIFICATIONS：自動発信の停止・完了を通知

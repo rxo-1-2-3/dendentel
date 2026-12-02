@@ -241,6 +241,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         }
                         Text(r.contact.name.ifEmpty { "（名前なし）" } + if (r.contact.company.isNotEmpty()) "（${r.contact.company}）" else "", style = MaterialTheme.typography.bodyMedium)
                         if (r.contact.phones.isNotEmpty()) Text(r.contact.phones.joinToString("  "), style = MaterialTheme.typography.bodySmall)
+                        if (r.contact.emails.isNotEmpty()) Text("メール：" + r.contact.emails.joinToString("  "), style = MaterialTheme.typography.bodySmall)
                         if (r.contact.groups.isNotEmpty()) Text("グループ：" + r.contact.groups.joinToString("、"), style = MaterialTheme.typography.bodySmall)
                         r.warnings.forEach { Text("⚠ $it", color = UnknownColor, style = MaterialTheme.typography.bodySmall) }
                     }

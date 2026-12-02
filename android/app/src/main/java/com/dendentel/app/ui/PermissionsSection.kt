@@ -121,6 +121,7 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
             }
         }
     }
+    IncomingNameCard(container, refreshKey)
     OutlinedButton(onClick = { context.openAppDetails() }) { Text("アプリ情報を開く（権限の許可・変更・取り消し）") }
     key(refreshKey) {
         if (sdk >= 33 && RESTRICTED_PERMISSIONS.any { !context.hasPermission(it) }) {
@@ -138,7 +139,7 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
             }
             HorizontalDivider()
         }
-        Text("Android の「役割」（権限ではない・未採用）", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        Text("Android の「役割」（権限ではない）", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         PermissionCatalog.roles.forEach { (name, why) ->
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Text(name, style = MaterialTheme.typography.bodyMedium)

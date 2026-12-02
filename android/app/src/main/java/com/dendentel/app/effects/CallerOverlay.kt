@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
  * 一括登録した連絡先はアプリの中だけに保存している（D-016）ため、標準の電話アプリの通話画面に名前が出ない。
  * そこで、このアプリが発信した通話の間だけ、電話の画面の上に名前・会社・番号・メールの小窓を重ねる。
  * - 「他のアプリの上に重ねて表示」（SYSTEM_ALERT_WINDOW）の許可と、機能スイッチ「通話中の名前表示」がオンのときだけ。
+ * - v0.7.0：着信のときも、「着信の判定アプリ」に設定していれば小窓を出す（[IncomingCallScreening]）。
  * - 連絡先は端末の電話帳・Google には書き込まない。
  * - 小窓は上下にドラッグで動かせ、✕ で閉じられる。タップでこのアプリ（通話中メモ）を開く。
  * 参考：[TYPE_APPLICATION_OVERLAY](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#TYPE_APPLICATION_OVERLAY)、
@@ -42,7 +43,15 @@ class CallerOverlay(
     private val monitor: CallStateMonitor,
     private val scope: CoroutineScope,
 ) {
-    data class Info(val name: String, val company: String, val number: String, val email: String)
+    data class Info(
+        val name: String,
+        val company: String,
+        val number: String,
+        val email: String,
+        /** 補足（着信時：前回の架電日時・結果・メモの 1 行目）。 */
+        val note: String = "",
+        val title: String = "すごい電話帳：通話中の相手",
+    )
 
     private var view: View? = null
     private var manualJob: Job? = null
@@ -62,7 +71,7 @@ class CallerOverlay(
 
     fun canShow(): Boolean = settings.current.features.callerOverlay && Settings.canDrawOverlays(context)
 
-    /** 手動の直接発信のとき：通話が終わる（または 3 分たっても通話にならない）まで小窓を出す。 */
+    /** 手動の直接発信・着信のとき：通話が終わる（または 3 分たっても通話にならない）まで小窓を出す。 */
     fun showForManualCall(info: Info) {
         if (!canShow()) return
         manualJob?.cancel()
@@ -113,11 +122,12 @@ class CallerOverlay(
                     cornerRadius = dp(16).toFloat()
                     setColor(Color.argb(235, 33, 33, 33))
                 }
-                addView(text("すごい電話帳：通話中の相手", 12f, color = Color.rgb(200, 200, 200)))
+                addView(text(info.title, 12f, color = Color.rgb(200, 200, 200)))
                 addView(header)
                 if (info.company.isNotBlank()) addView(text(info.company, 16f))
                 addView(text(info.number, 16f))
-                if (info.email.isNotBlank()) addView(text(info.email, 14f, color = Color.rgb(220, 220, 220)))
+                if (info.email.isNotBlank()) addView(text("✉ " + info.email, 14f, color = Color.rgb(220, 220, 220)))
+                if (info.note.isNotBlank()) addView(text(info.note, 13f, color = Color.rgb(255, 224, 150)))
                 addView(text("タップでメモ／上下に動かせます", 11f, color = Color.rgb(170, 170, 170)))
             }
             val lp = WindowManager.LayoutParams(

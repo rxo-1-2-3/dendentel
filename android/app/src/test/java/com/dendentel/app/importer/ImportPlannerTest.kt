@@ -100,4 +100,17 @@ class ImportPlannerTest {
         assertEquals("ヤマダ タロウ", plan.rows[0].contact.furigana)
         assertEquals(listOf("taro@example.com"), plan.rows[0].contact.emails)
     }
+
+    @Test
+    fun emailColumn_aliasesAndValidation() {
+        assertEquals(Field.EMAIL, ImportPlanner.detectField("メアド"))
+        assertEquals(Field.EMAIL, ImportPlanner.detectField("メールアドレス"))
+        assertEquals(Field.EMAIL, ImportPlanner.detectField("E-mail Address"))
+        val plan = ImportPlanner.plan(
+            table("名前,電話番号,メールアドレス\r\nA,090-0000-0011,a@example.com / A@example.com; なし\r\n"),
+            emptySet(), emptySet(),
+        )
+        assertEquals(listOf("a@example.com"), plan.rows[0].contact.emails)
+        assertTrue(plan.rows[0].warnings.any { it.contains("なし") })
+    }
 }

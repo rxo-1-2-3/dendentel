@@ -33,7 +33,7 @@ object PermissionCatalog {
         Entry(P + "CALL_PHONE", "電話をかける", Kind.REQUIRED, runtime = true, note = "直接発信・自動発信（F04/F05）。未許可でもダイヤル画面を開くことはできます"),
         Entry(P + "READ_PHONE_STATE", "電話の状態の取得", Kind.REQUIRED, runtime = true, note = "通話終了の検知・回線一覧（F05/F13）。自動発信の安全な停止に使います"),
         Entry(P + "WRITE_CONTACTS", "電話帳の登録・編集・削除", Kind.OPTIONAL, runtime = true, featureKey = "contactImport", note = "CSV / Excel 一括登録と取り消し（F03）"),
-        Entry(P + "SEND_SMS", "SMS の送信", Kind.OPTIONAL, runtime = true, featureKey = "sms", note = "手動 SMS・不在時の SMS（F06）。Android 13 以降は制限付き設定"),
+        Entry(P + "SEND_SMS", "SMS の送信", Kind.OPTIONAL, runtime = true, featureKey = "sms", note = "手動 SMS・アポイントの相手への SMS（F06・v0.7.0 で不在時から変更）。Android 13 以降は制限付き設定"),
         Entry(P + "READ_CALL_LOG", "通話履歴の読み取り", Kind.OPTIONAL, runtime = true, featureKey = "callLog", note = "ホームの今日の発着信数（F04）。Android 13 以降は制限付き設定"),
         Entry(P + "READ_PHONE_NUMBERS", "自分の電話番号の取得", Kind.OPTIONAL, runtime = true, featureKey = "phoneNumbers", note = "回線一覧に番号を表示（F13）。SIM によっては取得できません", minSdk = 26),
         Entry(P + "POST_NOTIFICATIONS", "通知の表示", Kind.OPTIONAL, runtime = true, featureKey = "notifications", note = "自動発信の停止・完了の通知（F05）", minSdk = 33),
@@ -138,7 +138,7 @@ object PermissionCatalog {
     val roles: List<Pair<String, String>> = listOf(
         "ROLE_DIALER（標準電話アプリ）" to "未採用：通話画面・着信画面（InCallService）・通話履歴を自作する大きな変更。置換方式は未確定（Q-043）",
         "ROLE_SMS（標準 SMS アプリ）" to "未採用：SMS/MMS の受信・保存・一覧を自作する大きな変更。未確定（Q-043）",
-        "ROLE_CALL_SCREENING（着信判定）" to "未採用：迷惑電話判定は仕様外",
+        "ROLE_CALL_SCREENING（着信の判定アプリ）" to "採用（v0.7.0・任意）：着信のとき、アプリの中の連絡先の名前を小窓で出すためだけに使う。着信は常にそのまま通し、拒否・迷惑電話判定はしない（仕様外）。Android 10 以上",
         "ROLE_CALL_REDIRECTION（発信経路変更）" to "未採用：発信先の書き換えは仕様外",
     )
 

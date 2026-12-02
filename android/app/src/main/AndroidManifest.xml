@@ -42,6 +42,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!--
+          着信のとき、アプリの中の連絡先の名前を小窓で出す（v0.7.0・任意）。
+          「着信の判定アプリ」（ROLE_CALL_SCREENING）に設定したときだけ使われる。着信は常にそのまま通す。
+          BIND_SCREENING_SERVICE により、Android（Telecom）以外からは呼び出せない。
+        -->
+        <service
+            android:name=".effects.IncomingCallScreening"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
         <!-- 通話中メモの通知から入力を受け取る（アプリ内だけ・2026-12-02） -->
         <receiver
             android:name=".effects.CallMemoReceiver"

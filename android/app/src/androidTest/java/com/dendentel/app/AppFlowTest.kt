@@ -173,15 +173,15 @@ class AppFlowTest {
         compose.onNodeWithTag("auto_group_テスト顧客（2）").performClick()
         waitText("対象 1 件", substring = true)
         waitText("緊急通報番号のため除外")
-        compose.onNodeWithTag("sms_on_no_answer").performScrollTo().performClick()
+        compose.onNodeWithTag("sms_on_appointment").performScrollTo().performClick()
         screenshot("05_auto_setup")
         compose.onNodeWithTag("auto_start").performScrollTo().performClick()
         waitText("開始する")
         screenshot("06_auto_confirm")
         compose.onNodeWithText("開始する").performClick()
-        waitTag("result_NO_ANSWER")
+        waitTag("result_APPOINTMENT")
         screenshot("07_auto_result")
-        compose.onNodeWithTag("result_NO_ANSWER").performScrollTo().performClick()
+        compose.onNodeWithTag("result_APPOINTMENT").performScrollTo().performClick()
         compose.onNodeWithTag("auto_next").performScrollTo().performClick() // 対象 1 件なので「結果を記録して終了」
         waitText("前回の自動発信は完了しました")
         screenshot("08_auto_finished")
@@ -194,7 +194,7 @@ class AppFlowTest {
             assertEquals("TestTaro", calls.first().contactName)
             val msgs = container.db.messages().observeRecent(100).first()
             assertTrue("実送信の記録がない", msgs.none { it.actualMethod == MessageMethod.SMS })
-            assertTrue("不在時 SMS はテストとして記録", msgs.any { it.actualMethod == MessageMethod.TEST && it.body == "SampleCorp TestTaro様 先ほどお電話しました。" })
+            assertTrue("アポイントの相手への SMS はテストとして記録", msgs.any { it.actualMethod == MessageMethod.TEST && it.body == "SampleCorp TestTaro様 先ほどお電話しました。" })
         }
 
         // 6. 履歴・未対応機能の表示
@@ -204,7 +204,7 @@ class AppFlowTest {
         // 人をタップすると、その人の架電履歴（日時・結果・メモ）が開く
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("person_summary")
-        waitText("結果：不在")
+        waitText("結果：アポイント")
         screenshot("09b_person_history")
         compose.onNodeWithTag("person_back").performClick()
         waitTag("history_appointments")

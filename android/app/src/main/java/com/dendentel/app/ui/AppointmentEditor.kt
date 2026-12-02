@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,8 @@ fun AppointmentEditor(
     onSave: (Appointment) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    /** アポイントの相手へ SMS を送る（v0.7.0）。null ならボタンを出さない。 */
+    onSms: (() -> Unit)? = null,
 ) {
     var a by remember(appointment.id) { mutableStateOf(appointment) }
     var confirmDelete by remember(appointment.id) { mutableStateOf(false) }
@@ -52,6 +55,9 @@ fun AppointmentEditor(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 contactInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                onSms?.let { send ->
+                    OutlinedButton(onClick = send, modifier = Modifier.testTag("appt_sms")) { Text("この相手に SMS を送る") }
+                }
                 a.groupName?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall) }
                 Field("お名前", a.name, "appt_name") { a = a.copy(name = it) }
                 Field("電話番号", a.number, "appt_number") { a = a.copy(number = it) }

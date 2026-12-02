@@ -68,6 +68,11 @@ fun HistoryScreen(container: AppContainer) {
     var tab by remember { mutableStateOf(0) }
     val appointments by remember { container.db.appointments().observeAll() }.collectAsState(initial = emptyList())
     var openAppointment by remember { mutableStateOf<Appointment?>(null) }
+    // アポイントの相手への SMS（2026-12-02 ユーザー要望 v0.7.0）
+    var smsAppointment by remember { mutableStateOf<Appointment?>(null) }
+    val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
+    val settingsState by container.settings.state.collectAsState()
+    val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var editing by remember { mutableStateOf<CallEvent?>(null) }
     // 履歴で人をタップしたとき、その人の架電履歴を開く（2026-12-02 ユーザー要望）
     var person by remember { mutableStateOf<CallEvent?>(null) }
@@ -211,6 +216,12 @@ fun HistoryScreen(container: AppContainer) {
                         if (a.place.isNotBlank()) Text("場所・方法：${a.place}", style = MaterialTheme.typography.bodySmall)
                         a.groupName?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                         if (a.detail.isNotBlank()) Text("メモ：${a.detail}", style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                        if (a.email.isNotBlank()) Text("メール：${a.email}", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = { smsAppointment = a },
+                            enabled = settingsState.features.sms && a.number.isNotBlank(),
+                            modifier = Modifier.testTag("appt_sms_${a.name}"),
+                        ) { Text(if (settingsState.features.sms) "SMS を送る" else "SMS を送る（SMS 機能がオフ）") }
                     }
                     HorizontalDivider()
                 }
@@ -236,6 +247,21 @@ fun HistoryScreen(container: AppContainer) {
                 scope.launch { container.db.appointments().delete(a.id) }
             },
             onDismiss = { openAppointment = null },
+            onSms = if (settingsState.features.sms && a.number.isNotBlank()) ({ openAppointment = null; smsAppointment = a }) else null,
+        )
+    }
+
+    smsAppointment?.let { a ->
+        SmsComposeDialog(
+            container = container,
+            contact = com.dendentel.app.contacts.Contact(id = a.contactId ?: 0L, displayName = a.name, phoneNumbers = listOf(a.number), company = a.company),
+            number = a.number,
+            templates = templates.map { it.name to it.body },
+            testMode = settingsState.testMode,
+            onDone = { msg -> smsAppointment = null; if (msg != null) info = msg },
+            requestPermission = { smsPermission.launch(android.Manifest.permission.SEND_SMS) },
+            contactId = a.contactId,
+            title = "アポイントの相手へ SMS",
         )
     }
 
