@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -226,4 +233,40 @@ fun LabeledRow(label: String, value: String) {
 fun rememberMessage(): Pair<String?, (String?) -> Unit> {
     var msg by remember { mutableStateOf<String?>(null) }
     return msg to { m: String? -> msg = m }
+}
+
+/**
+ * 選択肢をボタン 1 つにまとめたドロップダウン（グループが 50 個などに増えても画面を占領しない・2026-12-02 実機報告）。
+ * 開いた一覧は長ければその中でスクロールする。各項目の testTag は「${itemTagPrefix}${項目名}」。
+ * closeOnPick = false にすると、複数選ぶ（所属の付け外し）ときに一覧を開いたままにする。
+ */
+@Composable
+fun <T> PickerDropdown(
+    label: String,
+    items: List<Pair<T, String>>,
+    isChecked: (T) -> Boolean,
+    onPick: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    itemTagPrefix: String = "pick_",
+    closeOnPick: Boolean = true,
+    enabled: Boolean = true,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton(onClick = { open = true }, enabled = enabled) {
+            Text("$label ▼", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 440.dp)) {
+            items.forEach { (value, text) ->
+                DropdownMenuItem(
+                    text = { Text((if (isChecked(value)) "✓ " else "　 ") + text) },
+                    onClick = {
+                        onPick(value)
+                        if (closeOnPick) open = false
+                    },
+                    modifier = Modifier.testTag(itemTagPrefix + text),
+                )
+            }
+        }
+    }
 }

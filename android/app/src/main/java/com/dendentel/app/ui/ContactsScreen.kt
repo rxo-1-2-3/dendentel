@@ -127,55 +127,60 @@ fun ContactsScreen(container: AppContainer) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("contact_search"),
                 )
-                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text("★ お気に入り") })
-                    groups.forEach { g ->
-                        FilterChip(
-                            selected = groupFilter == g.id,
-                            onClick = { groupFilter = if (groupFilter == g.id) null else g.id },
-                            label = { Text(g.name) },
-                        )
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("連絡先 ${shown.size} 件", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))
-                        } catch (_: ActivityNotFoundException) { }
-                    }) { Text("＋ 新規登録") }
-                    if (container.settings.current.features.contactImport) {
-                        TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録・削除") }
-                    }
-                    TextButton(onClick = { container.scope.launch { container.contacts.refresh() } }) { Text("再読込") }
-                }
                 val unknownCount = com.dendentel.app.consent.ConsentReview.unknownCount(st.contacts, metaMap)
-                if (unknownCount > 0) {
-                    OutlinedButton(
-                        onClick = { showReview = true },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("open_consent_review"),
-                    ) { Text("連絡許可が未確認の $unknownCount 件をまとめて確認する") }
-                }
-                if (shown.isEmpty()) {
-                    Text("表示できる連絡先がありません。", Modifier.padding(16.dp))
-                } else {
-                    LazyColumn(Modifier.fillMaxSize().testTag("contact_list")) {
-                        items(shown, key = { it.id }) { c ->
-                            val meta = metaMap[c.id]
-                            Column(Modifier.fillMaxWidth().clickable { selectedId = c.id }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (meta?.favorite == true) Text("★ ")
-                                    Text(c.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                    ConsentBadge(meta?.consent ?: Consent.UNKNOWN)
+                // 絞り込み・ボタンは一覧と一緒にスクロールする（グループが多いと一覧が見えなくなり動かせなかった・2026-12-02 実機報告）
+                LazyColumn(Modifier.fillMaxSize().testTag("contact_list")) {
+                    item(key = "controls") {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                                FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text("★ お気に入り") })
+                                if (groups.isNotEmpty()) {
+                                    PickerDropdown(
+                                        label = groups.firstOrNull { it.id == groupFilter }?.name ?: "グループ：すべて",
+                                        items = listOf<Pair<Long?, String>>(null to "すべての連絡先") + groups.map { it.id to it.name },
+                                        isChecked = { it == groupFilter },
+                                        onPick = { groupFilter = it },
+                                        itemTagPrefix = "contact_group_",
+                                        modifier = Modifier.testTag("contact_group_picker"),
+                                    )
                                 }
-                                if (c.company.isNotBlank()) Text(c.company, style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    if (c.phoneNumbers.isEmpty()) "（電話番号なし）" else c.phoneNumbers.joinToString("  "),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
                             }
-                            HorizontalDivider()
+                            FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center) {
+                                Text("連絡先 ${shown.size} 件", style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.CenterVertically).padding(end = 8.dp))
+                                TextButton(onClick = {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI))
+                                    } catch (_: ActivityNotFoundException) { }
+                                }) { Text("＋ 新規登録") }
+                                if (container.settings.current.features.contactImport) {
+                                    TextButton(onClick = { showImport = true }, modifier = Modifier.testTag("open_import")) { Text("一括登録・削除") }
+                                }
+                                TextButton(onClick = { container.scope.launch { container.contacts.refresh() } }) { Text("再読込") }
+                            }
+                            if (unknownCount > 0) {
+                                OutlinedButton(
+                                    onClick = { showReview = true },
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("open_consent_review"),
+                                ) { Text("連絡許可が未確認の $unknownCount 件をまとめて確認する") }
+                            }
+                            if (shown.isEmpty()) Text("表示できる連絡先がありません。", Modifier.padding(vertical = 16.dp))
                         }
+                    }
+                    items(shown, key = { it.id }) { c ->
+                        val meta = metaMap[c.id]
+                        Column(Modifier.fillMaxWidth().clickable { selectedId = c.id }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (meta?.favorite == true) Text("★ ")
+                                Text(c.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                ConsentBadge(meta?.consent ?: Consent.UNKNOWN)
+                            }
+                            if (c.company.isNotBlank()) Text(c.company, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (c.phoneNumbers.isEmpty()) "（電話番号なし）" else c.phoneNumbers.joinToString("  "),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        HorizontalDivider()
                     }
                 }
             }
@@ -266,16 +271,28 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
 
         SectionTitle("グループ")
         if (groups.isEmpty()) Text("グループがありません。「管理」タブで作成できます。", style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            groups.forEach { g ->
-                val isMember = members.any { it.groupId == g.id && it.contactId == contact.id }
-                FilterChip(selected = isMember, onClick = {
+        // グループが多くても画面を占領しないよう、所属は文字で出し、付け外しはドロップダウンで行う（2026-12-02 実機報告）
+        val mine = members.filter { it.contactId == contact.id }.map { it.groupId }.toSet()
+        if (groups.isNotEmpty()) {
+            Text(
+                "所属：" + groups.filter { it.id in mine }.joinToString("、") { it.name }.ifEmpty { "なし" },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("contact_groups"),
+            )
+            PickerDropdown(
+                label = "グループに入れる・外す",
+                items = groups.map { it.id to it.name },
+                isChecked = { it in mine },
+                onPick = { gid ->
                     scope.launch {
-                        if (isMember) container.db.groups().removeMember(g.id, contact.id)
-                        else container.db.groups().addMember(GroupMember(g.id, contact.id))
+                        if (gid in mine) container.db.groups().removeMember(gid, contact.id)
+                        else container.db.groups().addMember(GroupMember(gid, contact.id))
                     }
-                }, label = { Text(g.name) })
-            }
+                },
+                itemTagPrefix = "member_group_",
+                closeOnPick = false,
+                modifier = Modifier.testTag("member_group_picker"),
+            )
         }
 
         SectionTitle("タグ・メモ（アプリ内のみ）")

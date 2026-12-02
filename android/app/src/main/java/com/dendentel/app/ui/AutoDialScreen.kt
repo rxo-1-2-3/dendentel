@@ -122,8 +122,19 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(selected = source == ALL_ALLOWED, onClick = { source = ALL_ALLOWED }, label = { Text("連絡許可の全員") })
         FilterChip(selected = source == FAVORITES, onClick = { source = FAVORITES }, label = { Text("お気に入り") })
+    }
+    // グループはドロップダウンで選ぶ（50 個などに増えても画面を占領しない・2026-12-02 実機報告）
+    if (groups.isNotEmpty()) {
         val memberCount = members.groupingBy { it.groupId }.eachCount()
-        groups.forEach { g -> FilterChip(selected = source == g.id, onClick = { source = g.id }, label = { Text("${g.name}（${memberCount[g.id] ?: 0}）") }) }
+        val picked = groups.firstOrNull { it.id == source }
+        PickerDropdown(
+            label = picked?.let { "${it.name}（${memberCount[it.id] ?: 0}）" } ?: "グループから選ぶ（${groups.size} 個）",
+            items = groups.map { it.id to "${it.name}（${memberCount[it.id] ?: 0}）" },
+            isChecked = { it == source },
+            onPick = { source = it },
+            itemTagPrefix = "auto_group_",
+            modifier = Modifier.testTag("auto_group_picker"),
+        )
     }
 
     val allContacts = (contactsState as? com.dendentel.app.contacts.ContactsStore.State.Loaded)?.contacts.orEmpty()

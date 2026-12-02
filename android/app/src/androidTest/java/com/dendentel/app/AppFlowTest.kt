@@ -154,7 +154,12 @@ class AppFlowTest {
             compose.onNodeWithText(name).performClick()
             waitTag("consent_ALLOWED")
             compose.onNodeWithTag("consent_ALLOWED").performScrollTo().performClick()
-            compose.onNodeWithText("テスト顧客").performScrollTo().performClick()
+            compose.onNodeWithTag("member_group_picker").performScrollTo().performClick()
+            waitTag("member_group_テスト顧客")
+            compose.onNodeWithTag("member_group_テスト顧客").performClick()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK) // ドロップダウンを閉じる
+            compose.waitForIdle()
+            waitText("所属：テスト顧客")
             if (name == "TestTaro") screenshot("04_contact_detail")
             compose.onNodeWithText("← 一覧に戻る").performScrollTo().performClick()
             waitText("TestHanako")
@@ -162,8 +167,10 @@ class AppFlowTest {
 
         // 4. 自動発信（テストモード）：緊急番号は除外され、対象は 1 件
         compose.onNodeWithTag("tab_AUTO").performClick()
-        waitText("テスト顧客（", substring = true)
-        compose.onNodeWithText("テスト顧客（", substring = true).performClick()
+        waitTag("auto_group_picker")
+        compose.onNodeWithTag("auto_group_picker").performClick()
+        waitTag("auto_group_テスト顧客（2）")
+        compose.onNodeWithTag("auto_group_テスト顧客（2）").performClick()
         waitText("対象 1 件", substring = true)
         waitText("緊急通報番号のため除外")
         compose.onNodeWithTag("sms_on_no_answer").performScrollTo().performClick()

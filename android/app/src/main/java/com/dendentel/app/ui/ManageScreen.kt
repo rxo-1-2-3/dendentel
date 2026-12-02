@@ -9,6 +9,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -104,21 +105,31 @@ private fun GroupsSection(container: AppContainer) {
         }, modifier = Modifier.testTag("group_add")) { Text("追加") }
     }
     Text("メンバーは「電話帳」タブの連絡先詳細で設定します。", style = MaterialTheme.typography.bodySmall)
+    // グループが多い（一括登録の 100 件ずつ等）ときは、各グループの操作を畳んでおく（2026-12-02 実機報告）
+    val memberCount = members.groupingBy { it.groupId }.eachCount()
+    val collapseByDefault = groups.size > 10
+    if (collapseByDefault) Text("グループ名をタップすると、連絡許可・テンプレートの設定が開きます。", style = MaterialTheme.typography.bodySmall)
     groups.forEach { g ->
+        var open by remember(g.id, collapseByDefault) { mutableStateOf(!collapseByDefault) }
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Column(Modifier.padding(12.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = if (open) 12.dp else 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(g.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("${members.count { it.groupId == g.id }} 人", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (open) "▼ " else "▶ ",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.clickable { open = !open }.testTag("group_toggle_${g.name}"),
+                    )
+                    Text(g.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).clickable { open = !open })
+                    Text("${memberCount[g.id] ?: 0} 人", style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { renaming = g }, modifier = Modifier.testTag("group_rename_${g.name}")) { Text("名前") }
                     TextButton(onClick = { deleting = g }) { Text("削除") }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (open) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(onClick = { consentChange = g to Consent.ALLOWED }, modifier = Modifier.testTag("group_consent_allow_${g.name}")) { Text("全員を連絡許可に") }
                     OutlinedButton(onClick = { consentChange = g to Consent.UNKNOWN }) { Text("全員を未確認に戻す") }
                 }
-                Text("不在時の SMS テンプレート", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (open) Text("不在時の SMS テンプレート", style = MaterialTheme.typography.labelMedium)
+                if (open) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(selected = g.templateId == null, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = null)) } }, label = { Text("なし") })
                     templates.forEach { t ->
                         FilterChip(selected = g.templateId == t.id, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = t.id)) } }, label = { Text(t.name) }, modifier = Modifier.testTag("tpl_${g.name}_${t.name}"))
