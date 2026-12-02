@@ -174,6 +174,30 @@ object ImportPlanner {
         return Plan(rows, hasHeader, columns, truncated)
     }
 
+    /** 登録済みの人に追加するメール（空欄のときだけ・2026-12-02 ユーザー指示 D-021）。 */
+    data class EmailFill(val contactId: Long, val name: String, val emails: List<String>)
+
+    /**
+     * 「既存と重複」の行のうち、登録済みの人（アプリの中の連絡先）のメールが空欄で、表にメールがあるものを選ぶ。
+     * - 端末の電話帳の連絡先は変更しない（書き込むと Google に同期されることがあるため）。
+     * - すでにメールがある人は変更しない（上書きしない）。名前・電話番号など他の項目も変えない。
+     * - 同じ人に複数の行が当たったときは、先の行を使う。
+     */
+    fun emailFills(rows: List<Row>, existing: List<com.dendentel.app.contacts.Contact>): List<EmailFill> {
+        val byKey = HashMap<String, com.dendentel.app.contacts.Contact>()
+        val byName = HashMap<String, com.dendentel.app.contacts.Contact>()
+        existing.filter { it.inApp }.forEach { c ->
+            c.phoneNumbers.forEach { n -> numberKey(n).takeIf { it.isNotEmpty() }?.let { byKey.putIfAbsent(it, c) } }
+            byName.putIfAbsent(c.displayName.trim(), c)
+        }
+        val done = mutableSetOf<Long>()
+        return rows.filter { it.status == Status.DUPLICATE_EXISTING && it.contact.emails.isNotEmpty() }.mapNotNull { r ->
+            val keys = r.contact.phones.map { numberKey(it) }.filter { it.isNotEmpty() }
+            val c = if (keys.isNotEmpty()) keys.firstNotNullOfOrNull { byKey[it] } else byName[r.contact.name.trim()]
+            if (c == null || c.emails.isNotEmpty() || !done.add(c.id)) null else EmailFill(c.id, c.displayName, r.contact.emails)
+        }
+    }
+
     /** 見本 CSV（架空のデータ）。 */
     fun sampleCsv(): String = "﻿" + listOf(
         "名前,フリガナ,会社,部署,電話番号,電話番号2,メール,住所,メモ,グループ,タグ",

@@ -179,6 +179,10 @@ interface AppointmentDao {
 
     @Query("DELETE FROM appointments WHERE id = :id")
     suspend fun delete(id: Long)
+
+    /** アポイントの記録のメールが空欄のときだけ入れる（D-021）。 */
+    @Query("UPDATE appointments SET email = :email WHERE contactId = :contactId AND email = ''")
+    suspend fun fillEmailIfBlank(contactId: Long, email: String): Int
 }
 
 @Dao
@@ -194,4 +198,8 @@ interface AppContactDao {
 
     @Query("SELECT id FROM app_contacts WHERE id IN (:ids)")
     suspend fun existing(ids: List<Long>): List<Long>
+
+    /** メールが空欄のときだけ入れる（上書きしない・D-021）。更新した件数を返す。 */
+    @Query("UPDATE app_contacts SET emails = :emails WHERE id = :id AND emails = ''")
+    suspend fun fillEmailsIfBlank(id: Long, emails: String): Int
 }

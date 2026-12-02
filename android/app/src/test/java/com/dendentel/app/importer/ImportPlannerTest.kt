@@ -113,4 +113,28 @@ class ImportPlannerTest {
         assertEquals(listOf("a@example.com"), plan.rows[0].contact.emails)
         assertTrue(plan.rows[0].warnings.any { it.contains("なし") })
     }
+
+    @Test
+    fun emailFills_onlyBlankInAppContacts() {
+        val existing = listOf(
+            com.dendentel.app.contacts.Contact(-1, "既存A", listOf("090-0000-0021"), inApp = true),
+            com.dendentel.app.contacts.Contact(-2, "既存B", listOf("090-0000-0022"), inApp = true, emails = listOf("b@example.com")),
+            com.dendentel.app.contacts.Contact(5, "端末C", listOf("090-0000-0023")),
+        )
+        val keys = existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.toSet()
+        val plan = ImportPlanner.plan(
+            table(
+                "名前,電話番号,メール\r\n" +
+                    "A,+81 90-0000-0021,a@example.com\r\n" +
+                    "B,090-0000-0022,new-b@example.com\r\n" +
+                    "C,090-0000-0023,c@example.com\r\n" +
+                    "A2,09000000021,a2@example.com\r\n" +
+                    "D,090-0000-0024,d@example.com\r\n"
+            ),
+            keys, existing.map { it.displayName }.toSet(),
+        )
+        val fills = ImportPlanner.emailFills(plan.rows, existing)
+        // 空欄のアプリ内の連絡先 A だけ。B（メールあり）・C（端末の電話帳）・D（新規）は対象外。A の 2 行目は使わない
+        assertEquals(listOf(ImportPlanner.EmailFill(-1, "既存A", listOf("a@example.com"))), fills)
+    }
 }

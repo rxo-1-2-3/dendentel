@@ -30,6 +30,7 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val audit = AuditLogger(db.audit())
     val sms = SmsGateway(appContext)
     val messages = MessageService(db, sms, lines, audit, smsEnabled = { settings.current.features.sms })
+    val mail = com.dendentel.app.messaging.MailGateway(appContext, db, audit)
     val importer = com.dendentel.app.importer.ContactImporter(appContext, db, audit)
     val autoDial = AutoDialController(appContext, db, settings, callMonitor, messages, audit, scope)
     val effects = com.dendentel.app.effects.SessionEffects(appContext, settings, autoDial, scope)

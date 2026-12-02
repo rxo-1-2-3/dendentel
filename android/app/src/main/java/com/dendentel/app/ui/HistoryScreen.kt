@@ -70,6 +70,8 @@ fun HistoryScreen(container: AppContainer) {
     var openAppointment by remember { mutableStateOf<Appointment?>(null) }
     // アポイントの相手への SMS（2026-12-02 ユーザー要望 v0.7.0）
     var smsAppointment by remember { mutableStateOf<Appointment?>(null) }
+    // アポイントの相手へのメール（2026-12-02 ユーザー要望 v0.7.1）
+    var mailAppointment by remember { mutableStateOf<Appointment?>(null) }
     val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
     val settingsState by container.settings.state.collectAsState()
     val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -177,7 +179,8 @@ fun HistoryScreen(container: AppContainer) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             when (m.actualMethod) {
                                 MessageMethod.SMS -> Badge("SMS", SmsColor)
-                                MessageMethod.TEST -> Badge("テスト", TestColor)
+                                MessageMethod.TEST -> Badge(if (m.plannedMethod == MessageMethod.EMAIL) "メール（テスト）" else "テスト", TestColor)
+                                MessageMethod.EMAIL -> Badge("メール", SmsColor)
                                 else -> Badge("不明", UnknownColor)
                             }
                             Text(fmt(m.createdAt), style = MaterialTheme.typography.bodySmall)
@@ -186,6 +189,7 @@ fun HistoryScreen(container: AppContainer) {
                                     MessageStatus.SENT -> "送信成功（配信・既読は未確認）"
                                     MessageStatus.FAILED -> "送信失敗 ${m.errorCode ?: ""}"
                                     MessageStatus.TEST -> "未送信（テスト）"
+                                    MessageStatus.OPENED -> "メールアプリで作成（送信はメールアプリで・送信の成否は不明）"
                                     else -> "結果不明"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -217,11 +221,17 @@ fun HistoryScreen(container: AppContainer) {
                         a.groupName?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                         if (a.detail.isNotBlank()) Text("メモ：${a.detail}", style = MaterialTheme.typography.bodySmall, maxLines = 3)
                         if (a.email.isNotBlank()) Text("メール：${a.email}", style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(
-                            onClick = { smsAppointment = a },
-                            enabled = settingsState.features.sms && a.number.isNotBlank(),
-                            modifier = Modifier.testTag("appt_sms_${a.name}"),
-                        ) { Text(if (settingsState.features.sms) "SMS を送る" else "SMS を送る（SMS 機能がオフ）") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { smsAppointment = a },
+                                enabled = settingsState.features.sms && a.number.isNotBlank(),
+                                modifier = Modifier.testTag("appt_sms_${a.name}"),
+                            ) { Text(if (settingsState.features.sms) "SMS を送る" else "SMS（機能オフ）") }
+                            OutlinedButton(
+                                onClick = { mailAppointment = a },
+                                modifier = Modifier.testTag("appt_mail_${a.name}"),
+                            ) { Text("メールを送る") }
+                        }
                     }
                     HorizontalDivider()
                 }
@@ -247,7 +257,33 @@ fun HistoryScreen(container: AppContainer) {
                 scope.launch { container.db.appointments().delete(a.id) }
             },
             onDismiss = { openAppointment = null },
-            onSms = if (settingsState.features.sms && a.number.isNotBlank()) ({ openAppointment = null; smsAppointment = a }) else null,
+            // 入力中の内容を保存してから SMS・メールの画面を開く
+            onSms = if (settingsState.features.sms && a.number.isNotBlank()) ({ edited ->
+                openAppointment = null
+                scope.launch { container.db.appointments().update(edited) }
+                smsAppointment = edited
+            }) else null,
+            onMail = { edited ->
+                openAppointment = null
+                scope.launch { container.db.appointments().update(edited) }
+                mailAppointment = edited
+            },
+        )
+    }
+
+    mailAppointment?.let { a ->
+        EmailComposeDialog(
+            container = container,
+            appointment = a,
+            templates = templates.map { it.name to it.body },
+            onDone = { msg, used ->
+                mailAppointment = null
+                if (msg != null) info = msg
+                // 宛先を新しく入力したときは、アポイントの記録の空欄のメールに保存する
+                if (used != null && a.email.isBlank()) {
+                    scope.launch { container.db.appointments().update(a.copy(email = used, updatedAt = System.currentTimeMillis())) }
+                }
+            },
         )
     }
 

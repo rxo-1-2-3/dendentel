@@ -32,8 +32,10 @@ fun AppointmentEditor(
     onSave: (Appointment) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
-    /** アポイントの相手へ SMS を送る（v0.7.0）。null ならボタンを出さない。 */
-    onSms: (() -> Unit)? = null,
+    /** アポイントの相手へ SMS を送る（v0.7.0）。入力中の内容を保存してから呼ぶ。null ならボタンを出さない。 */
+    onSms: ((Appointment) -> Unit)? = null,
+    /** アポイントの相手へメールを送る（v0.7.1）。null ならボタンを出さない。 */
+    onMail: ((Appointment) -> Unit)? = null,
 ) {
     var a by remember(appointment.id) { mutableStateOf(appointment) }
     var confirmDelete by remember(appointment.id) { mutableStateOf(false) }
@@ -56,7 +58,10 @@ fun AppointmentEditor(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 contactInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 onSms?.let { send ->
-                    OutlinedButton(onClick = send, modifier = Modifier.testTag("appt_sms")) { Text("この相手に SMS を送る") }
+                    OutlinedButton(onClick = { send(a.copy(name = a.name.trim(), updatedAt = System.currentTimeMillis())) }, enabled = a.name.isNotBlank(), modifier = Modifier.testTag("appt_sms")) { Text("この相手に SMS を送る") }
+                }
+                onMail?.let { send ->
+                    OutlinedButton(onClick = { send(a.copy(name = a.name.trim(), updatedAt = System.currentTimeMillis())) }, enabled = a.name.isNotBlank(), modifier = Modifier.testTag("appt_mail")) { Text("この相手にメールを送る") }
                 }
                 a.groupName?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall) }
                 Field("お名前", a.name, "appt_name") { a = a.copy(name = it) }

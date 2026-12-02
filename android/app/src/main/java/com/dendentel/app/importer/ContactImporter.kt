@@ -156,6 +156,27 @@ class ContactImporter(
         if (e == null) "不明" else e.javaClass.simpleName + (e.message?.let { "：" + it.take(160) } ?: "")
 
     /**
+     * 登録済みの人（アプリの中の連絡先）の空欄のメールだけを追加する（2026-12-02 ユーザー指示 D-021）。
+     * すでにメールがある人・端末の電話帳の人は変えない。その人のアポイントの記録のメールが空欄なら、そちらにも入れる。
+     * 戻り値：メールを追加した人数。
+     */
+    suspend fun fillEmails(fills: List<ImportPlanner.EmailFill>): Int = withContext(Dispatchers.IO) {
+        var n = 0
+        db.withTransaction {
+            fills.forEach { f ->
+                if (!com.dendentel.app.contacts.AppContacts.isApp(f.contactId) || f.emails.isEmpty()) return@forEach
+                val row = com.dendentel.app.contacts.AppContacts.rowId(f.contactId)
+                if (db.appContacts().fillEmailsIfBlank(row, f.emails.joinToString("\n")) > 0) {
+                    n++
+                    db.appointments().fillEmailIfBlank(f.contactId, f.emails.first())
+                }
+            }
+        }
+        audit.log("IMPORT_EMAIL_FILL", "空欄のメールを追加：$n 人")
+        n
+    }
+
+    /**
      * 連絡先をまとめて登録する（数千件対応）。
      * toApp = true（既定・D-016）：アプリの中だけに保存する。端末の電話帳・Google には書き込まないので、
      *   端末の「新しい連絡先の保存先」が Google でも登録できる（Android 16 では保存先がクラウドだと端末内への保存が拒否されるため）。

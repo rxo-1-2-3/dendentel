@@ -86,7 +86,7 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
                 LabeledRow("応答 / 不在 / 不明", "${out.count { it.result == CallResult.ANSWERED || it.result == CallResult.APPOINTMENT }} / ${out.count { it.result == CallResult.NO_ANSWER }} / ${out.count { it.result == CallResult.UNKNOWN }}")
                 LabeledRow("アポイント", out.count { it.result == CallResult.APPOINTMENT }.toString())
                 LabeledRow("現使（現在使われておりません）", out.count { it.result == CallResult.NOT_IN_SERVICE }.toString())
-                LabeledRow("SMS 送信 / テスト", "${msgsToday.count { it.actualMethod == MessageMethod.SMS }} / ${msgsToday.count { it.actualMethod == MessageMethod.TEST }}")
+                LabeledRow("SMS 送信 / テスト", "${msgsToday.count { it.actualMethod == MessageMethod.SMS }} / ${msgsToday.count { it.actualMethod == MessageMethod.TEST && it.plannedMethod != MessageMethod.EMAIL }}")
                 Spacer(Modifier.height(8.dp))
                 Text("端末の通話履歴", style = MaterialTheme.typography.titleSmall)
                 val lc = logCounts

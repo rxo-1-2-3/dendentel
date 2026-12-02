@@ -69,6 +69,9 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     var filter by remember { mutableStateOf<Status?>(null) }
     var undoTarget by remember { mutableStateOf<String?>(null) }
     var allowConsent by remember { mutableStateOf(false) }
+    // 登録済みの人の空欄のメールだけ追加する（2026-12-02 ユーザー指示 D-021）
+    var fills by remember { mutableStateOf<List<ImportPlanner.EmailFill>>(emptyList()) }
+    var fillEmails by remember { mutableStateOf(true) }
     var consentTarget by remember { mutableStateOf<String?>(null) }
     var groupTarget by remember { mutableStateOf<String?>(null) }
     var groupName by remember { mutableStateOf("") }
@@ -89,7 +92,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
 
     fun load(uri: Uri) {
         scope.launch {
-            error = null; info = null; plan = null; filter = null
+            error = null; info = null; plan = null; filter = null; fills = emptyList()
             try {
                 if (container.contacts.state.value !is ContactsStore.State.Loaded) container.contacts.refresh()
                 val (table, kind) = container.importer.readTable(uri)
@@ -99,6 +102,9 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     val keys = existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.filter { it.isNotEmpty() }.toSet()
                     val names = existing.map { it.displayName.trim() }.toSet()
                     ImportPlanner.plan(table, keys, names)
+                }
+                fills = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    ImportPlanner.emailFills(plan!!.rows, existing)
                 }
                 fileInfo = "${container.importer.displayName(uri)}（$kind）"
             } catch (e: com.dendentel.app.importer.XlsxReader.FormatException) {
@@ -182,6 +188,16 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             )
                             LabeledRow("新規登録", "${p.count(Status.NEW)} 件")
                             LabeledRow("既存と重複（登録しない）", "${p.count(Status.DUPLICATE_EXISTING)} 件")
+                            if (fills.isNotEmpty()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = fillEmails, onCheckedChange = { fillEmails = it }, enabled = progress < 0, modifier = Modifier.testTag("import_fill_emails"))
+                                    Text("登録済みの ${fills.size} 人に、空欄のメールだけ追加する", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Text(
+                                    "すでにメールがある人や、名前・電話番号などは変えません。端末の電話帳の人は変更しません。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                             LabeledRow("ファイル内で重複（登録しない）", "${p.count(Status.DUPLICATE_IN_FILE)} 件")
                             LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
                             if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
@@ -219,9 +235,14 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             onClick = {
                                 confirming = true // アプリ内に保存するので連絡先の書き込み許可は不要（D-016）
                             },
-                            enabled = p.toImport.isNotEmpty(),
+                            enabled = p.toImport.isNotEmpty() || (fillEmails && fills.isNotEmpty()),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("import_confirm"),
-                        ) { Text("${p.toImport.size} 件をアプリに登録…") }
+                        ) {
+                            Text(
+                                if (p.toImport.isEmpty()) "${fills.size} 人に空欄のメールを追加…"
+                                else "${p.toImport.size} 件をアプリに登録…" + if (fillEmails && fills.isNotEmpty()) "（メール追加 ${fills.size} 人）" else ""
+                            )
+                        }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("すべて") })
@@ -291,6 +312,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
             ConfirmDialog(
                 title = "アプリに登録します",
                 body = "${p.toImport.size} 件をこのアプリの中に新しく登録します。\n" +
+                    (if (fillEmails && fills.isNotEmpty()) "登録済みの ${fills.size} 人に、空欄のメールだけ追加します（ほかの項目は変えません）。\n" else "") +
                     "重複・エラーの ${p.rows.size - p.toImport.size} 件は登録しません。\n" +
                     "保存先：このアプリの中だけ（端末の電話帳・Google には保存しません。他のアプリからは見えません）\n" +
                     "連絡許可：${if (allowConsent) "許可あり（自動発信の対象になります）" else "未確認（自動発信の対象外）"}\n" +
@@ -303,9 +325,19 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     progress = 0
                     container.scope.launch {
                         try {
+                            val filled = if (fillEmails && fills.isNotEmpty()) container.importer.fillEmails(fills) else 0
+                            if (p.toImport.isEmpty()) {
+                                plan = null
+                                fills = emptyList()
+                                info = "登録済みの $filled 人に、空欄のメールを追加しました。"
+                                container.contacts.refresh()
+                                return@launch
+                            }
                             val r = container.importer.import(p.toImport, consentAllowed = allowConsent, groupName = groupName) { n -> progress = n }
                             plan = null
-                            info = "${r.created} 件をこのアプリの中に登録しました。" +
+                            fills = emptyList()
+                            info = (if (filled > 0) "登録済みの $filled 人に空欄のメールを追加しました。\n" else "") +
+                                "${r.created} 件をこのアプリの中に登録しました。" +
                                 (if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else "") +
                                 (if (r.groups > 0) "\n登録した順に 100 件ずつ ${r.groups} 個のグループに分けました（自動発信・管理タブで選べます）。" else "")
                             error = r.error

@@ -137,6 +137,8 @@ object MessageMethod {
     const val RCS = "RCS"
     const val TEST = "TEST"
     const val UNKNOWN = "UNKNOWN"
+    /** メール（端末のメールアプリに宛先・件名・本文を入れて開く。送信は利用者の操作・v0.7.1）。number 欄にメールアドレスを入れる。 */
+    const val EMAIL = "EMAIL"
 }
 
 object MessageStatus {
@@ -144,6 +146,8 @@ object MessageStatus {
     const val SENT = "SENT"
     const val FAILED = "FAILED"
     const val UNKNOWN = "UNKNOWN"
+    /** メールアプリを開いた（送ったかどうかはこのアプリでは分からない）。 */
+    const val OPENED = "OPENED"
 }
 
 /** TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。 */
