@@ -15,6 +15,7 @@ object PersonHistory {
         val answered: Int,
         val noAnswer: Int,
         val appointments: Int,
+        val notInService: Int = 0,
         val lastAt: Long?,
     )
 
@@ -24,6 +25,7 @@ object PersonHistory {
         answered = events.count { it.result == CallResult.ANSWERED || it.result == CallResult.APPOINTMENT },
         noAnswer = events.count { it.result == CallResult.NO_ANSWER },
         appointments = events.count { it.result == CallResult.APPOINTMENT },
+        notInService = events.count { it.result == CallResult.NOT_IN_SERVICE },
         lastAt = events.maxOfOrNull { it.startedAt },
     )
 

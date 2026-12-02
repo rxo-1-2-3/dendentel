@@ -251,10 +251,7 @@ fun HistoryScreen(container: AppContainer) {
                     Text("${fmt(e.startedAt)} / ${CsvExporter.methodLabel(e.method)}", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ") })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(
-                            CallResult.APPOINTMENT, CallResult.ANSWERED, CallResult.NO_ANSWER, CallResult.BUSY,
-                            CallResult.REJECTED, CallResult.FAILED, CallResult.UNKNOWN,
-                        ).forEach { r ->
+                        CallResult.CHOICES.forEach { r ->
                             TextButton(onClick = {
                                 scope.launch {
                                     val updated = e.copy(result = r, memo = memo, endedAt = e.endedAt ?: System.currentTimeMillis())

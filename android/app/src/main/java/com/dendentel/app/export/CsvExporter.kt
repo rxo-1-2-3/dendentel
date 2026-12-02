@@ -26,7 +26,7 @@ object CsvExporter {
 
     val SUMMARY_HEADER = listOf(
         "日付", "発信数（直接発信）", "発信数（ダイヤル画面）", "テスト（未発信）",
-        "応答", "不在", "話中", "拒否", "失敗", "不明", "着信数（端末の通話履歴）",
+        "応答", "不在", "話中", "拒否", "失敗", "不明", "現使（現在使われておりません）", "着信数（端末の通話履歴）",
     )
 
     private val dateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -56,6 +56,7 @@ object CsvExporter {
         CallResult.ANSWERED -> "応答"
         CallResult.APPOINTMENT -> "アポイント"
         CallResult.NO_ANSWER -> "不在"
+        CallResult.NOT_IN_SERVICE -> "現使"
         CallResult.BUSY -> "話中"
         CallResult.REJECTED -> "拒否"
         CallResult.FAILED -> "失敗"
@@ -103,6 +104,8 @@ object CsvExporter {
         val rejected: Int,
         val failed: Int,
         val unknown: Int,
+        /** 現使（現在使われておりません） */
+        val notInService: Int = 0,
         /** 端末の通話履歴から取得した着信数。取得不可は null（空欄で出力）。 */
         val incoming: Int?,
     )
@@ -123,6 +126,7 @@ object CsvExporter {
             rejected = count(CallResult.REJECTED),
             failed = count(CallResult.FAILED),
             unknown = count(CallResult.UNKNOWN),
+            notInService = count(CallResult.NOT_IN_SERVICE),
             incoming = incoming,
         )
     }
@@ -144,6 +148,7 @@ object CsvExporter {
                         r.rejected.toString(),
                         r.failed.toString(),
                         r.unknown.toString(),
+                        r.notInService.toString(),
                         r.incoming?.toString() ?: "",
                     )
                 )

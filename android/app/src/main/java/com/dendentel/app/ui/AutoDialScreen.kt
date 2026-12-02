@@ -363,15 +363,13 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 SectionTitle("通話結果")
                 Text("回線がつながっても、人が応答したとは限りません。実際の結果を選んでください。", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        CallResult.APPOINTMENT to "アポイント",
-                        CallResult.ANSWERED to "応答",
-                        CallResult.NO_ANSWER to "不在",
-                        CallResult.BUSY to "話中",
-                        CallResult.REJECTED to "拒否・切断",
-                        CallResult.FAILED to "失敗",
-                        CallResult.UNKNOWN to "不明（停止）",
-                    ).forEach { (r, label) ->
+                    CallResult.CHOICES.map { r ->
+                        r to when (r) {
+                            CallResult.REJECTED -> "拒否・切断"
+                            CallResult.UNKNOWN -> "不明（停止）"
+                            else -> com.dendentel.app.export.CsvExporter.resultLabel(r)
+                        }
+                    }.forEach { (r, label) ->
                         FilterChip(selected = picked == r, onClick = { picked = r }, label = { Text(label) }, modifier = Modifier.testTag("result_$r"))
                     }
                 }

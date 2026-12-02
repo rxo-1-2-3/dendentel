@@ -71,4 +71,17 @@ class CsvExporterTest {
         assertEquals(2, s.answered)
         assertEquals("アポイント", CsvExporter.resultLabel(CallResult.APPOINTMENT))
     }
+
+    @Test
+    fun notInServiceHasLabelAndOwnColumn() {
+        val day = LocalDate.of(2026, 12, 2)
+        val (from, _) = DayRange.of(day)
+        val s = CsvExporter.summarize(day, listOf(event("x", from, result = CallResult.NOT_IN_SERVICE), event("y", from + 1)), incoming = null)
+        assertEquals("現使", CsvExporter.resultLabel(CallResult.NOT_IN_SERVICE))
+        assertEquals(1, s.notInService)
+        assertEquals(1, s.answered) // 現使は応答に含めない
+        assertTrue(CallResult.NOT_IN_SERVICE in CallResult.CHOICES)
+        val header = CsvExporter.summaryCsv(listOf(s)).removePrefix(CsvExporter.BOM).split("\r\n").first()
+        assertTrue(header.contains("現使"))
+    }
 }

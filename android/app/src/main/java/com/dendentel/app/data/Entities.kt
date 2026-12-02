@@ -102,8 +102,13 @@ object CallResult {
     const val CANCELLED = "CANCELLED"
     /** アポイントが取れた（応答ありに含める）。履歴の「アポイント」に顧客情報と詳細メモを残す。 */
     const val APPOINTMENT = "APPOINTMENT"
+    /** 現使：「現在使われておりません」（番号が使われていない）。応答には含めない（2026-12-02 ユーザー要望）。 */
+    const val NOT_IN_SERVICE = "NOT_IN_SERVICE"
     /** ダイヤル画面を開いただけ（実際に発信したかはアプリでは分からない） */
     const val DIALER_OPENED = "DIALER_OPENED"
+
+    /** 通話後に選べる結果タグ（自動発信の結果入力・履歴の結果入力で共通。並びは画面の表示順）。 */
+    val CHOICES = listOf(APPOINTMENT, ANSWERED, NO_ANSWER, NOT_IN_SERVICE, BUSY, REJECTED, FAILED, UNKNOWN)
 }
 
 /** TBL-06 message_events。予定方式と実方式を分けて保存する。 */
