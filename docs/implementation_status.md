@@ -65,7 +65,7 @@
 
 ## 3. 暫定値（承認待ち）
 
-表示名 dendentel（暫定, AP-01）／applicationId `com.dendentel.app`（AP-02）／JDK17・AGP8.13.0・Gradle8.13・Kotlin2.2.20・KSP2.2.20-2.0.4・Room2.7.2（AP-03）／minSdk26・targetSdk36・compileSdk36（AP-04）／
+表示名 すごい電話帳（2026-12-02 D-017 で決定, AP-01）／applicationId `com.dendentel.app`（AP-02）／JDK17・AGP8.13.0・Gradle8.13・Kotlin2.2.20・KSP2.2.20-2.0.4・Room2.7.2（AP-03）／minSdk26・targetSdk36・compileSdk36（AP-04）／
 発信間隔 30 秒・発信の日次上限 30 件・SMS の日次上限 30 件・発信時間帯 9〜20 時（AP-06）。
 
 ## 4. 試験状況
