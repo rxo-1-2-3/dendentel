@@ -5,6 +5,7 @@ package com.dendentel.app.ui
 import com.dendentel.app.security.BiometricGate
 
 import android.Manifest
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -89,6 +90,9 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
     val contactsState by container.contacts.state.collectAsState()
     var source by remember { mutableStateOf(ALL_ALLOWED) }
+    // タップした人から順番に発信する（2026-12-02 ユーザー要望）。対象（グループなど）を変えたら最初からに戻す
+    var startFromId by remember(source) { mutableStateOf<Long?>(null) }
+    var showAllTargets by remember { mutableStateOf(false) }
     var smsOnNoAnswer by remember { mutableStateOf(false) }
     var lines by remember { mutableStateOf<List<LineRepository.Line>>(emptyList()) }
     var lineId by remember(settings.lineId) { mutableStateOf(settings.lineId) }
@@ -158,17 +162,38 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     // 発信の時間帯・1 日の上限は設けない（D-014）
     val targets = included
 
+    val startIndex = startFromId?.let { id -> targets.indexOfFirst { it.contactId == id } }?.takeIf { it >= 0 } ?: 0
+    val runTargets = targets.drop(startIndex)
+
     Text("対象 ${included.size} 件 / 除外 ${built.size - included.size} 件（各連絡先の 1 番目の番号を使用）", style = MaterialTheme.typography.bodyMedium)
-    built.take(50).forEach { t ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(t.name, style = MaterialTheme.typography.bodyMedium)
-                Text(t.number + if (t.email.isNotBlank()) "  ${t.email}" else "", style = MaterialTheme.typography.bodySmall)
+    Text("名前をタップすると、その人から順番に発信します。", style = MaterialTheme.typography.bodySmall)
+    if (startIndex > 0) {
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("auto_start_from")) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "開始位置：${targets[startIndex].name}（${startIndex + 1} 件目から・${runTargets.size} 件）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { startFromId = null }) { Text("最初から") }
             }
-            Text(t.excludedReason ?: "対象", style = MaterialTheme.typography.bodySmall, color = if (t.included) SmsColor else TestColor)
         }
     }
-    if (built.size > 50) Text("…ほか ${built.size - 50} 件", style = MaterialTheme.typography.bodySmall)
+    val pick: (AutomationPolicy.Target) -> Unit = { t -> if (t.included) startFromId = t.contactId }
+    built.take(PREVIEW_ROWS).forEach { t -> TargetRow(t, isStart = t.included && t.contactId == targets.getOrNull(startIndex)?.contactId, onClick = pick) }
+    if (built.size > PREVIEW_ROWS) {
+        OutlinedButton(onClick = { showAllTargets = true }, modifier = Modifier.fillMaxWidth().testTag("auto_show_all")) {
+            Text("全 ${built.size} 件を見る・開始する人を選ぶ（ほか ${built.size - PREVIEW_ROWS} 件）")
+        }
+    }
+    if (showAllTargets) {
+        AllTargetsDialog(
+            built = built,
+            startId = targets.getOrNull(startIndex)?.contactId,
+            onPick = { t -> pick(t); showAllTargets = false },
+            onDismiss = { showAllTargets = false },
+        )
+    }
     if (included.isEmpty()) {
         Text("対象がいません。電話帳の連絡先詳細で「連絡許可」にした人だけが対象になります。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = onOpenReview, modifier = Modifier.testTag("auto_open_review")) { Text("未確認の連絡先をまとめて確認して連絡許可にする") }
@@ -238,7 +263,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     } else {
         Button(
             onClick = { confirm = true },
-            enabled = targets.isNotEmpty(),
+            enabled = runTargets.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().testTag("auto_start"),
         ) { Text(if (settings.testMode) "確認して開始（テストモード）" else "確認して開始（実発信）") }
     }
@@ -256,9 +281,10 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
         ConfirmDialog(
             title = if (settings.testMode) "テストモードで開始します" else "実際に発信を開始します",
             body = buildString {
-                appendLine("対象：$title（${targets.size} 件）")
-                targets.take(5).forEach { appendLine("・${it.name} ${it.number}") }
-                if (targets.size > 5) appendLine("…ほか ${targets.size - 5} 件")
+                appendLine("対象：$title（${runTargets.size} 件）")
+                if (startIndex > 0) appendLine("開始位置：${runTargets.first().name}（${startIndex + 1} 件目から）")
+                runTargets.take(5).forEach { appendLine("・${it.name} ${it.number}") }
+                if (runTargets.size > 5) appendLine("…ほか ${runTargets.size - 5} 件")
                 appendLine("回線：${line?.label ?: "端末の既定"}")
                 appendLine("間隔：${settings.intervalSec} 秒（時間帯・1 日の上限なし）")
                 appendLine("不在時の SMS：${sms?.templateName ?: "送らない"}")
@@ -269,7 +295,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             onConfirm = {
                 confirm = false
                 container.settings.update { it.copy(lineId = lineId) }
-                val begin = { container.autoDial.start(title, targets, line, sms, groupId = source.takeIf { it > 0 }) }
+                val begin = { container.autoDial.start(title, runTargets, line, sms, groupId = source.takeIf { it > 0 }) }
                 // 機能スイッチ「指紋・顔認証」がオンなら、実発信の前に本人確認（テストモードでは不要）
                 if (!settings.testMode && settings.features.biometric) {
                     val why = BiometricGate.availability(context)
@@ -394,5 +420,74 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
             modifier = Modifier.fillMaxWidth().testTag("auto_stop"),
         ) { Text("停止") }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** 開始前の対象一覧に最初に出す件数（残りは「全件を見る」で選ぶ）。 */
+private const val PREVIEW_ROWS = 30
+
+@Composable
+private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (AutomationPolicy.Target) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = t.included) { onClick(t) }
+            .padding(vertical = 4.dp)
+            .testTag("target_${t.name}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text((if (isStart) "▶ " else "") + t.name, style = MaterialTheme.typography.bodyMedium, color = if (isStart) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            Text(t.number + if (t.email.isNotBlank()) "  ${t.email}" else "", style = MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            if (isStart) "ここから" else t.excludedReason ?: "対象",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isStart) MaterialTheme.colorScheme.primary else if (t.included) SmsColor else TestColor,
+        )
+    }
+}
+
+/** 対象の全件（5000 件でも）をスクロールで見て、開始する人を選ぶ画面（2026-12-02 ユーザー要望）。 */
+@Composable
+private fun AllTargetsDialog(
+    built: List<AutomationPolicy.Target>,
+    startId: Long?,
+    onPick: (AutomationPolicy.Target) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val shown = remember(built, query) {
+        val q = query.trim()
+        if (q.isEmpty()) built.withIndex().toList()
+        else built.withIndex().filter { (_, t) -> t.name.contains(q, ignoreCase = true) || com.dendentel.app.contacts.ContactMerger.normalize(t.number).contains(com.dendentel.app.contacts.ContactMerger.normalize(q).ifEmpty { "\u0000" }) }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("開始する人を選ぶ（全 ${built.size} 件）", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("閉じる") }
+                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("名前・番号で探す") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("all_targets_search"),
+                )
+                Text("タップした人から順番に発信します（除外の人は選べません）。", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("all_targets_list")) {
+                    items(shown.size, key = { shown[it].index }) { i ->
+                        val (n, t) = shown[i]
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${n + 1}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(end = 8.dp))
+                            Column(Modifier.weight(1f)) { TargetRow(t, isStart = t.included && t.contactId == startId, onClick = onPick) }
+                        }
+                        androidx.compose.material3.HorizontalDivider()
+                    }
+                }
+            }
+        }
     }
 }

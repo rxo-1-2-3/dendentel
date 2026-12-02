@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -252,6 +253,40 @@ fun <T> PickerDropdown(
     enabled: Boolean = true,
 ) {
     var open by remember { mutableStateOf(false) }
+    // 項目が多い（一括登録の 100 件ずつのグループ 50 個など）ときは、全部をスクロールで選べる一覧の画面にする（2026-12-02 実機報告）
+    if (items.size > LIST_DIALOG_THRESHOLD) {
+        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = modifier) {
+            Text("$label ▼", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (open) {
+            AlertDialog(
+                onDismissRequest = { open = false },
+                title = { Text("選んでください（${items.size} 件）") },
+                text = {
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 480.dp).testTag("picker_list")) {
+                        items(items.size) { i ->
+                            val (value, text) = items[i]
+                            Text(
+                                (if (isChecked(value)) "✓ " else "　 ") + text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onPick(value)
+                                        if (closeOnPick) open = false
+                                    }
+                                    .padding(vertical = 12.dp)
+                                    .testTag(itemTagPrefix + text),
+                            )
+                            androidx.compose.material3.HorizontalDivider()
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { open = false }) { Text("閉じる") } },
+            )
+        }
+        return
+    }
     Box(modifier) {
         OutlinedButton(onClick = { open = true }, enabled = enabled) {
             Text("$label ▼", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -282,3 +317,6 @@ fun Context.openOverlaySettings() {
         openAppDetails()
     }
 }
+
+/** これより多い選択肢は、ドロップダウンではなく一覧の画面で選ぶ。 */
+private const val LIST_DIALOG_THRESHOLD = 12
