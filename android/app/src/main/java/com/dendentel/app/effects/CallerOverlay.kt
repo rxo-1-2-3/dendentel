@@ -99,7 +99,15 @@ class CallerOverlay(
         runCatching {
             val wm = context.getSystemService(WindowManager::class.java)
             fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
-            fun text(s: String, sp: Float, bold: Boolean = false, color: Int = Color.WHITE) = TextView(context).apply {
+            // 画面の色（ライト／ダーク・v0.7.3）に合わせる
+            val systemDark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val dark = settings.current.themeMode.isDark(systemDark)
+            val main = if (dark) Color.WHITE else Color.rgb(33, 33, 33)
+            val sub = if (dark) Color.rgb(200, 200, 200) else Color.rgb(90, 90, 90)
+            val hint = if (dark) Color.rgb(170, 170, 170) else Color.rgb(120, 120, 120)
+            val accent = if (dark) Color.rgb(255, 224, 150) else Color.rgb(140, 90, 0)
+            fun text(s: String, sp: Float, bold: Boolean = false, color: Int = main) = TextView(context).apply {
                 this.text = s
                 setTextColor(color)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
@@ -120,15 +128,16 @@ class CallerOverlay(
                 setPadding(dp(16), dp(10), dp(12), dp(12))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(16).toFloat()
-                    setColor(Color.argb(235, 33, 33, 33))
+                    setColor(if (dark) Color.argb(235, 33, 33, 33) else Color.argb(245, 255, 255, 255))
+                    if (!dark) setStroke(dp(1), Color.rgb(200, 200, 200))
                 }
-                addView(text(info.title, 12f, color = Color.rgb(200, 200, 200)))
+                addView(text(info.title, 12f, color = sub))
                 addView(header)
                 if (info.company.isNotBlank()) addView(text(info.company, 16f))
                 addView(text(info.number, 16f))
-                if (info.email.isNotBlank()) addView(text("✉ " + info.email, 14f, color = Color.rgb(220, 220, 220)))
-                if (info.note.isNotBlank()) addView(text(info.note, 13f, color = Color.rgb(255, 224, 150)))
-                addView(text("タップでメモ／上下に動かせます", 11f, color = Color.rgb(170, 170, 170)))
+                if (info.email.isNotBlank()) addView(text("✉ " + info.email, 14f, color = sub))
+                if (info.note.isNotBlank()) addView(text(info.note, 13f, color = accent))
+                addView(text("タップでメモ／上下に動かせます", 11f, color = hint))
             }
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,

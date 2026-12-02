@@ -355,6 +355,19 @@ private fun SettingsSection(container: AppContainer) {
     }
     Text("初期値は実発信モードです（ユーザー指示 D-009）。発信・送信の前に毎回確認画面が出ます。試しに動かすだけのときはテストモードにしてください。", style = MaterialTheme.typography.bodySmall)
 
+    SectionTitle("画面の色")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.dendentel.app.settings.ThemeMode.entries.forEach { m ->
+            FilterChip(
+                selected = settings.themeMode == m,
+                onClick = { container.settings.update { it.copy(themeMode = m) } },
+                label = { Text(m.label) },
+                modifier = Modifier.testTag("theme_${m.name}"),
+            )
+        }
+    }
+    Text("ダークにすると、アプリ全体と通話中の名前の小窓が暗い色になります。「端末に合わせる」は端末のダークモードの設定に従います。", style = MaterialTheme.typography.bodySmall)
+
     SectionTitle("自動発信の条件（暫定値・未承認 AP-06）")
     NumberField("発信間隔（秒）", settings.intervalSec) { v -> container.settings.update { it.copy(intervalSec = v) } }
     NumberField("SMS の日次上限（件）", settings.dailySmsLimit) { v -> container.settings.update { it.copy(dailySmsLimit = v) } }

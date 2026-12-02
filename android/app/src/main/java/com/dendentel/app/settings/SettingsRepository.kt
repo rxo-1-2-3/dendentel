@@ -18,7 +18,24 @@ data class AppSettings(
     val lineId: String? = null,
     /** 機能スイッチ（2026-11-30 ユーザー要望：動作に必須でない権限はアプリ内でオフにできる）。オフの機能はその権限を使わない。 */
     val features: Features = Features(),
+    /** 画面の色（2026-12-02 ユーザー要望 v0.7.3）：端末に合わせる／ライト／ダーク。通話中の小窓にも使う。 */
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
 )
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("端末に合わせる"), LIGHT("ライト"), DARK("ダーク");
+
+    /** 実際にダークにするか。systemDark は端末がダークモードかどうか。 */
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+
+    companion object {
+        fun parse(s: String?): ThemeMode = entries.firstOrNull { it.name == s } ?: SYSTEM
+    }
+}
 
 /**
  * 必須でない権限を使う機能のオン／オフ。オフにすると、その機能を止め、権限を使わない。
@@ -65,6 +82,7 @@ class SettingsRepository(context: Context) {
                 biometric = prefs.getBoolean("f_biometric", d.features.biometric),
                 callerOverlay = prefs.getBoolean("f_callerOverlay", d.features.callerOverlay),
             ),
+            themeMode = ThemeMode.parse(prefs.getString("themeMode", null)),
         )
     }
 
@@ -86,6 +104,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("f_wakeLock", s.features.wakeLock)
             .putBoolean("f_biometric", s.features.biometric)
             .putBoolean("f_callerOverlay", s.features.callerOverlay)
+            .putString("themeMode", s.themeMode.name)
             .apply()
         _state.value = s
     }

@@ -40,10 +40,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
+/** いまダーク表示かどうか（設定「画面の色」と端末の設定から決まる）。 */
+val LocalDarkTheme = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** アプリ全体の配色。設定の「画面の色」（端末に合わせる／ライト／ダーク・v0.7.3）に従う。 */
 @Composable
-fun DendentelTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-    MaterialTheme(colorScheme = scheme, content = content)
+fun DendentelTheme(mode: com.dendentel.app.settings.ThemeMode = com.dendentel.app.settings.ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+    val dark = mode.isDark(isSystemInDarkTheme())
+    val scheme = if (dark) darkColorScheme() else lightColorScheme()
+    androidx.compose.runtime.CompositionLocalProvider(LocalDarkTheme provides dark) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }
 
 fun Context.hasPermission(permission: String) =
@@ -167,7 +174,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun Badge(text: String, color: Color) {
     Text(
         text,
-        color = Color.White,
+        color = if (LocalDarkTheme.current) Color(0xFF1B1B1B) else Color.White,
         style = MaterialTheme.typography.labelSmall,
         modifier = Modifier
             .background(color, RoundedCornerShape(6.dp))
@@ -175,11 +182,12 @@ fun Badge(text: String, color: Color) {
     )
 }
 
-val TestColor = Color(0xFF6D6D6D)
-val SmsColor = Color(0xFF1E7D32)
-val CallColor = Color(0xFF1565C0)
-val WarnColor = Color(0xFFC62828)
-val UnknownColor = Color(0xFF8D6E00)
+// 文字・バッジの色。ダーク表示では暗い背景でも読める明るい色にする（v0.7.3）
+val TestColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFB0B0B0) else Color(0xFF6D6D6D)
+val SmsColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFF81C784) else Color(0xFF1E7D32)
+val CallColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFF90CAF9) else Color(0xFF1565C0)
+val WarnColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFEF9A9A) else Color(0xFFC62828)
+val UnknownColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFFFD54F) else Color(0xFF8D6E00)
 
 @Composable
 fun ModeBanner(testMode: Boolean) {
