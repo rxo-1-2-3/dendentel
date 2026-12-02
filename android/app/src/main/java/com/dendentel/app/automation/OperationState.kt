@@ -7,6 +7,7 @@ import com.dendentel.app.data.AppDatabase
 import com.dendentel.app.data.CallEvent
 import com.dendentel.app.data.CallMethod
 import com.dendentel.app.data.CallResult
+import com.dendentel.app.data.ensureAppointment
 import com.dendentel.app.lines.LineRepository
 import com.dendentel.app.messaging.MessageService
 import com.dendentel.app.settings.SettingsRepository
@@ -291,7 +292,9 @@ class AutoDialController(
             val duration = if (!s.testMode) CallLogReader.lastOutgoingDuration(context, s.callStartedAt) else null
             s.currentEventId?.let { id ->
                 db.calls().get(id)?.let { e ->
-                    db.calls().update(e.copy(result = result, endedAt = now(), memo = memo.trim(), durationSec = duration))
+                    val updated = e.copy(result = result, endedAt = now(), memo = memo.trim(), durationSec = duration)
+                    db.calls().update(updated)
+                    if (result == CallResult.APPOINTMENT) runCatching { db.ensureAppointment(updated, target.company) }
                 }
             }
             val done = s.copy(completed = s.completed + 1)

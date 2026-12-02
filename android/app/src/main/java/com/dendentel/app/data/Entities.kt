@@ -100,6 +100,8 @@ object CallResult {
     const val FAILED = "FAILED"
     const val UNKNOWN = "UNKNOWN"
     const val CANCELLED = "CANCELLED"
+    /** アポイントが取れた（応答ありに含める）。履歴の「アポイント」に顧客情報と詳細メモを残す。 */
+    const val APPOINTMENT = "APPOINTMENT"
     /** ダイヤル画面を開いただけ（実際に発信したかはアプリでは分からない） */
     const val DIALER_OPENED = "DIALER_OPENED"
 }
@@ -156,4 +158,32 @@ data class ImportRecord(
     val rawContactId: Long,
     val displayName: String,
     val createdAt: Long,
+)
+
+/**
+ * アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。
+ * アプリの中だけに保存する（端末の電話帳は変更しない）。
+ */
+@Entity(tableName = "appointments", indices = [androidx.room.Index(value = ["callEventId"], unique = true)])
+data class Appointment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** もとになった通話記録（手で追加したときは null）。 */
+    val callEventId: Long? = null,
+    val contactId: Long? = null,
+    val name: String,
+    val number: String,
+    val company: String = "",
+    /** 担当者・部署・役職など */
+    val person: String = "",
+    val email: String = "",
+    val address: String = "",
+    /** アポイントの日時（自由入力。例：12/05 14:00） */
+    val scheduledAt: String = "",
+    /** 場所・方法（訪問・オンラインなど） */
+    val place: String = "",
+    /** 詳細メモ */
+    val detail: String = "",
+    val groupName: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
 )

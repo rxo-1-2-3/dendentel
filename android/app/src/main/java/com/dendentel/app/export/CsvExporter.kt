@@ -54,6 +54,7 @@ object CsvExporter {
     fun resultLabel(r: String) = when (r) {
         CallResult.PENDING -> "記録中"
         CallResult.ANSWERED -> "応答"
+        CallResult.APPOINTMENT -> "アポイント"
         CallResult.NO_ANSWER -> "不在"
         CallResult.BUSY -> "話中"
         CallResult.REJECTED -> "拒否"
@@ -116,7 +117,7 @@ object CsvExporter {
             directCalls = day.count { it.method == CallMethod.CALL },
             dialCalls = day.count { it.method == CallMethod.DIAL },
             testCalls = day.count { it.method == CallMethod.TEST },
-            answered = count(CallResult.ANSWERED),
+            answered = count(CallResult.ANSWERED) + count(CallResult.APPOINTMENT), // アポイントも応答あり
             noAnswer = count(CallResult.NO_ANSWER),
             busy = count(CallResult.BUSY),
             rejected = count(CallResult.REJECTED),

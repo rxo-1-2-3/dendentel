@@ -34,9 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
+import com.dendentel.app.data.Appointment
 import com.dendentel.app.data.CallEvent
+import com.dendentel.app.data.ensureAppointment
 import com.dendentel.app.data.CallMethod
 import com.dendentel.app.data.CallResult
 import com.dendentel.app.data.MessageMethod
@@ -61,7 +64,10 @@ fun HistoryScreen(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val calls by remember { container.db.calls().observeRecent(300) }.collectAsState(initial = emptyList())
     val msgs by remember { container.db.messages().observeRecent(300) }.collectAsState(initial = emptyList())
-    var showMessages by remember { mutableStateOf(false) }
+    // 0：発着信、1：メッセージ、2：アポイント
+    var tab by remember { mutableStateOf(0) }
+    val appointments by remember { container.db.appointments().observeAll() }.collectAsState(initial = emptyList())
+    var openAppointment by remember { mutableStateOf<Appointment?>(null) }
     var editing by remember { mutableStateOf<CallEvent?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var pendingCsv by remember { mutableStateOf<String?>(null) }
@@ -124,11 +130,12 @@ fun HistoryScreen(container: AppContainer) {
             Text("保存先は端末の画面で選びます。個人情報を含むため、共有先に注意してください。", style = MaterialTheme.typography.bodySmall)
             info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                FilterChip(selected = !showMessages, onClick = { showMessages = false }, label = { Text("発着信") })
-                FilterChip(selected = showMessages, onClick = { showMessages = true }, label = { Text("メッセージ") })
+                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("発着信") })
+                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("メッセージ") })
+                FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("アポイント（${appointments.size}）") }, modifier = Modifier.testTag("history_appointments"))
             }
         }
-        if (!showMessages) {
+        if (tab == 0) {
             if (calls.isEmpty()) Text("記録はまだありません。", Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxSize()) {
                 items(calls, key = { it.id }) { e ->
@@ -144,13 +151,14 @@ fun HistoryScreen(container: AppContainer) {
                                 color = if (e.result == CallResult.UNKNOWN || e.result == CallResult.PENDING) UnknownColor else MaterialTheme.colorScheme.onSurface)
                         }
                         Text("${e.contactName}  ${e.number}", style = MaterialTheme.typography.bodyMedium)
+                        if (e.result == CallResult.APPOINTMENT) Text("★ アポイント（「アポイント」で詳細を入力できます）", style = MaterialTheme.typography.bodySmall, color = SmsColor)
                         groupLabel(e)?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                         if (e.memo.isNotBlank()) Text("メモ：${e.memo}", style = MaterialTheme.typography.bodySmall)
                     }
                     HorizontalDivider()
                 }
             }
-        } else {
+        } else if (tab == 1) {
             if (msgs.isEmpty()) Text("記録はまだありません。", Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxSize()) {
                 items(msgs, key = { it.id }) { m ->
@@ -178,7 +186,50 @@ fun HistoryScreen(container: AppContainer) {
                     HorizontalDivider()
                 }
             }
+        } else {
+            // アポイントのお客さん：名前などの詳細を一覧に出し、タップで情報と詳細メモを入力する
+            if (appointments.isEmpty()) {
+                Text("アポイントの記録はまだありません。自動発信の通話結果で「アポイント」を選ぶと、ここに載ります。", Modifier.padding(16.dp))
+            }
+            LazyColumn(Modifier.fillMaxSize().testTag("appointment_list")) {
+                items(appointments, key = { it.id }) { a ->
+                    Column(Modifier.fillMaxWidth().clickable { openAppointment = a }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Badge("アポイント", SmsColor)
+                            Text(fmt(a.createdAt), style = MaterialTheme.typography.bodySmall)
+                            if (a.scheduledAt.isNotBlank()) Text("予定：${a.scheduledAt}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(a.name + if (a.company.isNotBlank()) "（${a.company}）" else "", style = MaterialTheme.typography.titleMedium)
+                        Text(a.number, style = MaterialTheme.typography.bodyMedium)
+                        if (a.person.isNotBlank()) Text("担当：${a.person}", style = MaterialTheme.typography.bodySmall)
+                        if (a.place.isNotBlank()) Text("場所・方法：${a.place}", style = MaterialTheme.typography.bodySmall)
+                        a.groupName?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                        if (a.detail.isNotBlank()) Text("メモ：${a.detail}", style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                    }
+                    HorizontalDivider()
+                }
+            }
         }
+    }
+
+    openAppointment?.let { a ->
+        val contact = a.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id } }
+        val info = contact?.let { c ->
+            "電話帳：${c.displayName}" + (if (c.company.isNotBlank()) "（${c.company}）" else "") + "\n" + c.phoneNumbers.joinToString("  ")
+        }
+        AppointmentEditor(
+            appointment = a,
+            contactInfo = info,
+            onSave = { updated ->
+                openAppointment = null
+                scope.launch { container.db.appointments().update(updated) }
+            },
+            onDelete = {
+                openAppointment = null
+                scope.launch { container.db.appointments().delete(a.id) }
+            },
+            onDismiss = { openAppointment = null },
+        )
     }
 
     editing?.let { e ->
@@ -194,11 +245,18 @@ fun HistoryScreen(container: AppContainer) {
                     OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ") })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf(
-                            CallResult.ANSWERED, CallResult.NO_ANSWER, CallResult.BUSY,
+                            CallResult.APPOINTMENT, CallResult.ANSWERED, CallResult.NO_ANSWER, CallResult.BUSY,
                             CallResult.REJECTED, CallResult.FAILED, CallResult.UNKNOWN,
                         ).forEach { r ->
                             TextButton(onClick = {
-                                scope.launch { container.db.calls().update(e.copy(result = r, memo = memo, endedAt = e.endedAt ?: System.currentTimeMillis())) }
+                                scope.launch {
+                                    val updated = e.copy(result = r, memo = memo, endedAt = e.endedAt ?: System.currentTimeMillis())
+                                    container.db.calls().update(updated)
+                                    if (r == CallResult.APPOINTMENT) {
+                                        val company = e.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id }?.company }.orEmpty()
+                                        container.db.ensureAppointment(updated, company)
+                                    }
+                                }
                                 editing = null
                             }) { Text(CsvExporter.resultLabel(r)) }
                         }

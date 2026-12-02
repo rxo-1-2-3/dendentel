@@ -288,6 +288,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 Text("回線がつながっても、人が応答したとは限りません。実際の結果を選んでください。", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
+                        CallResult.APPOINTMENT to "アポイント",
                         CallResult.ANSWERED to "応答",
                         CallResult.NO_ANSWER to "不在",
                         CallResult.BUSY to "話中",

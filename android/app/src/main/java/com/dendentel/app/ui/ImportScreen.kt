@@ -131,107 +131,117 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        TextButton(onClick = onClose, enabled = !busy) { Text("← 電話帳に戻る") }
-        Text("連絡先の一括登録（CSV / Excel）", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "一括登録した連絡先は、この端末の中だけに保存します。Google などのアカウントには保存しません。",
-            style = MaterialTheme.typography.bodySmall,
-            color = SmsColor,
-        )
-        if (cloudDefault != null) {
+    // 画面全体を 1 つのスクロールにする（確認カードが長いと下が切れて操作できなかったため・2026-12-02 実機報告）
+    val header: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth()) {
+            TextButton(onClick = onClose, enabled = !busy) { Text("← 電話帳に戻る") }
+            Text("連絡先の一括登録（CSV / Excel）", style = MaterialTheme.typography.titleLarge)
             Text(
-                "注意：この端末の「新しい連絡先の保存先」は $cloudDefault になっています。端末内への登録が断られた場合は、" +
-                    "保存先を「この端末」に変えてからもう一度お試しください。また、Google の「デバイスの連絡先をバックアップと同期」がオンだと、" +
-                    "端末内の連絡先も Google に移されることがあります。",
+                "一括登録した連絡先は、この端末の中だけに保存します。Google などのアカウントには保存しません。",
                 style = MaterialTheme.typography.bodySmall,
-                color = WarnColor,
+                color = SmsColor,
             )
-            TextButton(onClick = { context.openDefaultContactsAccountSettings() }) { Text("保存先の設定を開く") }
-        }
-        Text(
-            "1 行目を見出し（名前・フリガナ・会社・部署・電話番号・メール・住所・メモ・グループ・タグ）にしてください。" +
-                "電話番号の列はいくつあっても構いません。登録前に内容を確認できます。",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Button(
-                onClick = {
-                    picker.launch(
-                        arrayOf(
-                            "text/csv", "text/comma-separated-values", "text/plain", "text/tab-separated-values",
-                            "application/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            "application/vnd.ms-excel", "application/octet-stream",
-                        )
-                    )
-                },
-                enabled = !busy,
-                modifier = Modifier.testTag("import_pick"),
-            ) { Text("ファイルを選ぶ") }
-            OutlinedButton(onClick = { sampleText = ImportPlanner.sampleCsv(); sampleSaver.launch("連絡先_見本.csv") }) { Text("見本 CSV を保存") }
-        }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-
-        val p = plan
-        if (p != null) {
-            Spacer(Modifier.height(8.dp))
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(fileInfo, style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        if (p.headerDetected) "見出し：" + p.columns.joinToString("、") { (f, h) -> "$h→${f.label}" }
-                        else "見出しが見つからないため、1 列目＝名前、2 列目＝電話番号、3 列目＝会社として読みました",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    LabeledRow("新規登録", "${p.count(Status.NEW)} 件")
-                    LabeledRow("既存と重複（登録しない）", "${p.count(Status.DUPLICATE_EXISTING)} 件")
-                    LabeledRow("ファイル内で重複（登録しない）", "${p.count(Status.DUPLICATE_IN_FILE)} 件")
-                    LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
-                    if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
-                    if (p.truncated) Text("${ImportPlanner.MAX_ROWS} 行を超える分は読み込んでいません。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = groupName,
-                        onValueChange = { groupName = it.take(com.dendentel.app.importer.ImportGrouping.MAX_NAME) },
-                        label = { Text("グループ名（100 件ずつのグループの名前）") },
-                        placeholder = { Text("空なら「一括 12/02 09:15」のように日時") },
-                        singleLine = true,
-                        enabled = progress < 0,
-                        modifier = Modifier.fillMaxWidth().testTag("import_group_name"),
-                    )
-                    Text(
-                        "登録した順に 100 件ずつ「${groupName.trim().ifEmpty { "一括 (日時)" }} 0001〜0100」「… 0101〜0200」のグループに分けます。名前はあとから管理タブで変えられます。",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = allowConsent, onCheckedChange = { allowConsent = it }, enabled = progress < 0, modifier = Modifier.testTag("import_allow_consent"))
-                        Text("連絡許可ありで登録する（自動発信の対象にする）", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text(
-                        if (allowConsent) "相手から電話・SMS の許可を得ている名簿の場合だけ選んでください。「拒否」に設定した連絡先は変わりません。"
-                        else "連絡許可は「未確認」で登録されます（自動発信の対象にはなりません）。あとから「これまでの一括登録」やグループでまとめて許可できます。",
-                        color = if (allowConsent) WarnColor else MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+            if (cloudDefault != null) {
+                Text(
+                    "注意：この端末の「新しい連絡先の保存先」は $cloudDefault になっています。端末内への登録が断られた場合は、" +
+                        "保存先を「この端末」に変えてからもう一度お試しください。また、Google の「デバイスの連絡先をバックアップと同期」がオンだと、" +
+                        "端末内の連絡先も Google に移されることがあります。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WarnColor,
+                )
+                TextButton(onClick = { context.openDefaultContactsAccountSettings() }) { Text("保存先の設定を開く") }
             }
-            if (progress >= 0) {
-                Text("登録中… $progress / ${p.toImport.size}（終わるまでこの画面のままお待ちください）", modifier = Modifier.testTag("import_progress"))
-                LinearProgressIndicator(progress = { if (p.toImport.isEmpty()) 1f else progress.toFloat() / p.toImport.size }, modifier = Modifier.fillMaxWidth())
-            } else {
+            Text(
+                "1 行目を見出し（名前・フリガナ・会社・部署・電話番号・メール・住所・メモ・グループ・タグ）にしてください。" +
+                    "電話番号の列はいくつあっても構いません。登録前に内容を確認できます。",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(
                     onClick = {
-                        if (!container.importer.hasPermission()) request(arrayOf(Manifest.permission.WRITE_CONTACTS)) else confirming = true
+                        picker.launch(
+                            arrayOf(
+                                "text/csv", "text/comma-separated-values", "text/plain", "text/tab-separated-values",
+                                "application/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                "application/vnd.ms-excel", "application/octet-stream",
+                            )
+                        )
                     },
-                    enabled = p.toImport.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("import_confirm"),
-                ) { Text(if (container.importer.hasPermission()) "${p.toImport.size} 件を電話帳に登録…" else "連絡先の書き込みを許可する") }
+                    enabled = !busy,
+                    modifier = Modifier.testTag("import_pick"),
+                ) { Text("ファイルを選ぶ") }
+                OutlinedButton(onClick = { sampleText = ImportPlanner.sampleCsv(); sampleSaver.launch("連絡先_見本.csv") }) { Text("見本 CSV を保存") }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("すべて") })
-                Status.entries.forEach { s -> FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text(s.label.substringBefore("（")) }) }
-            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        val p = plan
+        if (p != null) {
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                item(key = "header") { header() }
+                item(key = "plan") {
+                    Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(8.dp))
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(fileInfo, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (p.headerDetected) "見出し：" + p.columns.joinToString("、") { (f, h) -> "$h→${f.label}" }
+                                else "見出しが見つからないため、1 列目＝名前、2 列目＝電話番号、3 列目＝会社として読みました",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            LabeledRow("新規登録", "${p.count(Status.NEW)} 件")
+                            LabeledRow("既存と重複（登録しない）", "${p.count(Status.DUPLICATE_EXISTING)} 件")
+                            LabeledRow("ファイル内で重複（登録しない）", "${p.count(Status.DUPLICATE_IN_FILE)} 件")
+                            LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
+                            if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
+                            if (p.truncated) Text("${ImportPlanner.MAX_ROWS} 行を超える分は読み込んでいません。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(
+                                value = groupName,
+                                onValueChange = { groupName = it.take(com.dendentel.app.importer.ImportGrouping.MAX_NAME) },
+                                label = { Text("グループ名（100 件ずつのグループの名前）") },
+                                placeholder = { Text("空なら「一括 12/02 09:15」のように日時") },
+                                singleLine = true,
+                                enabled = progress < 0,
+                                modifier = Modifier.fillMaxWidth().testTag("import_group_name"),
+                            )
+                            Text(
+                                "登録した順に 100 件ずつ「${groupName.trim().ifEmpty { "一括 (日時)" }} 0001〜0100」「… 0101〜0200」のグループに分けます。名前はあとから管理タブで変えられます。",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = allowConsent, onCheckedChange = { allowConsent = it }, enabled = progress < 0, modifier = Modifier.testTag("import_allow_consent"))
+                                Text("連絡許可ありで登録する（自動発信の対象にする）", style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Text(
+                                if (allowConsent) "相手から電話・SMS の許可を得ている名簿の場合だけ選んでください。「拒否」に設定した連絡先は変わりません。"
+                                else "連絡許可は「未確認」で登録されます（自動発信の対象にはなりません）。あとから「これまでの一括登録」やグループでまとめて許可できます。",
+                                color = if (allowConsent) WarnColor else MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    if (progress >= 0) {
+                        Text("登録中… $progress / ${p.toImport.size}（終わるまでこの画面のままお待ちください）", modifier = Modifier.testTag("import_progress"))
+                        LinearProgressIndicator(progress = { if (p.toImport.isEmpty()) 1f else progress.toFloat() / p.toImport.size }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        Button(
+                            onClick = {
+                                if (!container.importer.hasPermission()) request(arrayOf(Manifest.permission.WRITE_CONTACTS)) else confirming = true
+                            },
+                            enabled = p.toImport.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("import_confirm"),
+                        ) { Text(if (container.importer.hasPermission()) "${p.toImport.size} 件を電話帳に登録…" else "連絡先の書き込みを許可する") }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("すべて") })
+                        Status.entries.forEach { s -> FilterChip(selected = filter == s, onClick = { filter = s }, label = { Text(s.label.substringBefore("（")) }) }
+                    }
+                    }
+                }
                 items(p.rows.filter { filter == null || it.status == filter }, key = { it.rowNumber }) { r ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -252,6 +262,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
             }
         } else {
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                header()
                 SectionTitle("これまでの一括登録")
                 if (batches.isEmpty()) {
                     Text(

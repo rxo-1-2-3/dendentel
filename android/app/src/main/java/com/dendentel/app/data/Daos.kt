@@ -148,3 +148,21 @@ interface ImportDao {
 }
 
 data class ImportBatchSummary(val batchId: String, val createdAt: Long, val count: Int)
+
+@Dao
+interface AppointmentDao {
+    @Query("SELECT * FROM appointments ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<Appointment>>
+
+    @Query("SELECT * FROM appointments WHERE callEventId = :callEventId")
+    suspend fun byCall(callEventId: Long): Appointment?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(a: Appointment): Long
+
+    @Update
+    suspend fun update(a: Appointment)
+
+    @Query("DELETE FROM appointments WHERE id = :id")
+    suspend fun delete(id: Long)
+}

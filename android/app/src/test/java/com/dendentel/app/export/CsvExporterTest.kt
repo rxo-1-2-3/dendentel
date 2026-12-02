@@ -62,4 +62,13 @@ class CsvExporterTest {
         assertTrue(lines[1].endsWith(",\"\"")) // 着信数が取得できない日は空欄
         assertTrue(lines[2].endsWith(",\"4\""))
     }
+
+    @Test
+    fun appointmentCountsAsAnsweredAndHasLabel() {
+        val day = LocalDate.of(2026, 12, 2)
+        val (from, _) = DayRange.of(day)
+        val s = CsvExporter.summarize(day, listOf(event("x", from, result = CallResult.APPOINTMENT), event("y", from + 1)), incoming = null)
+        assertEquals(2, s.answered)
+        assertEquals("アポイント", CsvExporter.resultLabel(CallResult.APPOINTMENT))
+    }
 }
