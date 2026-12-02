@@ -187,3 +187,25 @@ data class Appointment(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )
+
+/**
+ * アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。
+ * 端末の電話帳・Google には保存しないので、他のアプリからは見えない。
+ * 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。
+ */
+@Entity(tableName = "app_contacts", indices = [androidx.room.Index(value = ["batchId"])])
+data class AppContact(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val batchId: String,
+    val name: String,
+    val furigana: String = "",
+    val company: String = "",
+    val department: String = "",
+    /** 電話番号（改行区切り） */
+    val phones: String = "",
+    /** メール（改行区切り） */
+    val emails: String = "",
+    val address: String = "",
+    val memo: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+)

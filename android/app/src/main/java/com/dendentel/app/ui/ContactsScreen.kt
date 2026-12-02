@@ -218,13 +218,15 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
             OutlinedButton(onClick = { save(meta.copy(favorite = !meta.favorite)) }) {
                 Text(if (meta.favorite) "★ お気に入り解除" else "☆ お気に入り")
             }
-            OutlinedButton(onClick = {
+            // アプリ内の連絡先（一括登録分・D-016）は端末の電話帳にないので、端末の編集画面は開かない
+            if (!contact.inApp) OutlinedButton(onClick = {
                 try {
                     val uri = ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.id)
                     context.startActivity(Intent(Intent.ACTION_EDIT, uri))
                 } catch (_: ActivityNotFoundException) { }
             }) { Text("端末の連絡先で編集") }
         }
+        if (contact.inApp) Text("アプリ内の連絡先（一括登録）：端末の電話帳には入っていません。", style = MaterialTheme.typography.bodySmall)
 
         SectionTitle("電話番号")
         if (contact.phoneNumbers.isEmpty()) Text("電話番号が登録されていません。")

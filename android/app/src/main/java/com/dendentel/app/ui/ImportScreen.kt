@@ -2,7 +2,6 @@
 
 package com.dendentel.app.ui
 
-import android.Manifest
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -75,12 +74,9 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     var groupName by remember { mutableStateOf("") }
     var regroupName by remember { mutableStateOf("") }
     val batches by remember { container.db.imports().observeBatches() }.collectAsState(initial = emptyList())
-    val request = rememberPermissionRequester { }
     var cleanupBusy by remember { mutableStateOf(false) }
     var undoProgress by remember { mutableIntStateOf(-1) }
     val busy = progress >= 0 || cleanupBusy || undoProgress >= 0
-    // 端末の「新しい連絡先の既定の保存先」がクラウドか（Android 16 以降のみ分かる）
-    val cloudDefault = remember { container.importer.cloudDefaultAccountName() }
 
     BackHandler(enabled = !busy) { onClose() }
 
@@ -137,20 +133,11 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
             TextButton(onClick = onClose, enabled = !busy) { Text("← 電話帳に戻る") }
             Text("連絡先の一括登録（CSV / Excel）", style = MaterialTheme.typography.titleLarge)
             Text(
-                "一括登録した連絡先は、この端末の中だけに保存します。Google などのアカウントには保存しません。",
+                "一括登録した連絡先は、このアプリの中だけに保存します（端末の電話帳・Google には保存しないので、他のアプリからは見えません。" +
+                    "着信したときに電話アプリに名前は出ません）。発信・グループ・履歴・連絡許可はこれまでどおり使えます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = SmsColor,
             )
-            if (cloudDefault != null) {
-                Text(
-                    "注意：この端末の「新しい連絡先の保存先」は $cloudDefault になっています。端末内への登録が断られた場合は、" +
-                        "保存先を「この端末」に変えてからもう一度お試しください。また、Google の「デバイスの連絡先をバックアップと同期」がオンだと、" +
-                        "端末内の連絡先も Google に移されることがあります。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = WarnColor,
-                )
-                TextButton(onClick = { context.openDefaultContactsAccountSettings() }) { Text("保存先の設定を開く") }
-            }
             Text(
                 "1 行目を見出し（名前・フリガナ・会社・部署・電話番号・メール・住所・メモ・グループ・タグ）にしてください。" +
                     "電話番号の列はいくつあっても構いません。登録前に内容を確認できます。",
@@ -230,11 +217,11 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     } else {
                         Button(
                             onClick = {
-                                if (!container.importer.hasPermission()) request(arrayOf(Manifest.permission.WRITE_CONTACTS)) else confirming = true
+                                confirming = true // アプリ内に保存するので連絡先の書き込み許可は不要（D-016）
                             },
                             enabled = p.toImport.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("import_confirm"),
-                        ) { Text(if (container.importer.hasPermission()) "${p.toImport.size} 件を電話帳に登録…" else "連絡先の書き込みを許可する") }
+                        ) { Text("${p.toImport.size} 件をアプリに登録…") }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("すべて") })
@@ -277,11 +264,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         TextButton(onClick = { consentTarget = b.batchId }, enabled = !busy, modifier = Modifier.testTag("import_consent")) { Text("連絡許可にする") }
                         TextButton(
                             onClick = {
-                                if (!container.importer.hasPermission() || !container.importer.canRead()) {
-                                    request(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS))
-                                } else {
-                                    undoTarget = b.batchId
-                                }
+                                // アプリ内の連絡先の取り消しは許可なしでできる。端末の電話帳に入れた古い一括登録分は、削除のときに許可を確かめる
+                                undoTarget = b.batchId
                             },
                             enabled = !busy,
                             modifier = Modifier.testTag("import_undo"),
@@ -304,10 +288,10 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
         val p = plan
         if (p != null) {
             ConfirmDialog(
-                title = "電話帳に登録します",
-                body = "${p.toImport.size} 件を端末の電話帳に新しく登録します。\n" +
+                title = "アプリに登録します",
+                body = "${p.toImport.size} 件をこのアプリの中に新しく登録します。\n" +
                     "重複・エラーの ${p.rows.size - p.toImport.size} 件は登録しません。\n" +
-                    "保存先：この端末の中だけ（Google などのアカウントには保存しません。保存できないときは何も登録せずに止めます）\n" +
+                    "保存先：このアプリの中だけ（端末の電話帳・Google には保存しません。他のアプリからは見えません）\n" +
                     "連絡許可：${if (allowConsent) "許可あり（自動発信の対象になります）" else "未確認（自動発信の対象外）"}\n" +
                     "グループ：100 件ずつ「${groupName.trim().ifEmpty { "一括 (日時)" }} 0001〜0100」…\n" +
                     "登録後も「これまでの一括登録」や「一括登録した連絡先を削除」から削除できます。\n" +
@@ -320,7 +304,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         try {
                             val r = container.importer.import(p.toImport, consentAllowed = allowConsent, groupName = groupName) { n -> progress = n }
                             plan = null
-                            info = "${r.created} 件をこの端末の中に登録しました。" +
+                            info = "${r.created} 件をこのアプリの中に登録しました。" +
                                 (if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else "") +
                                 (if (r.groups > 0) "\n登録した順に 100 件ずつ ${r.groups} 個のグループに分けました（自動発信・管理タブで選べます）。" else "")
                             error = r.error
@@ -389,8 +373,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     groupTarget = null
                     container.scope.launch {
                         info = try {
-                            if (!container.importer.canRead()) "連絡先の読み取りの許可が必要です。"
-                            else "${container.importer.groupBatch(id, name)} 個のグループに分けました（自動発信・管理タブで選べます）。"
+                            "${container.importer.groupBatch(id, name)} 個のグループに分けました（自動発信・管理タブで選べます）。"
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {

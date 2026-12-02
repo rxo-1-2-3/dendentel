@@ -18,8 +18,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AuditEvent::class,
         ImportRecord::class,
         Appointment::class,
+        AppContact::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,6 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun audit(): AuditDao
     abstract fun imports(): ImportDao
     abstract fun appointments(): AppointmentDao
+    abstract fun appContacts(): AppContactDao
 
     companion object {
         /** v1 → v2：一括登録の取り消し用テーブルを追加（既存データは保持）。 */
@@ -66,13 +68,26 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 → v5：アプリの中だけに保存する連絡先の表を追加（既存データは保持）。 */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `app_contacts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`batchId` TEXT NOT NULL, `name` TEXT NOT NULL, `furigana` TEXT NOT NULL, `company` TEXT NOT NULL, " +
+                        "`department` TEXT NOT NULL, `phones` TEXT NOT NULL, `emails` TEXT NOT NULL, `address` TEXT NOT NULL, " +
+                        "`memo` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_contacts_batchId` ON `app_contacts` (`batchId`)")
+            }
+        }
+
         fun create(context: Context, inMemory: Boolean = false): AppDatabase {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, "dendentel.db")
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
         }
     }
 }

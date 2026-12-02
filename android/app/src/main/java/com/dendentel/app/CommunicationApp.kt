@@ -22,7 +22,9 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val db = AppDatabase.create(appContext, inMemoryDb)
     val settings = SettingsRepository(appContext)
-    val contacts = ContactsStore(ContactsRepository(appContext.contentResolver))
+    val contacts = ContactsStore(ContactsRepository(appContext.contentResolver)) {
+        db.appContacts().all().map(com.dendentel.app.contacts.AppContacts::toContact)
+    }
     val lines = LineRepository(appContext, showNumbers = { settings.current.features.phoneNumbers })
     val callMonitor = CallStateMonitor(appContext)
     val audit = AuditLogger(db.audit())

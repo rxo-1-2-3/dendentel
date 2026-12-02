@@ -42,6 +42,9 @@ interface GroupDao {
 
     @Query("DELETE FROM group_members WHERE groupId = :groupId AND contactId = :contactId")
     suspend fun removeMember(groupId: Long, contactId: Long)
+
+    @Query("DELETE FROM group_members WHERE contactId IN (:contactIds)")
+    suspend fun removeContacts(contactIds: List<Long>)
 }
 
 @Dao
@@ -57,6 +60,9 @@ interface ContactMetaDao {
 
     @Upsert
     suspend fun upsert(meta: ContactMeta)
+
+    @Query("DELETE FROM contact_meta WHERE contactId IN (:contactIds)")
+    suspend fun deleteContacts(contactIds: List<Long>)
 }
 
 @Dao
@@ -165,4 +171,19 @@ interface AppointmentDao {
 
     @Query("DELETE FROM appointments WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface AppContactDao {
+    @Query("SELECT * FROM app_contacts ORDER BY name")
+    suspend fun all(): List<AppContact>
+
+    @Insert
+    suspend fun insertAll(items: List<AppContact>): List<Long>
+
+    @Query("DELETE FROM app_contacts WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<Long>): Int
+
+    @Query("SELECT id FROM app_contacts WHERE id IN (:ids)")
+    suspend fun existing(ids: List<Long>): List<Long>
 }

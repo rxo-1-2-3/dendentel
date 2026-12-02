@@ -6,7 +6,24 @@ data class Contact(
     val displayName: String,
     val phoneNumbers: List<String>,
     val company: String = "",
+    /** アプリの中だけに保存した連絡先（一括登録分・D-016）。端末の電話帳にはない。 */
+    val inApp: Boolean = false,
 )
+
+/** アプリ内の連絡先（[com.dendentel.app.data.AppContact]）と画面用の連絡先の変換。ID は負の数にして端末の連絡先と区別する。 */
+object AppContacts {
+    fun contactId(rowId: Long): Long = -rowId
+    fun rowId(contactId: Long): Long = -contactId
+    fun isApp(contactId: Long): Boolean = contactId < 0
+
+    fun toContact(a: com.dendentel.app.data.AppContact): Contact = Contact(
+        id = contactId(a.id),
+        displayName = a.name,
+        phoneNumbers = a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { ContactMerger.normalize(it) },
+        company = a.company,
+        inApp = true,
+    )
+}
 
 /** Android に依存しない純粋なロジック（単体テスト対象）。 */
 object ContactMerger {
