@@ -84,4 +84,19 @@ class CsvExporterTest {
         val header = CsvExporter.summaryCsv(listOf(s)).removePrefix(CsvExporter.BOM).split("\r\n").first()
         assertTrue(header.contains("現使"))
     }
+
+    @Test
+    fun notInterestedAndQuitStock_countAsAnsweredWithOwnColumns() {
+        val day = LocalDate.of(2026, 12, 3)
+        val (from, _) = DayRange.of(day)
+        val s = CsvExporter.summarize(day, listOf(event("x", from, result = CallResult.NOT_INTERESTED), event("y", from + 1, result = CallResult.QUIT_STOCK)), incoming = null)
+        assertEquals(2, s.answered)
+        assertEquals(1, s.notInterested)
+        assertEquals(1, s.quitStock)
+        assertEquals("興味なし", CsvExporter.resultLabel(CallResult.NOT_INTERESTED))
+        assertEquals("株やめた", CsvExporter.resultLabel(CallResult.QUIT_STOCK))
+        val rows = CsvExporter.summaryCsv(listOf(s)).removePrefix(CsvExporter.BOM).split("\r\n")
+        assertTrue(rows[0].contains("興味なし") && rows[0].contains("株やめた"))
+        assertEquals(rows[0].split(",").size, rows[1].split(",").size)
+    }
 }

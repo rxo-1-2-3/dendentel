@@ -103,9 +103,9 @@ interface CallEventDao {
     @Query("SELECT * FROM call_events ORDER BY startedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<CallEvent>>
 
-    /** 「現使」にしたことがある番号の記録（その番号の一番新しい結果を調べるため）。 */
-    @Query("SELECT * FROM call_events WHERE number IN (SELECT number FROM call_events WHERE result = 'NOT_IN_SERVICE')")
-    fun observeNotInServiceCandidates(): Flow<List<CallEvent>>
+    /** 「現使」「興味なし」「株やめた」にしたことがある番号の記録（その番号の一番新しい結果を調べるため）。 */
+    @Query("SELECT * FROM call_events WHERE number IN (SELECT number FROM call_events WHERE result IN ('NOT_IN_SERVICE', 'NOT_INTERESTED', 'QUIT_STOCK'))")
+    fun observeExcludeCandidates(): Flow<List<CallEvent>>
 
     /** 相手ごとの架電履歴：同じ連絡先、または同じ電話番号への記録（新しい順）。 */
     @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")

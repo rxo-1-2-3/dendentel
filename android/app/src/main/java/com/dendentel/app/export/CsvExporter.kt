@@ -26,7 +26,7 @@ object CsvExporter {
 
     val SUMMARY_HEADER = listOf(
         "日付", "発信数（直接発信）", "発信数（ダイヤル画面）", "テスト（未発信）",
-        "応答", "不在", "話中", "拒否", "失敗", "不明", "現使（現在使われておりません）", "着信数（端末の通話履歴）",
+        "応答", "不在", "話中", "拒否", "失敗", "不明", "現使（現在使われておりません）", "興味なし", "株やめた", "着信数（端末の通話履歴）",
     )
 
     private val dateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -57,6 +57,8 @@ object CsvExporter {
         CallResult.APPOINTMENT -> "アポイント"
         CallResult.NO_ANSWER -> "不在"
         CallResult.NOT_IN_SERVICE -> "現使"
+        CallResult.NOT_INTERESTED -> "興味なし"
+        CallResult.QUIT_STOCK -> "株やめた"
         CallResult.BUSY -> "話中"
         CallResult.REJECTED -> "拒否"
         CallResult.FAILED -> "失敗"
@@ -106,6 +108,8 @@ object CsvExporter {
         val unknown: Int,
         /** 現使（現在使われておりません） */
         val notInService: Int = 0,
+        val notInterested: Int = 0,
+        val quitStock: Int = 0,
         /** 端末の通話履歴から取得した着信数。取得不可は null（空欄で出力）。 */
         val incoming: Int?,
     )
@@ -120,13 +124,15 @@ object CsvExporter {
             directCalls = day.count { it.method == CallMethod.CALL },
             dialCalls = day.count { it.method == CallMethod.DIAL },
             testCalls = day.count { it.method == CallMethod.TEST },
-            answered = count(CallResult.ANSWERED) + count(CallResult.APPOINTMENT), // アポイントも応答あり
+            answered = day.count { it.result in CallResult.ANSWERED_RESULTS }, // アポイント・興味なし・株やめたも応答あり
             noAnswer = count(CallResult.NO_ANSWER),
             busy = count(CallResult.BUSY),
             rejected = count(CallResult.REJECTED),
             failed = count(CallResult.FAILED),
             unknown = count(CallResult.UNKNOWN),
             notInService = count(CallResult.NOT_IN_SERVICE),
+            notInterested = count(CallResult.NOT_INTERESTED),
+            quitStock = count(CallResult.QUIT_STOCK),
             incoming = incoming,
         )
     }
@@ -149,6 +155,8 @@ object CsvExporter {
                         r.failed.toString(),
                         r.unknown.toString(),
                         r.notInService.toString(),
+                        r.notInterested.toString(),
+                        r.quitStock.toString(),
                         r.incoming?.toString() ?: "",
                     )
                 )

@@ -166,10 +166,10 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             AutomationPolicy.Candidate(c.id, c.displayName, c.company, n, metaMap[c.id]?.consent ?: com.dendentel.app.data.Consent.UNKNOWN, email = c.emails.firstOrNull().orEmpty())
         }
     }
-    // 最後の結果が「現使」の番号は対象外（2026-12-02 ユーザー要望）
-    val notInServiceHistory by remember { container.db.calls().observeNotInServiceCandidates() }.collectAsState(initial = emptyList())
-    val notInService = remember(notInServiceHistory) { AutomationPolicy.notInServiceKeys(notInServiceHistory) }
-    val built = AutomationPolicy.buildTargets(candidates, notInService)
+    // 最後の結果が「現使」「興味なし」「株やめた」の番号は対象外（2026-12-02・12-03 ユーザー要望）
+    val excludeHistory by remember { container.db.calls().observeExcludeCandidates() }.collectAsState(initial = emptyList())
+    val excluded = remember(excludeHistory) { AutomationPolicy.excludedKeys(excludeHistory) }
+    val built = AutomationPolicy.buildTargets(candidates, excluded)
     val included = built.filter { it.included }
     // 発信の時間帯・1 日の上限は設けない（D-014）
     val targets = included

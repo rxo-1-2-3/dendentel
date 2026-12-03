@@ -65,7 +65,8 @@ fun PersonCallHistory(
                 Text((contact?.phoneNumbers?.takeIf { it.isNotEmpty() } ?: listOf(person.number)).joinToString("  "), style = MaterialTheme.typography.titleMedium)
                 contact?.emails?.takeIf { it.isNotEmpty() }?.let { Text(it.joinToString("  "), style = MaterialTheme.typography.bodyMedium) }
                 Text(
-                    "架電 ${s.calls} 回（記録 ${s.records} 件）・応答 ${s.answered}・不在 ${s.noAnswer}・アポイント ${s.appointments}" + (if (s.notInService > 0) "・現使 ${s.notInService}" else ""),
+                    "架電 ${s.calls} 回（記録 ${s.records} 件）・応答 ${s.answered}・不在 ${s.noAnswer}・アポイント ${s.appointments}" + (if (s.notInService > 0) "・現使 ${s.notInService}" else "") +
+                        (if (s.notInterested > 0) "・興味なし ${s.notInterested}" else "") + (if (s.quitStock > 0) "・株やめた ${s.quitStock}" else ""),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 6.dp).testTag("person_summary"),
                 )

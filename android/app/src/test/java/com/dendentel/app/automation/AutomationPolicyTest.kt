@@ -110,8 +110,8 @@ class AutomationPolicyTest {
             ev(4, "080-9000-0002", com.dendentel.app.data.CallResult.NOT_IN_SERVICE),
             ev(5, "080-9000-0002", com.dendentel.app.data.CallResult.ANSWERED),       // あとで応答 → 対象に戻る
         )
-        val keys = AutomationPolicy.notInServiceKeys(history)
-        assertEquals(setOf("07090000001"), keys)
+        val keys = AutomationPolicy.excludedKeys(history)
+        assertEquals(mapOf("07090000001" to com.dendentel.app.data.CallResult.NOT_IN_SERVICE), keys)
         val targets = AutomationPolicy.buildTargets(
             listOf(
                 AutomationPolicy.Candidate(1, "A", "", "+81-70-9000-0001", Consent.ALLOWED),
@@ -141,5 +141,31 @@ class AutomationPolicyTest {
         val inGroup = AutomationPolicy.lastCalled(targets, recent, 7)!!
         assertEquals(12L, inGroup.contactId); assertEquals(1, inGroup.index); assertEquals(true, inGroup.test)
         assertEquals(null, AutomationPolicy.lastCalled(targets, emptyList(), null))
+    }
+
+    @Test
+    fun notInterestedAndQuitStockAreExcludedNextTime() {
+        fun ev(t: Long, number: String, result: String) = com.dendentel.app.data.CallEvent(
+            callId = "c$t", startedAt = t, contactName = "架空", number = number, method = com.dendentel.app.data.CallMethod.CALL, result = result,
+        )
+        val keys = AutomationPolicy.excludedKeys(
+            listOf(
+                ev(1, "090-9000-0011", com.dendentel.app.data.CallResult.NOT_INTERESTED),
+                ev(2, "090-9000-0012", com.dendentel.app.data.CallResult.QUIT_STOCK),
+                ev(3, "090-9000-0013", com.dendentel.app.data.CallResult.QUIT_STOCK),
+                ev(4, "090-9000-0013", com.dendentel.app.data.CallResult.APPOINTMENT), // あとでアポイント → 対象に戻る
+            )
+        )
+        val targets = AutomationPolicy.buildTargets(
+            listOf(
+                AutomationPolicy.Candidate(1, "A", "", "090-9000-0011", Consent.ALLOWED),
+                AutomationPolicy.Candidate(2, "B", "", "090-9000-0012", Consent.ALLOWED),
+                AutomationPolicy.Candidate(3, "C", "", "090-9000-0013", Consent.ALLOWED),
+            ),
+            keys,
+        )
+        assertEquals("興味なしのため除外", targets[0].excludedReason)
+        assertEquals("株やめたのため除外", targets[1].excludedReason)
+        assertTrue(targets[2].included)
     }
 }

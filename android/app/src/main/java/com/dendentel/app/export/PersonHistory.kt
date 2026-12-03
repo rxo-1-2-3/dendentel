@@ -16,16 +16,20 @@ object PersonHistory {
         val noAnswer: Int,
         val appointments: Int,
         val notInService: Int = 0,
+        val notInterested: Int = 0,
+        val quitStock: Int = 0,
         val lastAt: Long?,
     )
 
     fun summarize(events: List<CallEvent>): Summary = Summary(
         calls = events.count { it.method == CallMethod.CALL },
         records = events.size,
-        answered = events.count { it.result == CallResult.ANSWERED || it.result == CallResult.APPOINTMENT },
+        answered = events.count { it.result in CallResult.ANSWERED_RESULTS },
         noAnswer = events.count { it.result == CallResult.NO_ANSWER },
         appointments = events.count { it.result == CallResult.APPOINTMENT },
         notInService = events.count { it.result == CallResult.NOT_IN_SERVICE },
+        notInterested = events.count { it.result == CallResult.NOT_INTERESTED },
+        quitStock = events.count { it.result == CallResult.QUIT_STOCK },
         lastAt = events.maxOfOrNull { it.startedAt },
     )
 

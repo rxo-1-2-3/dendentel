@@ -96,17 +96,18 @@ object AutomationPolicy {
     )
 
     /**
-     * 「現使」（現在使われておりません）の番号（比較用の国内表記）。2026-12-02 ユーザー要望で次回から自動発信の対象外にする。
-     * 番号ごとに一番新しい結果が「現使」のものだけ。履歴で結果を直せば、また対象に戻る。
+     * 次回から自動発信の対象外にする番号（比較用の国内表記 → 最後の結果）。
+     * 番号ごとに一番新しい結果が [com.dendentel.app.data.CallResult.EXCLUDE_NEXT]（現使・興味なし・株やめた）のものだけ。
+     * 履歴で結果を直せば、また対象に戻る。
      */
-    fun notInServiceKeys(history: List<com.dendentel.app.data.CallEvent>): Set<String> =
+    fun excludedKeys(history: List<com.dendentel.app.data.CallEvent>): Map<String, String> =
         history.asSequence()
             .filter { it.result !in NOT_A_RESULT }
             .groupBy { toDomestic(ContactMerger.normalize(it.number)) }
-            .filterValues { events -> events.maxByOrNull { it.startedAt }?.result == com.dendentel.app.data.CallResult.NOT_IN_SERVICE }
-            .keys
+            .mapValues { (_, events) -> events.maxByOrNull { it.startedAt }?.result.orEmpty() }
+            .filterValues { it in com.dendentel.app.data.CallResult.EXCLUDE_NEXT }
 
-    fun buildTargets(candidates: List<Candidate>, notInService: Set<String> = emptySet()): List<Target> {
+    fun buildTargets(candidates: List<Candidate>, excluded: Map<String, String> = emptyMap()): List<Target> {
         val seen = mutableSetOf<String>()
         return candidates.map { c ->
             val check = checkNumber(c.number)
@@ -115,7 +116,7 @@ object AutomationPolicy {
                 c.consent == com.dendentel.app.data.Consent.DENIED -> "拒否リストのため除外"
                 c.consent != com.dendentel.app.data.Consent.ALLOWED -> "連絡許可が未確認のため除外"
                 check != NumberCheck.OK -> reasonLabel(check)
-                key in notInService -> "現使（現在使われておりません）のため除外"
+                key in excluded -> "${com.dendentel.app.data.CallResult.EXCLUDE_NEXT[excluded[key]] ?: "前回の結果"}のため除外"
                 !seen.add(key) -> "重複番号のため除外"
                 else -> null
             }

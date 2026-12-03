@@ -114,11 +114,28 @@ object CallResult {
     const val APPOINTMENT = "APPOINTMENT"
     /** 現使：「現在使われておりません」（番号が使われていない）。応答には含めない（2026-12-02 ユーザー要望）。 */
     const val NOT_IN_SERVICE = "NOT_IN_SERVICE"
+    /** 興味なし（相手と話せたが興味がない。応答に含める・2026-12-03 ユーザー要望）。 */
+    const val NOT_INTERESTED = "NOT_INTERESTED"
+    /** 株やめた（相手が株の取引をやめた。応答に含める・2026-12-03 ユーザー要望）。 */
+    const val QUIT_STOCK = "QUIT_STOCK"
     /** ダイヤル画面を開いただけ（実際に発信したかはアプリでは分からない） */
     const val DIALER_OPENED = "DIALER_OPENED"
 
     /** 通話後に選べる結果タグ（自動発信の結果入力・履歴の結果入力で共通。並びは画面の表示順）。 */
-    val CHOICES = listOf(APPOINTMENT, ANSWERED, NO_ANSWER, NOT_IN_SERVICE, BUSY, REJECTED, FAILED, UNKNOWN)
+    val CHOICES = listOf(APPOINTMENT, ANSWERED, NOT_INTERESTED, QUIT_STOCK, NO_ANSWER, NOT_IN_SERVICE, BUSY, REJECTED, FAILED, UNKNOWN)
+
+    /** 「応答あり」に数える結果（相手と話せたもの）。 */
+    val ANSWERED_RESULTS = setOf(ANSWERED, APPOINTMENT, NOT_INTERESTED, QUIT_STOCK)
+
+    /**
+     * 最後の結果がこれらの番号は、次回から自動発信の対象外（値は除外理由の表示）。履歴で結果を直せば対象に戻る。
+     * 現使：2026-12-02 ユーザー指示。興味なし・株やめた：2026-12-03 追加（対象外にするかはユーザー確認中・おすすめ案で実装）。
+     */
+    val EXCLUDE_NEXT = linkedMapOf(
+        NOT_IN_SERVICE to "現使（現在使われておりません）",
+        NOT_INTERESTED to "興味なし",
+        QUIT_STOCK to "株やめた",
+    )
 }
 
 /** TBL-06 message_events。予定方式と実方式を分けて保存する。 */
