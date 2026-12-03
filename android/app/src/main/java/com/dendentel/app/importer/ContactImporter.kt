@@ -226,6 +226,13 @@ class ContactImporter(
         b.people.size
     }
 
+    /** 一括登録の架電結果の表（取り込んだときの列の並び・どの形式で書き出しても同じ）。 */
+    suspend fun batchTable(batchId: String): com.dendentel.app.export.TableFormats.Table = withContext(Dispatchers.IO) {
+        val b = batchSheet(batchId)
+        audit.log("SHEET_EXPORT", "一括登録の結果を書き出し：${b.people.size} 人")
+        com.dendentel.app.export.TableFormats.Table("架電結果", com.dendentel.app.export.SheetExporter.rows(b.target, b.people))
+    }
+
     data class SyncResult(val sent: Int, val updated: Int, val notFound: Int, val missing: List<String>, val sheet: String, val missingSheets: List<String> = emptyList(), val formulaKept: Int = 0)
 
     /**

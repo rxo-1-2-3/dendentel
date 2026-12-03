@@ -65,7 +65,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun ManageScreen(container: AppContainer) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val titles = listOf("グループ", "テンプレート", "設定", "未対応機能", "操作ログ")
+    // 先頭に「アポイント一覧」（2026-12-03 ユーザー要望）
+    val titles = listOf("アポイント一覧", "グループ", "テンプレート", "設定", "未対応機能", "操作ログ")
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             titles.forEachIndexed { i, t ->
@@ -74,8 +75,9 @@ fun ManageScreen(container: AppContainer) {
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             when (tab) {
-                0 -> GroupsSection(container)
-                1 -> {
+                0 -> AppointmentListSection(container)
+                1 -> GroupsSection(container)
+                2 -> {
                     // SMS とメールのテンプレートを切り替える（メールは 2026-12-02 ユーザー要望 v0.7.2）
                     var kind by rememberSaveable { mutableIntStateOf(0) }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -84,8 +86,8 @@ fun ManageScreen(container: AppContainer) {
                     }
                     if (kind == 0) TemplatesSection(container) else MailTemplatesSection(container)
                 }
-                2 -> SettingsSection(container)
-                3 -> UnsupportedSection()
+                3 -> SettingsSection(container)
+                4 -> UnsupportedSection()
                 else -> AuditSection(container)
             }
             Spacer(Modifier.height(24.dp))

@@ -133,13 +133,13 @@ class AppFlowTest {
 
         // 2. 管理：テンプレートとグループを作成
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_1").performClick()
+        compose.onNodeWithTag("manage_2").performClick()
         compose.onNodeWithTag("template_new").performClick()
         compose.onNodeWithTag("template_name").performTextInput("不在連絡")
         compose.onNodeWithTag("template_body").performTextInput("{会社} {名前}様 先ほどお電話しました。")
         compose.onNodeWithTag("template_save").performClick()
         waitText("不在連絡")
-        compose.onNodeWithTag("manage_0").performClick()
+        compose.onNodeWithTag("manage_1").performClick()
         compose.onNodeWithTag("group_name").performTextInput("テスト顧客")
         compose.onNodeWithTag("group_add").performClick()
         waitText("テスト顧客")
@@ -209,10 +209,10 @@ class AppFlowTest {
         compose.onNodeWithTag("person_back").performClick()
         waitTag("history_appointments")
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_3").performClick()
+        compose.onNodeWithTag("manage_4").performClick()
         waitText("RCS の自動送信（F07）")
         screenshot("10_unsupported")
-        compose.onNodeWithTag("manage_2").performClick()
+        compose.onNodeWithTag("manage_3").performClick()
         waitTag("test_mode_switch")
         screenshot("11_settings")
         compose.onNodeWithTag("tab_HOME").performClick()
@@ -315,7 +315,7 @@ class AppFlowTest {
     @Test
     fun featureSwitch_turnsOffSmsAndShowsUnusedPermissions() {
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_2").performClick()
+        compose.onNodeWithTag("manage_3").performClick()
         waitTag("feature_sms")
         compose.onNodeWithTag("feature_sms").performScrollTo().performClick()
         compose.waitUntil(10_000) { !container.settings.current.features.sms }

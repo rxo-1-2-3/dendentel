@@ -380,3 +380,44 @@ object Packed {
         if (i < 0) null else e.substring(0, i) to e.substring(i + 1)
     }
 }
+
+/**
+ * アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。
+ * key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。
+ * 有り無しの項目は [YesNo] の値（空＝未入力）。
+ */
+@Entity(tableName = "customer_profiles")
+data class CustomerProfile(
+    @PrimaryKey val key: String,
+    val contactId: Long? = null,
+    val number: String = "",
+    /** 担当名 */
+    val salesRep: String = "",
+    /** 他社利用（有り／無し） */
+    val otherCompany: String = "",
+    /** 信用取引（有り／無し） */
+    val marginTrading: String = "",
+    /** 保有銘柄（複数・自由入力） */
+    val holdings: String = "",
+    /** 余力（自由入力） */
+    val budget: String = "",
+    /** LINE 登録（有り／無し） */
+    val line: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+object YesNo {
+    const val YES = "有り"
+    const val NO = "無し"
+
+    /** シートの値などから有り／無しを読む（読めなければ空）。 */
+    fun parse(text: String): String {
+        val t = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).trim().lowercase()
+        if (t.isEmpty()) return ""
+        return when {
+            t in setOf("no", "n", "false", "x") || listOf("無", "なし", "ナシ", "未", "×").any { t.contains(it) } -> NO
+            t in setOf("yes", "y", "true", "o") || listOf("有", "あり", "アリ", "済", "登録", "○", "◯", "利用").any { t.contains(it) } -> YES
+            else -> ""
+        }
+    }
+}

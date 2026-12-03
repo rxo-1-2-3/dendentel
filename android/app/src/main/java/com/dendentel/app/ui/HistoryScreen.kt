@@ -79,7 +79,6 @@ fun HistoryScreen(container: AppContainer) {
     // 履歴で人をタップしたとき、その人の架電履歴を開く（2026-12-02 ユーザー要望）
     var person by remember { mutableStateOf<CallEvent?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
-    var pendingCsv by remember { mutableStateOf<String?>(null) }
     // 履歴に出すグループ名：自動発信で選んだグループ（今の名前。削除済みなら発信時の名前）。
     // それ以外の発信は、その連絡先が入っているグループ。
     val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
@@ -93,34 +92,29 @@ fun HistoryScreen(container: AppContainer) {
             ?: e.groupName
             ?: e.contactId?.let { contactGroups[it] }?.takeIf { it.isNotEmpty() }?.joinToString("・")
 
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
-        val content = pendingCsv
-        pendingCsv = null
-        if (uri == null || content == null) {
-            info = "保存を取り消しました。"
-            return@rememberLauncherForActivityResult
-        }
-        scope.launch {
-            info = if (writeText(context, uri, content)) "CSV を保存しました。" else "CSV の保存に失敗しました（CSV_001）。"
-        }
-    }
-
     val p = person
     if (p != null) {
         PersonCallHistory(container, p, ::groupLabel, onEdit = { editing = it }, onBack = { person = null })
     } else Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            SectionTitle("CSV 出力（UTF-8 BOM・日本時間）")
+            SectionTitle("書き出し（日本時間）")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = {
-                    scope.launch {
+                // 形式を選んで書き出す（xlsx・CSV・TSV・ODS・PDF・Markdown・ZIP・2026-12-03 ユーザー要望）
+                ExportFormatButton(
+                    label = "今日の明細",
+                    baseName = "calls_${LocalDate.now(DayRange.JST)}",
+                    tag = "export_detail",
+                    build = {
                         val (from, to) = DayRange.of(System.currentTimeMillis())
-                        pendingCsv = CsvExporter.detailCsv(container.db.calls().between(from, to))
-                        saver.launch("calls_${LocalDate.now(DayRange.JST)}.csv")
-                    }
-                }) { Text("今日の明細 CSV") }
-                OutlinedButton(onClick = {
-                    scope.launch {
+                        com.dendentel.app.export.TableFormats.Table.ofText("今日の明細 ${LocalDate.now(DayRange.JST)}", CsvExporter.detailRows(container.db.calls().between(from, to)))
+                    },
+                    onDone = { info = it },
+                )
+                ExportFormatButton(
+                    label = "日次集計（30 日）",
+                    baseName = "daily_summary_${LocalDate.now(DayRange.JST)}",
+                    tag = "export_summary",
+                    build = {
                         val today = LocalDate.now(DayRange.JST)
                         val start = today.minusDays(29)
                         val (from, _) = DayRange.of(start)
@@ -134,10 +128,10 @@ fun HistoryScreen(container: AppContainer) {
                                 CsvExporter.summarize(d, events, c?.let { it.incoming + it.missed })
                             }
                         }
-                        pendingCsv = CsvExporter.summaryCsv(rows)
-                        saver.launch("daily_summary_${today}.csv")
-                    }
-                }) { Text("日次集計 CSV（30 日）") }
+                        com.dendentel.app.export.TableFormats.Table.ofText("日次集計（$start〜$today）", CsvExporter.summaryRows(rows))
+                    },
+                    onDone = { info = it },
+                )
             }
             Text("保存先は端末の画面で選びます。個人情報を含むため、共有先に注意してください。", style = MaterialTheme.typography.bodySmall)
             info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }

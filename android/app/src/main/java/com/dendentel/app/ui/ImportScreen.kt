@@ -134,7 +134,6 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     }
 
     // 架電結果の書き出し（取り込んだときの列の並びのまま・D-024）
-    var exportBatchId by remember { mutableStateOf<String?>(null) }
     val appSettings by container.settings.state.collectAsState()
     val syncReady = appSettings.features.sheetSync && com.dendentel.app.sync.SheetSync.validUrl(appSettings.sheetUrl) && appSettings.sheetKey.isNotBlank()
 
@@ -151,26 +150,6 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
         "スプレッドシートへの反映に失敗しました：" + (e.message ?: "通信できませんでした") + "（書き出したファイルは保存済みです）"
     }
 
-    fun exportTo(uri: Uri?, xlsx: Boolean) {
-        val id = exportBatchId ?: return
-        exportBatchId = null
-        if (uri == null) return
-        scope.launch {
-            cleanupBusy = true
-            error = null
-            info = try {
-                val n = container.importer.exportBatch(id, uri, xlsx)
-                val saved = "$n 人分の架電結果を書き出しました（${if (xlsx) "xlsx" else "CSV"}）。取り込んだときと同じ列の並びです。"
-                // 書き出したときに自動でスプレッドシートにも反映する（2026-12-03 ユーザー要望・設定したときだけ）
-                if (syncReady) saved + "\n" + syncText(id) else saved
-            } catch (e: Exception) {
-                error = "書き出しに失敗しました。"
-                null
-            } finally {
-                cleanupBusy = false
-            }
-        }
-    }
     fun syncNow(id: String) {
         scope.launch {
             cleanupBusy = true
@@ -179,11 +158,6 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
             cleanupBusy = false
         }
     }
-    val xlsxSaver = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    ) { uri -> exportTo(uri, xlsx = true) }
-    val csvSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> exportTo(uri, xlsx = false) }
-    val exportName = remember { DateTimeFormatter.ofPattern("yyyyMMdd_HHmm") }
 
     // 画面全体を 1 つのスクロールにする（確認カードが長いと下が切れて操作できなかったため・2026-12-02 実機報告）
     val header: @Composable () -> Unit = {
@@ -356,11 +330,18 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     TextButton(onClick = { regroupName = ""; groupTarget = b.batchId }, enabled = !busy, modifier = Modifier.testTag("import_group100")) {
                         Text("100 件ずつのグループに分ける")
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("架電結果を書き出す：", style = MaterialTheme.typography.bodySmall)
-                        val stamp = Instant.now().atZone(DayRange.JST).format(exportName)
-                        TextButton(onClick = { exportBatchId = b.batchId; xlsxSaver.launch("架電結果_$stamp.xlsx") }, enabled = !busy, modifier = Modifier.testTag("import_export_xlsx")) { Text("xlsx") }
-                        TextButton(onClick = { exportBatchId = b.batchId; csvSaver.launch("架電結果_$stamp.csv") }, enabled = !busy, modifier = Modifier.testTag("import_export_csv")) { Text("CSV") }
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // 形式を選んで書き出す（xlsx・CSV・TSV・ODS・PDF・Markdown・ZIP・2026-12-03 ユーザー要望）
+                        ExportFormatButton(
+                            label = "架電結果を書き出す",
+                            baseName = "架電結果",
+                            enabled = !busy,
+                            tag = "import_export",
+                            build = { container.importer.batchTable(b.batchId) },
+                            onDone = { info = it },
+                            // 書き出したときに自動でスプレッドシートにも反映する（設定したときだけ・D-025）
+                            onSaved = { if (syncReady) { val m = info; cleanupBusy = true; info = (m?.let { "$it\n" } ?: "") + syncText(b.batchId); cleanupBusy = false } },
+                        )
                         if (syncReady) TextButton(onClick = { syncNow(b.batchId) }, enabled = !busy, modifier = Modifier.testTag("import_sync")) { Text("シートに反映") }
                     }
                 }

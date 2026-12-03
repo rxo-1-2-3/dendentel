@@ -126,6 +126,9 @@ interface CallEventDao {
     @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
     fun observeByPerson(contactId: Long?, number: String): Flow<List<CallEvent>>
 
+    @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
+    suspend fun byPerson(contactId: Long?, number: String): List<CallEvent>
+
     @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
     suspend fun between(from: Long, to: Long): List<CallEvent>
 
@@ -221,6 +224,21 @@ interface AppointmentDao {
     /** アポイントの記録のメールが空欄のときだけ入れる（D-021）。 */
     @Query("UPDATE appointments SET email = :email WHERE contactId = :contactId AND email = ''")
     suspend fun fillEmailIfBlank(contactId: Long, email: String): Int
+}
+
+@Dao
+interface CustomerProfileDao {
+    @Query("SELECT * FROM customer_profiles")
+    fun observeAll(): Flow<List<CustomerProfile>>
+
+    @Query("SELECT * FROM customer_profiles")
+    suspend fun all(): List<CustomerProfile>
+
+    @Query("SELECT * FROM customer_profiles WHERE `key` = :key")
+    suspend fun get(key: String): CustomerProfile?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(p: CustomerProfile)
 }
 
 @Dao

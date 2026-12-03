@@ -54,30 +54,32 @@ object CsvExporter {
     /** 結果の表示名（シートの言葉にそろえる・D-024）。 */
     fun resultLabel(r: String) = com.dendentel.app.data.SheetStatus.label(r)
 
-    /** 明細 CSV。通話 ID で重複を除外する。 */
-    fun detailCsv(events: List<CallEvent>, zone: ZoneId = DayRange.JST): String {
-        val sb = StringBuilder(BOM)
-        sb.append(line(DETAIL_HEADER)).append("\r\n")
-        events.distinctBy { it.callId }.sortedBy { it.startedAt }.forEach { e ->
-            sb.append(
-                line(
-                    listOf(
-                        Instant.ofEpochMilli(e.startedAt).atZone(zone).format(dateFormat),
-                        e.callId,
-                        directionLabel(e.direction),
-                        fmt(e.startedAt, zone),
-                        fmt(e.endedAt, zone),
-                        e.contactName,
-                        e.number,
-                        e.lineLabel,
-                        e.device,
-                        methodLabel(e.method),
-                        resultLabel(e.result),
-                        e.durationSec?.toString() ?: "",
-                    )
-                )
-            ).append("\r\n")
+    /** 明細の表（見出し＋行）。通話 ID で重複を除外する。ほかの形式の書き出しにも使う。 */
+    fun detailRows(events: List<CallEvent>, zone: ZoneId = DayRange.JST): List<List<String>> =
+        listOf(DETAIL_HEADER) + events.distinctBy { it.callId }.sortedBy { it.startedAt }.map { e ->
+            listOf(
+                Instant.ofEpochMilli(e.startedAt).atZone(zone).format(dateFormat),
+                e.callId,
+                directionLabel(e.direction),
+                fmt(e.startedAt, zone),
+                fmt(e.endedAt, zone),
+                e.contactName,
+                e.number,
+                e.lineLabel,
+                e.device,
+                methodLabel(e.method),
+                resultLabel(e.result),
+                e.durationSec?.toString() ?: "",
+            )
         }
+
+    /** 明細 CSV。通話 ID で重複を除外する。 */
+    fun detailCsv(events: List<CallEvent>, zone: ZoneId = DayRange.JST): String = csvOf(detailRows(events, zone))
+
+    /** 表を CSV にする（BOM 付き・CRLF）。 */
+    fun csvOf(rows: List<List<String>>): String {
+        val sb = StringBuilder(BOM)
+        rows.forEach { sb.append(line(it)).append("\r\n") }
         return sb.toString()
     }
 
@@ -123,31 +125,26 @@ object CsvExporter {
         )
     }
 
-    fun summaryCsv(rows: List<DaySummary>): String {
-        val sb = StringBuilder(BOM)
-        sb.append(line(SUMMARY_HEADER)).append("\r\n")
-        rows.sortedBy { it.date }.forEach { r ->
-            sb.append(
-                line(
-                    listOf(
-                        r.date.format(dateFormat),
-                        r.directCalls.toString(),
-                        r.dialCalls.toString(),
-                        r.testCalls.toString(),
-                        r.answered.toString(),
-                        r.noAnswer.toString(),
-                        r.busy.toString(),
-                        r.rejected.toString(),
-                        r.failed.toString(),
-                        r.unknown.toString(),
-                        r.notInService.toString(),
-                        r.notInterested.toString(),
-                        r.quitStock.toString(),
-                        r.incoming?.toString() ?: "",
-                    )
-                )
-            ).append("\r\n")
+    /** 日次集計の表（見出し＋行）。 */
+    fun summaryRows(rows: List<DaySummary>): List<List<String>> =
+        listOf(SUMMARY_HEADER) + rows.sortedBy { it.date }.map { r ->
+            listOf(
+                r.date.format(dateFormat),
+                r.directCalls.toString(),
+                r.dialCalls.toString(),
+                r.testCalls.toString(),
+                r.answered.toString(),
+                r.noAnswer.toString(),
+                r.busy.toString(),
+                r.rejected.toString(),
+                r.failed.toString(),
+                r.unknown.toString(),
+                r.notInService.toString(),
+                r.notInterested.toString(),
+                r.quitStock.toString(),
+                r.incoming?.toString() ?: "",
+            )
         }
-        return sb.toString()
-    }
+
+    fun summaryCsv(rows: List<DaySummary>): String = csvOf(summaryRows(rows))
 }
