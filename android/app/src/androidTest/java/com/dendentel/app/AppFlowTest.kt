@@ -115,6 +115,12 @@ class AppFlowTest {
         }
     }
 
+    /** 管理のタブは横にスクロールする並び（6 個）。画面の外のタブはタップが届かないため、見える位置まで送ってから押す。 */
+    private fun clickManageTab(i: Int) {
+        compose.onNodeWithTag("manage_$i").performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
     @Before
     fun setUp() {
         // テストモード固定・時間帯は終日・間隔最小（CI の時刻に依存させない）
@@ -133,13 +139,13 @@ class AppFlowTest {
 
         // 2. 管理：テンプレートとグループを作成
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_2").performClick()
+        clickManageTab(2)
         compose.onNodeWithTag("template_new").performClick()
         compose.onNodeWithTag("template_name").performTextInput("不在連絡")
         compose.onNodeWithTag("template_body").performTextInput("{会社} {名前}様 先ほどお電話しました。")
         compose.onNodeWithTag("template_save").performClick()
         waitText("不在連絡")
-        compose.onNodeWithTag("manage_1").performClick()
+        clickManageTab(1)
         compose.onNodeWithTag("group_name").performTextInput("テスト顧客")
         compose.onNodeWithTag("group_add").performClick()
         waitText("テスト顧客")
@@ -209,10 +215,10 @@ class AppFlowTest {
         compose.onNodeWithTag("person_back").performClick()
         waitTag("history_appointments")
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_4").performClick()
+        clickManageTab(4)
         waitText("RCS の自動送信（F07）")
         screenshot("10_unsupported")
-        compose.onNodeWithTag("manage_3").performClick()
+        clickManageTab(3)
         waitTag("test_mode_switch")
         screenshot("11_settings")
         compose.onNodeWithTag("tab_HOME").performClick()
@@ -329,7 +335,7 @@ class AppFlowTest {
     @Test
     fun featureSwitch_turnsOffSmsAndShowsUnusedPermissions() {
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_3").performClick()
+        clickManageTab(3)
         waitTag("feature_sms")
         compose.onNodeWithTag("feature_sms").performScrollTo().performClick()
         compose.waitUntil(10_000) { !container.settings.current.features.sms }

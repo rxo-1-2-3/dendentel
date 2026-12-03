@@ -194,7 +194,7 @@ class BulkImportTest {
         assertTrue(sample.inApp)
         assertTrue(sample.id < 0)
         assertEquals("架空商事4999", sample.company)
-        assertEquals(listOf("070-9500-4999"), sample.phoneNumbers)
+        assertEquals(listOf("07095004999"), sample.phoneNumbers)  // 取り込み時の自動クレンジングで数字だけになる（D-024）
 
         // 100 件ずつのグループと CSV のグループに入っている
         val groups = c.db.groups().observeAll().first()
