@@ -63,7 +63,7 @@ fun SheetSyncSection(container: AppContainer) {
         return
     }
 
-    Text("1. 合言葉入りのスクリプトをコピーして、スプレッドシートの「拡張機能 → Apps Script」に貼り付けます。", style = MaterialTheme.typography.bodySmall)
+    Text("1. 合言葉入りのスクリプトをコピーします。スプレッドシートの「拡張機能 → Apps Script」で、左の「ファイル」の「＋ → スクリプト」から新しいファイルを作って貼り付けます。今あるスクリプト（メール送信など）は消さないでください。", style = MaterialTheme.typography.bodySmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = {
@@ -71,7 +71,7 @@ fun SheetSyncSection(container: AppContainer) {
                 val script = runCatching { context.assets.open("sheet_sync.gs").bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrNull()
                 message = if (script == null) "スクリプトを読み込めませんでした。" else {
                     copy(context, "スクリプト", script.replace("__KEY__", key), sensitive = true)
-                    "スクリプトをコピーしました（合言葉入り）。Apps Script の画面で、最初から入っている文字を全部消してから貼り付けてください。"
+                    "スクリプトをコピーしました（合言葉入り）。Apps Script で「＋ → スクリプト」で作った新しいファイルの中身を消して貼り付けてください（今あるファイルには触らない）。"
                 }
             },
             modifier = Modifier.testTag("sheet_copy_script"),

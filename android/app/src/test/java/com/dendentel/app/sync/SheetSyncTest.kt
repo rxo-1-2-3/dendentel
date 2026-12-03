@@ -105,8 +105,14 @@ class SheetSyncTest {
     fun bundledScriptHasKeyPlaceholderAndOnlyEditsResultCells() {
         val f = listOf(File("src/main/assets/sheet_sync.gs"), File("app/src/main/assets/sheet_sync.gs")).first { it.exists() }
         val s = f.readText()
-        assertTrue(s.contains("const KEY = '__KEY__';"))
-        assertTrue(s.contains("req.key !== KEY"))
+        assertTrue(s.contains("const SUGOI_KEY = '__KEY__';"))
+        assertTrue(s.contains("req.key !== SUGOI_KEY"))
+        // 今あるスクリプト（メール送信など）と同じファイルの中で動くよう、名前がぶつからない（doPost・doGet・onOpen 以外は SUGOI / sugoi 始まり）
+        assertFalse(s.contains("function onOpen"))
+        Regex("^function (\\w+)", RegexOption.MULTILINE).findAll(s).map { it.groupValues[1] }.forEach {
+            assertTrue(it, it in setOf("doPost", "doGet") || it.startsWith("sugoi"))
+        }
+        Regex("^const (\\w+)", RegexOption.MULTILINE).findAll(s).map { it.groupValues[1] }.forEach { assertTrue(it, it.startsWith("SUGOI_")) }
         // 行の追加・削除はしない
         assertFalse(s.contains("appendRow"))
         assertFalse(s.contains("deleteRow"))
