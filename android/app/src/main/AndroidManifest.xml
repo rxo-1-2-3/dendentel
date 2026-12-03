@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- 通話中、電話の画面の上に相手の名前の小窓を出す（特別な許可・端末の設定でオン・D-018） -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 架電結果を自分の Google スプレッドシートに反映（D-025・機能スイッチ sheetSync、初期オフ） -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- 電話機能のない端末（タブレット等）にもインストール可能にする。発信系は利用不可表示。 -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />

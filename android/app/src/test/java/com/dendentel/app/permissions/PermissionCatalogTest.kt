@@ -33,7 +33,7 @@ class PermissionCatalogTest {
     fun requiredAndUnusedHaveNoSwitch() {
         PermissionCatalog.entries.filter { it.kind != PermissionCatalog.Kind.OPTIONAL }.forEach { assertEquals(null, it.featureKey) }
         // 非推奨・システム保護の権限は宣言しない
-        listOf("PROCESS_OUTGOING_CALLS", "BIND_INCALL_SERVICE", "BIND_SCREENING_SERVICE", "BIND_CALL_REDIRECTION_SERVICE", "WRITE_CALL_LOG", "INTERNET").forEach {
+        listOf("PROCESS_OUTGOING_CALLS", "BIND_INCALL_SERVICE", "BIND_SCREENING_SERVICE", "BIND_CALL_REDIRECTION_SERVICE", "WRITE_CALL_LOG", "ACCESS_NETWORK_STATE").forEach {
             assertFalse(it, "android.permission.$it" in PermissionCatalog.declared)
         }
     }
@@ -41,6 +41,15 @@ class PermissionCatalogTest {
     @Test
     fun biometricIsOffByDefault() {
         assertFalse(Features().biometric)
+    }
+
+    /** 通信はスプレッドシートへの反映（D-025）だけで、初期はオフ。 */
+    @Test
+    fun internetIsOptionalAndOffByDefault() {
+        val e = PermissionCatalog.entries.single { it.permission == "android.permission.INTERNET" }
+        assertEquals(PermissionCatalog.Kind.OPTIONAL, e.kind)
+        assertEquals("sheetSync", e.featureKey)
+        assertFalse(Features().sheetSync)
     }
 
     @Test

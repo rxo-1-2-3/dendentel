@@ -135,6 +135,20 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
 
     // 架電結果の書き出し（取り込んだときの列の並びのまま・D-024）
     var exportBatchId by remember { mutableStateOf<String?>(null) }
+    val appSettings by container.settings.state.collectAsState()
+    val syncReady = appSettings.features.sheetSync && com.dendentel.app.sync.SheetSync.validUrl(appSettings.sheetUrl) && appSettings.sheetKey.isNotBlank()
+
+    /** スプレッドシートに反映（D-025）。結果の文を返す。 */
+    suspend fun syncText(id: String): String = try {
+        val r = container.importer.syncBatch(id, appSettings.sheetUrl, appSettings.sheetKey)
+        if (r.sent == 0) "スプレッドシートに送る結果はありませんでした（アプリで発信した人がいません）。"
+        else "スプレッドシート「${r.sheet}」に反映しました：${r.updated} 行を更新" +
+            (if (r.notFound > 0) "、電話番号が見つからない人 ${r.notFound} 人" else "") +
+            (if (r.missing.isNotEmpty()) "。シートに見つからない列：${r.missing.joinToString("、")}" else "") + "。"
+    } catch (e: Exception) {
+        "スプレッドシートへの反映に失敗しました：" + (e.message ?: "通信できませんでした") + "（書き出したファイルは保存済みです）"
+    }
+
     fun exportTo(uri: Uri?, xlsx: Boolean) {
         val id = exportBatchId ?: return
         exportBatchId = null
@@ -144,13 +158,23 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
             error = null
             info = try {
                 val n = container.importer.exportBatch(id, uri, xlsx)
-                "$n 人分の架電結果を書き出しました（${if (xlsx) "xlsx" else "CSV"}）。取り込んだときと同じ列の並びです。"
+                val saved = "$n 人分の架電結果を書き出しました（${if (xlsx) "xlsx" else "CSV"}）。取り込んだときと同じ列の並びです。"
+                // 書き出したときに自動でスプレッドシートにも反映する（2026-12-03 ユーザー要望・設定したときだけ）
+                if (syncReady) saved + "\n" + syncText(id) else saved
             } catch (e: Exception) {
                 error = "書き出しに失敗しました。"
                 null
             } finally {
                 cleanupBusy = false
             }
+        }
+    }
+    fun syncNow(id: String) {
+        scope.launch {
+            cleanupBusy = true
+            error = null
+            info = syncText(id)
+            cleanupBusy = false
         }
     }
     val xlsxSaver = rememberLauncherForActivityResult(
@@ -335,8 +359,14 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         val stamp = Instant.now().atZone(DayRange.JST).format(exportName)
                         TextButton(onClick = { exportBatchId = b.batchId; xlsxSaver.launch("架電結果_$stamp.xlsx") }, enabled = !busy, modifier = Modifier.testTag("import_export_xlsx")) { Text("xlsx") }
                         TextButton(onClick = { exportBatchId = b.batchId; csvSaver.launch("架電結果_$stamp.csv") }, enabled = !busy, modifier = Modifier.testTag("import_export_csv")) { Text("CSV") }
+                        if (syncReady) TextButton(onClick = { syncNow(b.batchId) }, enabled = !busy, modifier = Modifier.testTag("import_sync")) { Text("シートに反映") }
                     }
                 }
+                Text(
+                    if (syncReady) "書き出すと、設定した Google スプレッドシートにも自動で反映します（電話番号と結果の列だけを送ります）。"
+                    else "Google スプレッドシートに自動で反映するには「管理 → 設定 → スプレッドシートへの反映」で設定します。",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 if (undoProgress >= 0) {
                     Text("取り消し中… $undoProgress 件（終わるまでこの画面のままお待ちください）")
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

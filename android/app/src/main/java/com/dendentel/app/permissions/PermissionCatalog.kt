@@ -43,6 +43,10 @@ object PermissionCatalog {
             P + "SYSTEM_ALERT_WINDOW", "他のアプリの上に重ねて表示", Kind.OPTIONAL, featureKey = "callerOverlay", special = true,
             note = "通話中、電話の画面の上に相手の名前・会社・番号・メールの小窓を出す（一括登録した連絡先は電話アプリに名前が出ないため・D-018）。端末の設定で許可します",
         ),
+        Entry(
+            P + "INTERNET", "外部との通信", Kind.OPTIONAL, featureKey = "sheetSync",
+            note = "架電結果を自分の Google スプレッドシートに反映する（Apps Script・D-025）。初期はオフ。オンにして URL と合言葉を設定したときだけ、電話番号と結果の列だけを送ります。端末同期（F16）などほかの通信はしません",
+        ),
         Entry(P + "USE_BIOMETRIC", "指紋・顔認証", Kind.OPTIONAL, featureKey = "biometric", note = "実発信の自動発信を始める前の本人確認（F21 候補）。初期はオフ", minSdk = 30),
 
         Entry(P + "READ_BASIC_PHONE_STATE", "基本的な電話状態", Kind.NOT_USED, note = "READ_PHONE_STATE で足りるため不要"),
@@ -53,7 +57,6 @@ object PermissionCatalog {
         Entry(P + "BIND_INCALL_SERVICE", "通話画面サービスへの接続", Kind.NOT_USED, note = "システムが標準電話アプリを守るための権限。アプリが許可を求めるものではない。標準電話アプリ置換は未確定（Q-043）"),
         Entry(P + "BIND_SCREENING_SERVICE", "着信判定サービスへの接続", Kind.NOT_USED, note = "システム用の保護権限。迷惑電話判定は仕様外"),
         Entry(P + "BIND_CALL_REDIRECTION_SERVICE", "発信先変更サービスへの接続", Kind.NOT_USED, note = "システム用の保護権限。発信先の書き換えは仕様外"),
-        Entry(P + "INTERNET", "外部との通信", Kind.NOT_USED, note = "サーバー・API 連携（F16/F19/F20）は方式未確定のため、現在は通信しない"),
         Entry(P + "ACCESS_NETWORK_STATE", "通信状況の確認", Kind.NOT_USED, note = "通信しないため不要"),
         Entry(P + "FOREGROUND_SERVICE", "フォアグラウンドサービス", Kind.NOT_USED, note = "通話用の常駐サービスは MANAGE_OWN_CALLS か標準電話アプリの役割が前提（C-5）。自動発信は画面表示中のみ動作"),
         Entry(P + "FOREGROUND_SERVICE_PHONE_CALL", "通話サービスの継続", Kind.NOT_USED, note = "同上（条件を満たさないため宣言しない）"),
@@ -153,6 +156,7 @@ object PermissionCatalog {
         "wakeLock" -> features.wakeLock
         "biometric" -> features.biometric
         "callerOverlay" -> features.callerOverlay
+        "sheetSync" -> features.sheetSync
         else -> error("unknown feature $key")
     }
 
@@ -166,6 +170,7 @@ object PermissionCatalog {
         "wakeLock" -> features.copy(wakeLock = on)
         "biometric" -> features.copy(biometric = on)
         "callerOverlay" -> features.copy(callerOverlay = on)
+        "sheetSync" -> features.copy(sheetSync = on)
         else -> error("unknown feature $key")
     }
 

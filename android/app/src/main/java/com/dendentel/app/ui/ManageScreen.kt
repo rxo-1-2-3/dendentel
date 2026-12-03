@@ -368,6 +368,8 @@ private fun SettingsSection(container: AppContainer) {
     }
     Text("ダークにすると、アプリ全体と通話中の名前の小窓が暗い色になります。「端末に合わせる」は端末のダークモードの設定に従います。", style = MaterialTheme.typography.bodySmall)
 
+    SheetSyncSection(container)
+
     SectionTitle("自動発信の条件（暫定値・未承認 AP-06）")
     NumberField("発信間隔（秒）", settings.intervalSec) { v -> container.settings.update { it.copy(intervalSec = v) } }
     NumberField("SMS の日次上限（件）", settings.dailySmsLimit) { v -> container.settings.update { it.copy(dailySmsLimit = v) } }

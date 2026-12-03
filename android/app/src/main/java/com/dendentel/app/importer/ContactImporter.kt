@@ -170,11 +170,14 @@ class ContactImporter(
         id
     }
 
-    /**
-     * 一括登録した人の架電結果を、取り込んだときの列の並びのまま書き出す（xlsx または CSV・D-024）。
-     * 戻り値：書き出した人数。端末の電話帳に入れた古い一括登録分は対象外（アプリの中の人だけ）。
-     */
-    suspend fun exportBatch(batchId: String, uri: Uri, xlsx: Boolean): Int = withContext(Dispatchers.IO) {
+    /** 書き出し・反映の材料（取り込んだときの列構成と、1 人ずつの元の行・記録）。 */
+    private data class BatchSheet(
+        val target: com.dendentel.app.export.SheetExporter.Layout,
+        val people: List<com.dendentel.app.export.SheetExporter.Person>,
+        val phones: List<List<String>>,
+    )
+
+    private suspend fun batchSheet(batchId: String): BatchSheet {
         val people = db.appContacts().byBatch(batchId)
         val layouts = HashMap<String, com.dendentel.app.export.SheetExporter.Layout?>()
         people.map { it.layoutId }.filter { it.isNotEmpty() }.distinct().forEach { id ->
@@ -189,15 +192,15 @@ class ContactImporter(
         val ids = people.map { AppContacts.contactId(it.id) }
         val events = ids.chunked(500).flatMap { db.calls().byContacts(it) }.groupBy { it.contactId }
         val sms = ids.chunked(500).flatMap { db.messages().smsSentContacts(it) }.toSet()
-        val list = people.map { a ->
+        val phones = people.map { a -> a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() } }
+        val list = people.mapIndexed { n, a ->
             val id = AppContacts.contactId(a.id)
             val own = layouts[a.layoutId]
             val raw = com.dendentel.app.data.Packed.unlist(a.rawRow)
             val (layout, row) = if (own != null && raw.isNotEmpty()) own to raw else target to com.dendentel.app.export.SheetExporter.fallbackRaw(
                 target,
                 com.dendentel.app.export.SheetExporter.Fields(
-                    name = a.name, furigana = a.furigana,
-                    phones = a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
+                    name = a.name, furigana = a.furigana, phones = phones[n],
                     emails = a.emails.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
                     company = a.company, department = a.department, address = a.address, memo = a.memo,
                     statusCode = a.sheetStatus, extras = com.dendentel.app.data.Packed.unpairs(a.extras),
@@ -205,13 +208,56 @@ class ContactImporter(
             )
             com.dendentel.app.export.SheetExporter.Person(layout, row, events[id].orEmpty(), smsSent = id in sms)
         }
-        val rows = com.dendentel.app.export.SheetExporter.rows(target, list)
+        return BatchSheet(target, list, phones)
+    }
+
+    /**
+     * 一括登録した人の架電結果を、取り込んだときの列の並びのまま書き出す（xlsx または CSV・D-024）。
+     * 戻り値：書き出した人数。端末の電話帳に入れた古い一括登録分は対象外（アプリの中の人だけ）。
+     */
+    suspend fun exportBatch(batchId: String, uri: Uri, xlsx: Boolean): Int = withContext(Dispatchers.IO) {
+        val b = batchSheet(batchId)
+        val rows = com.dendentel.app.export.SheetExporter.rows(b.target, b.people)
         resolver.openOutputStream(uri, "wt")?.use { out ->
             if (xlsx) com.dendentel.app.export.XlsxWriter.write(out, rows)
             else out.write(com.dendentel.app.export.SheetExporter.csv(rows).toByteArray(Charsets.UTF_8))
         } ?: error("保存先を開けませんでした")
-        audit.log("SHEET_EXPORT", "一括登録の結果を書き出し：${list.size} 人（${if (xlsx) "xlsx" else "CSV"}）")
-        list.size
+        audit.log("SHEET_EXPORT", "一括登録の結果を書き出し：${b.people.size} 人（${if (xlsx) "xlsx" else "CSV"}）")
+        b.people.size
+    }
+
+    data class SyncResult(val sent: Int, val updated: Int, val notFound: Int, val missing: List<String>, val sheet: String)
+
+    /**
+     * 一括登録した人のうち、アプリで発信した人の結果を Google スプレッドシートに反映する（D-025）。
+     * 送るのは電話番号と結果の列だけ。失敗したら例外（メッセージは画面に出せる文）。
+     */
+    suspend fun syncBatch(batchId: String, url: String, key: String): SyncResult = withContext(Dispatchers.IO) {
+        val b = batchSheet(batchId)
+        val phoneHeader = b.target.columnOf(ImportPlanner.Field.PHONE)?.let { b.target.headers.getOrNull(it) } ?: "電話番号"
+        val changes = b.people.mapIndexedNotNull { n, p -> com.dendentel.app.sync.SheetSync.change(b.target, p, b.phones[n]) }
+        var updated = 0
+        var notFound = 0
+        var sheet = ""
+        val missing = linkedSetOf<String>()
+        changes.chunked(com.dendentel.app.sync.SheetSync.CHUNK).forEach { part ->
+            val reply = com.dendentel.app.sync.SheetSync.parseReply(
+                com.dendentel.app.sync.SheetSync.post(url, com.dendentel.app.sync.SheetSync.body(key, phoneHeader, part))
+            )
+            if (!reply.ok) throw IllegalStateException(reply.error.ifEmpty { "スプレッドシートで反映できませんでした。" })
+            updated += reply.updated
+            notFound += reply.notFound
+            sheet = reply.sheet
+            missing += reply.missing
+        }
+        // 監査ログには件数だけ（名前・番号は残さない）
+        audit.log("SHEET_SYNC", "スプレッドシートに反映：送信 ${changes.size} 人・更新 $updated 行・見つからない $notFound 人")
+        SyncResult(changes.size, updated, notFound, missing.toList(), sheet)
+    }
+
+    /** 接続の確認（合言葉・シート・電話番号の見出しを確かめるだけ。何も変えない）。 */
+    suspend fun pingSheet(url: String, key: String): com.dendentel.app.sync.SheetSync.Reply = withContext(Dispatchers.IO) {
+        com.dendentel.app.sync.SheetSync.parseReply(com.dendentel.app.sync.SheetSync.post(url, com.dendentel.app.sync.SheetSync.body(key, "電話番号", emptyList(), ping = true)))
     }
 
     data class CommandResult(val updated: Int, val deleted: Int, val skipped: Int)
