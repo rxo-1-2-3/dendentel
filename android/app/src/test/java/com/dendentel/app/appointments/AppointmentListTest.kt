@@ -75,4 +75,40 @@ class AppointmentListTest {
         assertEquals(listOf("担当X", YesNo.NO, "", "銘柄A\n銘柄B", "100万", YesNo.YES), row.subList(7, 13))
         assertTrue(t.rows.any { it[0].text == "佐藤テスト" })
     }
+
+    @Test
+    fun callbackAndExcludedLists() {
+        val latest = listOf(
+            ev(100, "09000000001", CallResult.NO_ANSWER).copy(memo = "夕方に"),
+            ev(200, "09000000002", CallResult.CALLBACK),
+            ev(300, "09000000004", CallResult.WRONG_NUMBER),
+            ev(400, "09077777777", CallResult.NOT_INTERESTED, "電話帳にない人"),
+            ev(500, "09066666666", CallResult.QUIT_STOCK),
+        )
+        val cb = AppointmentList.build(contacts, latest, AppointmentList.CALLBACK_STATUSES)
+        assertEquals(listOf("鈴木テスト", "山田テスト"), cb.map { it.name })
+        assertEquals("夕方に", cb[1].lastMemo)
+        val ex = AppointmentList.build(contacts, latest, AppointmentList.EXCLUDED_STATUSES)
+        assertEquals(listOf("09066666666", "電話帳にない人", "田中テスト"), ex.map { it.name })
+        // 除外の言葉＝除外ユーザーのフォルダ（アポ成立・不在は入らない）
+        assertTrue(CallResult.NOT_IN_SERVICE in AppointmentList.EXCLUDED_STATUSES)
+        assertTrue(CallResult.HUNG_UP in AppointmentList.EXCLUDED_STATUSES)
+        assertTrue(CallResult.APPOINTMENT !in AppointmentList.EXCLUDED_STATUSES)
+        assertTrue(CallResult.NO_ANSWER !in AppointmentList.EXCLUDED_STATUSES)
+        val t = AppointmentList.statusTable("不在", cb) { 2 }
+        assertEquals(AppointmentList.STATUS_HEADERS, t.rows[0].map { it.text })
+        assertEquals(listOf("山田テスト", "不在(留守)", "2", "夕方に"), t.rows[2].map { it.text }.let { listOf(it[0], it[4], it[6], it[7]) })
+    }
+
+    @Test
+    fun countsRealCallsByContactOrNumber() {
+        val calls = listOf(
+            ev(1, "090-0000-0001", CallResult.NO_ANSWER).copy(contactId = -1),
+            ev(2, "09000000001", CallResult.NO_ANSWER), // 連絡先 ID なし・同じ番号
+            ev(3, "09000000001", CallResult.APPOINTMENT).copy(method = CallMethod.TEST), // テストは数えない
+            ev(4, "09000000001", CallResult.APPOINTMENT).copy(method = CallMethod.DIAL), // ダイヤル画面だけは数えない
+        )
+        val e = AppointmentList.build(contacts, listOf(ev(5, "09000000001", CallResult.APPOINTMENT))).first { it.name == "山田テスト" }
+        assertEquals(2, AppointmentList.callCounter(calls)(e))
+    }
 }

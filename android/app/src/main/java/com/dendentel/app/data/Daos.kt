@@ -129,6 +129,10 @@ interface CallEventDao {
     @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
     suspend fun byPerson(contactId: Long?, number: String): List<CallEvent>
 
+    /** 実際に発信した記録（回数を数える用）。 */
+    @Query("SELECT * FROM call_events WHERE direction = 'OUTGOING' AND method = 'CALL'")
+    suspend fun allRealCalls(): List<CallEvent>
+
     @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
     suspend fun between(from: Long, to: Long): List<CallEvent>
 

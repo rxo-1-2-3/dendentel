@@ -132,6 +132,16 @@ fun HistoryScreen(container: AppContainer) {
                     },
                     onDone = { info = it },
                 )
+                // お客さんの一覧（アポイント顧客・不在／再度TEL・自動発信から除外・2026-12-03 ユーザー要望）
+                CustomerList.entries.forEach { kind ->
+                    ExportFormatButton(
+                        label = kind.label,
+                        baseName = kind.baseName,
+                        tag = "export_${kind.name.lowercase()}",
+                        build = { customerListTable(container, kind) },
+                        onDone = { info = it },
+                    )
+                }
             }
             Text("保存先は端末の画面で選びます。個人情報を含むため、共有先に注意してください。", style = MaterialTheme.typography.bodySmall)
             info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }

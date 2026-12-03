@@ -38,7 +38,15 @@ object AppointmentList {
         /** アプリで最後に記録した日時（取り込んだステータスだけの人は null） */
         val lastAt: Long?,
         val extras: List<Pair<String, String>> = emptyList(),
+        /** アプリで最後に記録したときのメモ */
+        val lastMemo: String = "",
     )
+
+    /** 不在・再度電話の一覧（2026-12-03 ユーザー要望）。 */
+    val CALLBACK_STATUSES = setOf(CallResult.NO_ANSWER, CallResult.CALLBACK)
+
+    /** 自動発信から除外する言葉（除外ユーザーのフォルダ：要注意・直留守・現使・番違・着拒・ガチャ切り・興味なし・株やめた）。 */
+    val EXCLUDED_STATUSES: Set<String> = CallResult.CHOICES.filter { SheetStatus.bucket(it) == SheetStatus.Bucket.EXCLUDED }.toSet()
 
     fun keyOf(contactId: Long?, number: String): String =
         if (contactId != null) "c:$contactId" else "n:" + AutomationPolicy.toDomestic(ContactMerger.normalize(number))
@@ -49,7 +57,7 @@ object AppointmentList {
      * latest：番号ごとの一番新しい結果（記録中・取消・ダイヤル画面だけは除いたもの。[com.dendentel.app.data.CallEventDao.observeLatestResults]）。
      * 並びは、最後に記録した日時が新しい順。取り込んだステータスだけの人はそのあとに、電話帳の順で。
      */
-    fun build(contacts: List<Contact>, latest: List<CallEvent>): List<Entry> {
+    fun build(contacts: List<Contact>, latest: List<CallEvent>, statuses: Set<String> = STATUSES): List<Entry> {
         val byNumber = HashMap<String, CallEvent>()
         latest.forEach { e ->
             val k = numberKey(e.number)
@@ -64,13 +72,13 @@ object AppointmentList {
             val last = keys.mapNotNull { byNumber[it] }.maxByOrNull { it.startedAt }
             used += keys
             val status = last?.result ?: c.sheetStatus
-            if (status in STATUSES) {
-                out += Entry(keyOf(c.id, ""), c.id, c.displayName, c.company, c.phoneNumbers, c.emails, status, last?.startedAt, c.extras)
+            if (status in statuses) {
+                out += Entry(keyOf(c.id, ""), c.id, c.displayName, c.company, c.phoneNumbers, c.emails, status, last?.startedAt, c.extras, last?.memo.orEmpty())
             }
         }
         // 電話帳にない番号
-        byNumber.filter { (k, e) -> k !in used && e.result in STATUSES }.values.forEach { e ->
-            out += Entry(keyOf(null, e.number), null, e.contactName.ifBlank { e.number }, "", listOf(e.number), emptyList(), e.result, e.startedAt)
+        byNumber.filter { (k, e) -> k !in used && e.result in statuses }.values.forEach { e ->
+            out += Entry(keyOf(null, e.number), null, e.contactName.ifBlank { e.number }, "", listOf(e.number), emptyList(), e.result, e.startedAt, lastMemo = e.memo)
         }
         val withTime = out.filter { it.lastAt != null }.sortedByDescending { it.lastAt }
         return withTime + out.filter { it.lastAt == null }
@@ -112,6 +120,35 @@ object AppointmentList {
                     e.name, e.company, e.numbers.joinToString(" / "), e.emails.joinToString(" / "), SheetStatus.label(e.status),
                     e.lastAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(time) }.orEmpty(), callCount(e).toString(),
                     p.salesRep, p.otherCompany, p.marginTrading, p.holdings, p.budget, p.line,
+                )
+            },
+        )
+
+    /** 発信回数を数える関数（実際に発信した記録を、連絡先 ID か電話番号で数える）。calls は発信の記録。 */
+    fun callCounter(calls: List<CallEvent>): (Entry) -> Int {
+        val real = calls.filter { it.direction == com.dendentel.app.data.Direction.OUTGOING && it.method == com.dendentel.app.data.CallMethod.CALL }
+            .distinctBy { it.callId }
+        val byContact = real.filter { it.contactId != null }.groupBy { it.contactId }
+        val byNumber = real.groupBy { numberKey(it.number) }
+        return { e ->
+            val seen = HashSet<String>()
+            e.contactId?.let { id -> byContact[id].orEmpty().forEach { seen += it.callId } }
+            e.numbers.map(::numberKey).forEach { k -> byNumber[k].orEmpty().forEach { seen += it.callId } }
+            seen.size
+        }
+    }
+
+    val STATUS_HEADERS = listOf("名前", "会社", "電話番号", "メールアドレス", "状態", "最後に記録した日時", "架電回数", "最後のメモ")
+
+    /** 不在・再度電話や除外の一覧の表。 */
+    fun statusTable(title: String, entries: List<Entry>, zone: ZoneId = DayRange.JST, callCount: (Entry) -> Int): TableFormats.Table =
+        TableFormats.Table.ofText(
+            title,
+            listOf(STATUS_HEADERS) + entries.map { e ->
+                listOf(
+                    e.name, e.company, e.numbers.joinToString(" / "), e.emails.joinToString(" / "), SheetStatus.label(e.status),
+                    e.lastAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(time) } ?: "（取り込んだステータス）",
+                    callCount(e).toString(), e.lastMemo,
                 )
             },
         )

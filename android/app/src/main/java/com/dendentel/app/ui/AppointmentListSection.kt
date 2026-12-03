@@ -85,13 +85,7 @@ fun AppointmentListSection(container: AppContainer) {
         baseName = "アポイント一覧",
         enabled = entries.isNotEmpty(),
         tag = "export_appointments",
-        build = {
-            val counts = entries.associate { e ->
-                e.key to container.db.calls().byPerson(e.contactId, e.numbers.firstOrNull().orEmpty())
-                    .count { it.direction == Direction.OUTGOING && it.method == CallMethod.CALL }
-            }
-            AppointmentList.table(entries, profileMap) { counts[it.key] ?: 0 }
-        },
+        build = { customerListTable(container, CustomerList.APPOINTMENT) },
         onDone = { info = it },
     )
     info?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
