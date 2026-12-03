@@ -44,7 +44,7 @@ class SmsGateway(private val context: Context) {
             if (subscriptionId != null) SmsManager.getSmsManagerForSubscriptionId(subscriptionId) else SmsManager.getDefault()
         }
 
-    suspend fun send(number: String, text: String, subscriptionId: Int?): SendResult {
+    suspend fun send(number: String, text: String, subscriptionId: Int?, timeoutMs: Long = 60_000): SendResult {
         if (!hasPermission()) return SendResult.NoPermission
         val action = "com.dendentel.app.SMS_SENT." + UUID.randomUUID()
         val sms = try {
@@ -53,7 +53,7 @@ class SmsGateway(private val context: Context) {
             return SendResult.Failed(-1)
         }
         val parts = sms.divideMessage(text)
-        val result = withTimeoutOrNull(60_000) {
+        val result = withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine<SendResult> { cont ->
                 var remaining = parts.size
                 var failure: Int? = null
@@ -109,6 +109,39 @@ class SmsGateway(private val context: Context) {
             true
         } catch (e: android.content.ActivityNotFoundException) {
             false
+        }
+
+        /**
+         * MMS 用：画像と本文を入れて、端末の既定のメッセージアプリを開く（ACTION_SEND）。権限は不要で、送信は利用者が押す。
+         * 宛先（address）・本文（sms_body）を受け取るかはメッセージアプリによる [要検証]。受け取らない場合は、開いた画面で宛先を選ぶ。
+         * 画像がなければ SMS と同じ ACTION_SENDTO で開く。
+         * 参考：[Intent.ACTION_SEND](https://developer.android.com/reference/android/content/Intent#ACTION_SEND)・
+         * [Telephony.Sms.getDefaultSmsPackage](https://developer.android.com/reference/android/provider/Telephony.Sms#getDefaultSmsPackage(android.content.Context))（確認日 2026-12-03）
+         */
+        fun openMmsApp(context: Context, number: String, body: String, image: android.net.Uri?): Boolean {
+            if (image == null) return openSmsApp(context, number, body)
+            val base = Intent(Intent.ACTION_SEND)
+                .setType(context.contentResolver.getType(image) ?: "image/*")
+                .putExtra(Intent.EXTRA_STREAM, image)
+                .putExtra("address", number)
+                .putExtra("sms_body", body)
+                .putExtra(Intent.EXTRA_TEXT, body)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            base.clipData = android.content.ClipData.newRawUri("", image)
+            val sms = runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
+            val candidates = listOfNotNull(
+                sms?.let { Intent(base).setPackage(it) },
+                Intent.createChooser(base, "メッセージアプリを選ぶ").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+            for (i in candidates) {
+                try {
+                    context.startActivity(i)
+                    return true
+                } catch (e: android.content.ActivityNotFoundException) {
+                    // 次の候補へ
+                }
+            }
+            return false
         }
     }
 }

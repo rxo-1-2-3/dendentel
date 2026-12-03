@@ -115,10 +115,16 @@ class AppFlowTest {
         }
     }
 
+    /** 管理のタブは横にスクロールする並び（6 個）。画面の外のタブはタップが届かないため、見える位置まで送ってから押す。 */
+    private fun clickManageTab(i: Int) {
+        compose.onNodeWithTag("manage_$i").performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
     @Before
     fun setUp() {
         // テストモード固定・時間帯は終日・間隔最小（CI の時刻に依存させない）
-        container.settings.update { it.copy(testMode = true, windowStartHour = 0, windowEndHour = 24, intervalSec = 5, features = com.dendentel.app.settings.Features()) }
+        container.settings.update { it.copy(testMode = true, intervalSec = 5, features = com.dendentel.app.settings.Features()) }
         container.autoDial.stop("テスト開始前のリセット")
         compose.waitForIdle()
         container.autoDial.clear()
@@ -133,13 +139,13 @@ class AppFlowTest {
 
         // 2. 管理：テンプレートとグループを作成
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_1").performClick()
+        clickManageTab(2)
         compose.onNodeWithTag("template_new").performClick()
         compose.onNodeWithTag("template_name").performTextInput("不在連絡")
         compose.onNodeWithTag("template_body").performTextInput("{会社} {名前}様 先ほどお電話しました。")
         compose.onNodeWithTag("template_save").performClick()
         waitText("不在連絡")
-        compose.onNodeWithTag("manage_0").performClick()
+        clickManageTab(1)
         compose.onNodeWithTag("group_name").performTextInput("テスト顧客")
         compose.onNodeWithTag("group_add").performClick()
         waitText("テスト顧客")
@@ -154,7 +160,12 @@ class AppFlowTest {
             compose.onNodeWithText(name).performClick()
             waitTag("consent_ALLOWED")
             compose.onNodeWithTag("consent_ALLOWED").performScrollTo().performClick()
-            compose.onNodeWithText("テスト顧客").performScrollTo().performClick()
+            compose.onNodeWithTag("member_group_picker").performScrollTo().performClick()
+            waitTag("member_group_テスト顧客")
+            compose.onNodeWithTag("member_group_テスト顧客").performClick()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK) // ドロップダウンを閉じる
+            compose.waitForIdle()
+            waitText("所属：テスト顧客")
             if (name == "TestTaro") screenshot("04_contact_detail")
             compose.onNodeWithText("← 一覧に戻る").performScrollTo().performClick()
             waitText("TestHanako")
@@ -162,19 +173,22 @@ class AppFlowTest {
 
         // 4. 自動発信（テストモード）：緊急番号は除外され、対象は 1 件
         compose.onNodeWithTag("tab_AUTO").performClick()
-        waitText("テスト顧客")
-        compose.onNodeWithText("テスト顧客").performClick()
+        waitTag("auto_group_picker")
+        compose.onNodeWithTag("auto_group_picker").performClick()
+        waitTag("auto_group_テスト顧客（2）")
+        compose.onNodeWithTag("auto_group_テスト顧客（2）").performClick()
         waitText("対象 1 件", substring = true)
         waitText("緊急通報番号のため除外")
-        compose.onNodeWithTag("sms_on_no_answer").performScrollTo().performClick()
+        compose.onNodeWithTag("sms_on_appointment").performScrollTo().performClick()
         screenshot("05_auto_setup")
         compose.onNodeWithTag("auto_start").performScrollTo().performClick()
         waitText("開始する")
         screenshot("06_auto_confirm")
         compose.onNodeWithText("開始する").performClick()
-        waitTag("result_NO_ANSWER")
+        waitTag("result_APPOINTMENT")
         screenshot("07_auto_result")
-        compose.onNodeWithTag("result_NO_ANSWER").performScrollTo().performClick()
+        compose.onNodeWithTag("result_APPOINTMENT").performScrollTo().performClick()
+        compose.onNodeWithTag("auto_next").performScrollTo().performClick() // 対象 1 件なので「結果を記録して終了」
         waitText("前回の自動発信は完了しました")
         screenshot("08_auto_finished")
 
@@ -186,18 +200,25 @@ class AppFlowTest {
             assertEquals("TestTaro", calls.first().contactName)
             val msgs = container.db.messages().observeRecent(100).first()
             assertTrue("実送信の記録がない", msgs.none { it.actualMethod == MessageMethod.SMS })
-            assertTrue("不在時 SMS はテストとして記録", msgs.any { it.actualMethod == MessageMethod.TEST && it.body == "SampleCorp TestTaro様 先ほどお電話しました。" })
+            assertTrue("アポイントの相手への SMS はテストとして記録", msgs.any { it.actualMethod == MessageMethod.TEST && it.body == "SampleCorp TestTaro様 先ほどお電話しました。" })
         }
 
         // 6. 履歴・未対応機能の表示
         compose.onNodeWithTag("tab_HISTORY").performClick()
         waitText("TestTaro", substring = true)
         screenshot("09_history")
+        // 人をタップすると、その人の架電履歴（日時・結果・メモ）が開く
+        compose.onNodeWithTag("call_row_TestTaro").performClick()
+        waitTag("person_summary")
+        waitText("結果：アポ成立")
+        screenshot("09b_person_history")
+        compose.onNodeWithTag("person_back").performClick()
+        waitTag("history_appointments")
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_3").performClick()
+        clickManageTab(4)
         waitText("RCS の自動送信（F07）")
         screenshot("10_unsupported")
-        compose.onNodeWithTag("manage_2").performClick()
+        clickManageTab(3)
         waitTag("test_mode_switch")
         screenshot("11_settings")
         compose.onNodeWithTag("tab_HOME").performClick()
@@ -256,7 +277,9 @@ class AppFlowTest {
 
         runBlocking {
             val batch = container.db.imports().observeBatches().first().first()
-            assertEquals(2, container.importer.undo(batch.batchId))
+            val undone = container.importer.undo(batch.batchId)
+            assertEquals(2, undone.deleted)
+            assertEquals(0, undone.remaining)
             container.contacts.refresh()
             assertTrue("取り消しで削除される", container.contacts.contacts.none { it.displayName == "ImportJiro" || it.displayName == "ImportSaburo" })
             assertTrue("既存の連絡先は残る", container.contacts.contacts.any { it.displayName == "TestTaro" })
@@ -295,10 +318,24 @@ class AppFlowTest {
         }
     }
 
+    /** メッセージタブ（D-027）：送り方・テンプレート・送信ボタン・送信予約の欄が出る（テストモード・送信はしない）。 */
+    @Test
+    fun messagesTab_showsMethodsAndScheduleSection() {
+        compose.onNodeWithTag("tab_MESSAGES").performClick()
+        waitTag("method_SMS")
+        compose.onNodeWithTag("sms_send_now").assertExists()
+        compose.onNodeWithTag("sms_schedule").assertExists()
+        compose.onNodeWithTag("method_MMS").performClick()
+        waitTag("mms_pick_image")
+        compose.onNodeWithTag("mms_open").assertExists()
+        waitText("送信予約", substring = true)
+        screenshot("30_messages")
+    }
+
     @Test
     fun featureSwitch_turnsOffSmsAndShowsUnusedPermissions() {
         compose.onNodeWithTag("tab_MANAGE").performClick()
-        compose.onNodeWithTag("manage_2").performClick()
+        clickManageTab(3)
         waitTag("feature_sms")
         compose.onNodeWithTag("feature_sms").performScrollTo().performClick()
         compose.waitUntil(10_000) { !container.settings.current.features.sms }

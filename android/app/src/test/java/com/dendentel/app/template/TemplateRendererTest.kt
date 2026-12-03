@@ -27,4 +27,15 @@ class TemplateRendererTest {
         val r = TemplateRenderer.render("{名前}様", "{会社}", "X社")
         assertEquals(TemplateRenderer.Result.Ok("{会社}様"), r)
     }
+
+    @Test
+    fun renderMail_subjectAndBody() {
+        val ok = TemplateRenderer.renderMail("{会社} {名前}様 お打ち合わせの件", "{名前}様\n本日はありがとうございました。", "山田", "サンプル社")
+        org.junit.Assert.assertEquals(
+            TemplateRenderer.MailResult.Ok("サンプル社 山田様 お打ち合わせの件", "山田様\n本日はありがとうございました。"),
+            ok,
+        )
+        val missing = TemplateRenderer.renderMail("{会社} 御中", "{名前}様", "山田", "")
+        org.junit.Assert.assertEquals(TemplateRenderer.MailResult.Missing(listOf("{会社}")), missing)
+    }
 }

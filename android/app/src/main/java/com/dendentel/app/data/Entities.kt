@@ -16,6 +16,8 @@ data class GroupEntity(
     /** グループ別テンプレート（TBL-07）。未設定は null。 */
     val templateId: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** 一括登録を 100 件ずつに分けて自動で作ったグループなら、その一括登録の ID（D-015）。手で作ったグループは null。 */
+    val importBatchId: String? = null,
 )
 
 /** TBL-04 group_members（端末連絡先 ID × グループ） */
@@ -53,6 +55,16 @@ data class TemplateEntity(
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
+/** メールのテンプレート（タイトル・件名・本文。2026-12-02 ユーザー要望 v0.7.2）。{名前} {会社} を差し込める。 */
+@Entity(tableName = "mail_templates")
+data class MailTemplate(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val subject: String = "",
+    val body: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
 /** TBL-05 call_events */
 @Entity(tableName = "call_events")
 data class CallEvent(
@@ -73,6 +85,9 @@ data class CallEvent(
     val result: String = CallResult.PENDING,
     val durationSec: Int? = null,
     val memo: String = "",
+    /** 自動発信でグループを選んで発信したときのグループ（履歴に表示する）。グループ名は発信時点の名前。 */
+    val groupId: Long? = null,
+    val groupName: String? = null,
 )
 
 object Direction {
@@ -95,8 +110,133 @@ object CallResult {
     const val FAILED = "FAILED"
     const val UNKNOWN = "UNKNOWN"
     const val CANCELLED = "CANCELLED"
+    /** アポイントが取れた（応答ありに含める）。履歴の「アポイント」に顧客情報と詳細メモを残す。 */
+    const val APPOINTMENT = "APPOINTMENT"
+    /** 現使：「現在使われておりません」（番号が使われていない）。応答には含めない（2026-12-02 ユーザー要望）。 */
+    const val NOT_IN_SERVICE = "NOT_IN_SERVICE"
+    /** 興味なし（相手と話せたが興味がない。応答に含める・2026-12-03 ユーザー要望）。 */
+    const val NOT_INTERESTED = "NOT_INTERESTED"
+    /** 株やめた（相手が株の取引をやめた。応答に含める・2026-12-03 ユーザー要望）。 */
+    const val QUIT_STOCK = "QUIT_STOCK"
     /** ダイヤル画面を開いただけ（実際に発信したかはアプリでは分からない） */
     const val DIALER_OPENED = "DIALER_OPENED"
+
+    // スプレッドシートのステータスに合わせて追加（2026-12-03 ユーザー指示 D-024）
+    /** 再度TEL（もう一度かける。見込み客）。 */
+    const val CALLBACK = "CALLBACK"
+    /** 直留守（呼び出さずにすぐ留守番電話）。 */
+    const val VOICEMAIL_DIRECT = "VOICEMAIL_DIRECT"
+    /** 番違（番号違い）。 */
+    const val WRONG_NUMBER = "WRONG_NUMBER"
+    /** ガチャ切り（出てすぐ切られた）。 */
+    const val HUNG_UP = "HUNG_UP"
+    /** 要注意。 */
+    const val CAUTION = "CAUTION"
+    /** 契約者（重要顧客）。 */
+    const val CONTRACTED = "CONTRACTED"
+
+    /**
+     * 通話後に選べる結果タグ（自動発信の結果入力・履歴の結果入力で共通。並びは画面の表示順）。
+     * 前半はスプレッドシートのステータスと同じ言葉、後半（応答・株やめた・話中・失敗・不明）はアプリ独自のタグ（D-024）。
+     */
+    val CHOICES = listOf(
+        APPOINTMENT, CALLBACK, NO_ANSWER, VOICEMAIL_DIRECT, NOT_IN_SERVICE, WRONG_NUMBER, REJECTED, HUNG_UP, NOT_INTERESTED, CAUTION, CONTRACTED,
+        ANSWERED, QUIT_STOCK, BUSY, FAILED, UNKNOWN,
+    )
+
+    /** 「応答あり」に数える結果（相手と話せたもの）。 */
+    val ANSWERED_RESULTS = setOf(ANSWERED, APPOINTMENT, NOT_INTERESTED, QUIT_STOCK, CALLBACK, WRONG_NUMBER, HUNG_UP, CAUTION, CONTRACTED)
+
+    /**
+     * 最後の結果がこれらの番号は、次回から自動発信の対象外（値は除外理由の表示）。履歴で結果を直せば対象に戻る。
+     * 現使：2026-12-02 ユーザー指示。興味なし・株やめた：D-023。要注意・直留守・番違・着拒・ガチャ切り：シートの「別フォルダ」（D-024）。
+     * アポ成立・契約者：重要顧客は自動発信しない（D-024 設計案）。
+     */
+    val EXCLUDE_NEXT = linkedMapOf(
+        NOT_IN_SERVICE to "現使（現在使われておりません）",
+        NOT_INTERESTED to "興味なし",
+        QUIT_STOCK to "株やめた",
+        CAUTION to "要注意",
+        VOICEMAIL_DIRECT to "直留守",
+        WRONG_NUMBER to "番違",
+        REJECTED to "着拒",
+        HUNG_UP to "ガチャ切り",
+        APPOINTMENT to "重要顧客（アポ成立）",
+        CONTRACTED to "重要顧客（契約者）",
+    )
+}
+
+/**
+ * スプレッドシートのステータス（2026-12-03 ユーザー指示 D-024）。Android 非依存・単体テスト対象。
+ * 表示・書き出しはシートの言葉。取り込み時は多少の表記ゆれ（全角半角・空白・「不在」だけ など）も読む。
+ */
+object SheetStatus {
+    /** 結果コード → 表示する言葉（シートの言葉。アプリ独自のタグはそのまま）。 */
+    fun label(code: String): String = when (code) {
+        CallResult.APPOINTMENT -> "アポ成立"
+        CallResult.CALLBACK -> "再度TEL"
+        CallResult.NO_ANSWER -> "不在(留守)"
+        CallResult.VOICEMAIL_DIRECT -> "直留守"
+        CallResult.NOT_IN_SERVICE -> "現使"
+        CallResult.WRONG_NUMBER -> "番違"
+        CallResult.REJECTED -> "着拒"
+        CallResult.HUNG_UP -> "ガチャ切り"
+        CallResult.NOT_INTERESTED -> "興味なし"
+        CallResult.CAUTION -> "要注意"
+        CallResult.CONTRACTED -> "契約者"
+        CallResult.ANSWERED -> "応答"
+        CallResult.QUIT_STOCK -> "株やめた"
+        CallResult.BUSY -> "話中"
+        CallResult.FAILED -> "失敗"
+        CallResult.UNKNOWN -> "不明"
+        CallResult.PENDING -> "記録中"
+        CallResult.CANCELLED -> "取消"
+        CallResult.DIALER_OPENED -> "ダイヤル画面を表示"
+        else -> code
+    }
+
+    /** シートの「未架電」。結果なし。 */
+    const val NOT_CALLED = "未架電"
+
+    private fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)
+        .replace(" ", "").replace("（", "(").replace("）", ")").lowercase()
+
+    /** シートのステータスの文字 → 結果コード。空・未架電は null。読めない言葉も null（呼び出し側で警告）。 */
+    fun parse(text: String): String? {
+        val t = norm(text)
+        if (t.isEmpty() || t == norm(NOT_CALLED)) return null
+        return when {
+            t == "直留守" || t.startsWith("直留守") -> CallResult.VOICEMAIL_DIRECT
+            t.startsWith("アポ") -> CallResult.APPOINTMENT
+            t.startsWith("再度tel") || t == "再tel" || t == "再架電" || t == "折り返し" -> CallResult.CALLBACK
+            t.startsWith("不在") || t == "留守" || t == "留守電" -> CallResult.NO_ANSWER
+            t.startsWith("現使") || t == "現在使われておりません" -> CallResult.NOT_IN_SERVICE
+            t.startsWith("番違") || t == "番号違い" -> CallResult.WRONG_NUMBER
+            t.startsWith("着拒") || t == "着信拒否" -> CallResult.REJECTED
+            t.startsWith("ガチャ") -> CallResult.HUNG_UP
+            t.startsWith("興味なし") || t == "興味無し" -> CallResult.NOT_INTERESTED
+            t.startsWith("要注意") -> CallResult.CAUTION
+            t.startsWith("契約") -> CallResult.CONTRACTED
+            t.startsWith("株やめた") -> CallResult.QUIT_STOCK
+            t == "応答" -> CallResult.ANSWERED
+            t == "話中" -> CallResult.BUSY
+            else -> null
+        }
+    }
+
+    /** ステータスで分けるグループ（シートの「フォルダ」）。 */
+    enum class Bucket(val groupName: String) {
+        EXCLUDED("除外ユーザー"), UNUSED("未使用ユーザー"), PROSPECT("見込み客"), IMPORTANT("重要顧客"),
+    }
+
+    fun bucket(code: String?): Bucket? = when (code) {
+        CallResult.CAUTION, CallResult.VOICEMAIL_DIRECT, CallResult.NOT_IN_SERVICE, CallResult.WRONG_NUMBER,
+        CallResult.REJECTED, CallResult.HUNG_UP, CallResult.NOT_INTERESTED, CallResult.QUIT_STOCK -> Bucket.EXCLUDED
+        CallResult.NO_ANSWER -> Bucket.UNUSED
+        CallResult.CALLBACK -> Bucket.PROSPECT
+        CallResult.APPOINTMENT, CallResult.CONTRACTED -> Bucket.IMPORTANT
+        else -> null
+    }
 }
 
 /** TBL-06 message_events。予定方式と実方式を分けて保存する。 */
@@ -125,6 +265,10 @@ object MessageMethod {
     const val RCS = "RCS"
     const val TEST = "TEST"
     const val UNKNOWN = "UNKNOWN"
+    /** メール（端末のメールアプリに宛先・件名・本文を入れて開く。送信は利用者の操作・v0.7.1）。number 欄にメールアドレスを入れる。 */
+    const val EMAIL = "EMAIL"
+    /** MMS（画像と本文を入れてメッセージアプリを開く。送信は利用者の操作・D-027）。 */
+    const val MMS = "MMS"
 }
 
 object MessageStatus {
@@ -132,6 +276,8 @@ object MessageStatus {
     const val SENT = "SENT"
     const val FAILED = "FAILED"
     const val UNKNOWN = "UNKNOWN"
+    /** メールアプリを開いた（送ったかどうかはこのアプリでは分からない）。 */
+    const val OPENED = "OPENED"
 }
 
 /** TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。 */
@@ -152,3 +298,172 @@ data class ImportRecord(
     val displayName: String,
     val createdAt: Long,
 )
+
+/**
+ * アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。
+ * アプリの中だけに保存する（端末の電話帳は変更しない）。
+ */
+@Entity(tableName = "appointments", indices = [androidx.room.Index(value = ["callEventId"], unique = true)])
+data class Appointment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** もとになった通話記録（手で追加したときは null）。 */
+    val callEventId: Long? = null,
+    val contactId: Long? = null,
+    val name: String,
+    val number: String,
+    val company: String = "",
+    /** 担当者・部署・役職など */
+    val person: String = "",
+    val email: String = "",
+    val address: String = "",
+    /** アポイントの日時（自由入力。例：12/05 14:00） */
+    val scheduledAt: String = "",
+    /** 場所・方法（訪問・オンラインなど） */
+    val place: String = "",
+    /** 詳細メモ */
+    val detail: String = "",
+    val groupName: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。
+ * 端末の電話帳・Google には保存しないので、他のアプリからは見えない。
+ * 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。
+ */
+@Entity(tableName = "app_contacts", indices = [androidx.room.Index(value = ["batchId"])])
+data class AppContact(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val batchId: String,
+    val name: String,
+    val furigana: String = "",
+    val company: String = "",
+    val department: String = "",
+    /** 電話番号（改行区切り） */
+    val phones: String = "",
+    /** メール（改行区切り） */
+    val emails: String = "",
+    val address: String = "",
+    val memo: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    /** シートのステータス（結果コード・取り込み時の値。空は未架電など・D-024）。 */
+    @androidx.room.ColumnInfo(defaultValue = "") val sheetStatus: String = "",
+    /** 追加の項目（見出し → 値。[Packed.pairs] で保存）。 */
+    @androidx.room.ColumnInfo(defaultValue = "") val extras: String = "",
+    /** 元の行のセル（[Packed.list] で保存）。書き出しで同じ列の並びに戻す。 */
+    @androidx.room.ColumnInfo(defaultValue = "") val rawRow: String = "",
+    /** 元の行の列構成（[ImportLayout] の id。取り込んだファイルごと）。 */
+    @androidx.room.ColumnInfo(defaultValue = "") val layoutId: String = "",
+)
+
+/** 取り込んだ表の列構成（見出しと、列 → 項目の対応）。書き出しで同じ並びに戻すため（D-024）。 */
+@Entity(tableName = "import_layouts")
+data class ImportLayout(
+    @PrimaryKey val id: String,
+    val fileName: String,
+    /** 見出し（[Packed.list]） */
+    val headers: String,
+    /** 列 → 項目（「列番号:項目名」を [Packed.list]） */
+    val mapping: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** 文字列のリストを 1 つの文字列にして保存する（区切りに使う制御文字は値から取り除く）。Android 非依存。 */
+object Packed {
+    private const val ITEM = '\u001F'
+    private const val KV = '\u001E'
+    private fun clean(s: String) = s.replace(ITEM.toString(), " ").replace(KV.toString(), " ")
+    fun list(items: List<String>): String = items.joinToString(ITEM.toString()) { clean(it) }
+    fun unlist(s: String): List<String> = if (s.isEmpty()) emptyList() else s.split(ITEM)
+    fun pairs(items: List<Pair<String, String>>): String = list(items.map { clean(it.first) + KV + clean(it.second) })
+    fun unpairs(s: String): List<Pair<String, String>> = unlist(s).mapNotNull { e ->
+        val i = e.indexOf(KV)
+        if (i < 0) null else e.substring(0, i) to e.substring(i + 1)
+    }
+}
+
+/**
+ * アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。
+ * key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。
+ * 有り無しの項目は [YesNo] の値（空＝未入力）。
+ */
+@Entity(tableName = "customer_profiles")
+data class CustomerProfile(
+    @PrimaryKey val key: String,
+    val contactId: Long? = null,
+    val number: String = "",
+    /** 担当名 */
+    val salesRep: String = "",
+    /** 他社利用（有り／無し） */
+    val otherCompany: String = "",
+    /** 信用取引（有り／無し） */
+    val marginTrading: String = "",
+    /** 保有銘柄（複数・自由入力） */
+    val holdings: String = "",
+    /** 余力（自由入力） */
+    val budget: String = "",
+    /** LINE 登録（有り／無し） */
+    val line: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+object YesNo {
+    const val YES = "有り"
+    const val NO = "無し"
+
+    /** シートの値などから有り／無しを読む（読めなければ空）。 */
+    fun parse(text: String): String {
+        val t = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).trim().lowercase()
+        if (t.isEmpty()) return ""
+        return when {
+            t in setOf("no", "n", "false", "x") || listOf("無", "なし", "ナシ", "未", "×").any { t.contains(it) } -> NO
+            t in setOf("yes", "y", "true", "o") || listOf("有", "あり", "アリ", "済", "登録", "○", "◯", "利用").any { t.contains(it) } -> YES
+            else -> ""
+        }
+    }
+}
+
+/**
+ * SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。
+ * 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。
+ * bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。
+ */
+@Entity(tableName = "scheduled_messages")
+data class ScheduledMessage(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val contactId: Long?,
+    val name: String,
+    val number: String,
+    val body: String,
+    val scheduledAt: Long,
+    /** PENDING / SENDING / SENT / TEST / FAILED / UNKNOWN / CANCELLED / STOPPED（[ScheduledStatus]） */
+    val status: String = ScheduledStatus.PENDING,
+    val resultText: String = "",
+    val bootCount: Int = -1,
+    val createdAt: Long = System.currentTimeMillis(),
+    val doneAt: Long? = null,
+)
+
+object ScheduledStatus {
+    const val PENDING = "PENDING"
+    const val SENDING = "SENDING"
+    const val SENT = "SENT"
+    const val TEST = "TEST"
+    const val FAILED = "FAILED"
+    const val UNKNOWN = "UNKNOWN"
+    const val CANCELLED = "CANCELLED"
+    const val STOPPED = "STOPPED"
+
+    fun label(s: String): String = when (s) {
+        PENDING -> "予約中"
+        SENDING -> "送信中（結果不明）"
+        SENT -> "送信済み"
+        TEST -> "テスト記録（未送信）"
+        FAILED -> "失敗"
+        UNKNOWN -> "結果不明"
+        CANCELLED -> "取り消し"
+        STOPPED -> "止まりました（未送信）"
+        else -> s
+    }
+}

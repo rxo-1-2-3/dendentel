@@ -30,7 +30,7 @@ class ImportPlannerTest {
         assertEquals(Field.FIRST_NAME, ImportPlanner.detectField("名"))
         assertNull(ImportPlanner.detectField("郵便番号"))
         assertNull(ImportPlanner.detectField("FAX番号"))
-        assertNull(ImportPlanner.detectField("誕生日"))
+        assertEquals(Field.BIRTHDAY, ImportPlanner.detectField("誕生日"))  // P 列 生年月日（D-024）
     }
 
     @Test
@@ -47,7 +47,7 @@ class ImportPlannerTest {
         val plan = ImportPlanner.plan(t, existingNumberKeys = setOf("08011111111"), existingNames = emptySet())
         assertTrue(plan.headerDetected)
         assertEquals(listOf(Status.NEW, Status.DUPLICATE_EXISTING, Status.DUPLICATE_IN_FILE, Status.ERROR, Status.NEW, Status.NEW), plan.rows.map { it.status })
-        assertEquals(listOf("090-0000-0001", "03-0000-0001"), plan.rows[0].contact.phones)
+        assertEquals(listOf("09000000001", "0300000001"), plan.rows[0].contact.phones)  // 自動クレンジング（D-024）
         assertEquals(listOf("既存顧客"), plan.rows[0].contact.groups)
         assertEquals(2, plan.rows[0].rowNumber)
         assertEquals("会社だけ", plan.rows[4].contact.name)
@@ -75,7 +75,7 @@ class ImportPlannerTest {
     @Test
     fun stripsExportApostropheAndSplitsMultipleNumbers() {
         val (p, w) = ImportPlanner.cleanPhones(Cell("'+81 90 0000 0001 / 03-0000-0002"))
-        assertEquals(listOf("+81 90 0000 0001", "03-0000-0002"), p)
+        assertEquals(listOf("09000000001", "0300000002"), p)  // 自動クレンジング（D-024）
         assertTrue(w.isEmpty())
     }
 
@@ -99,5 +99,42 @@ class ImportPlannerTest {
         assertEquals(2, plan.toImport.size)
         assertEquals("ヤマダ タロウ", plan.rows[0].contact.furigana)
         assertEquals(listOf("taro@example.com"), plan.rows[0].contact.emails)
+    }
+
+    @Test
+    fun emailColumn_aliasesAndValidation() {
+        assertEquals(Field.EMAIL, ImportPlanner.detectField("メアド"))
+        assertEquals(Field.EMAIL, ImportPlanner.detectField("メールアドレス"))
+        assertEquals(Field.EMAIL, ImportPlanner.detectField("E-mail Address"))
+        val plan = ImportPlanner.plan(
+            table("名前,電話番号,メールアドレス\r\nA,090-0000-0011,a@example.com / A@example.com; なし\r\n"),
+            emptySet(), emptySet(),
+        )
+        assertEquals(listOf("a@example.com"), plan.rows[0].contact.emails)
+        assertTrue(plan.rows[0].warnings.any { it.contains("なし") })
+    }
+
+    @Test
+    fun emailFills_onlyBlankInAppContacts() {
+        val existing = listOf(
+            com.dendentel.app.contacts.Contact(-1, "既存A", listOf("090-0000-0021"), inApp = true),
+            com.dendentel.app.contacts.Contact(-2, "既存B", listOf("090-0000-0022"), inApp = true, emails = listOf("b@example.com")),
+            com.dendentel.app.contacts.Contact(5, "端末C", listOf("090-0000-0023")),
+        )
+        val keys = existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.toSet()
+        val plan = ImportPlanner.plan(
+            table(
+                "名前,電話番号,メール\r\n" +
+                    "A,+81 90-0000-0021,a@example.com\r\n" +
+                    "B,090-0000-0022,new-b@example.com\r\n" +
+                    "C,090-0000-0023,c@example.com\r\n" +
+                    "A2,09000000021,a2@example.com\r\n" +
+                    "D,090-0000-0024,d@example.com\r\n"
+            ),
+            keys, existing.map { it.displayName }.toSet(),
+        )
+        val fills = ImportPlanner.emailFills(plan.rows, existing)
+        // 空欄のアプリ内の連絡先 A だけ。B（メールあり）・C（端末の電話帳）・D（新規）は対象外。A の 2 行目は使わない
+        assertEquals(listOf(ImportPlanner.EmailFill(-1, "既存A", listOf("a@example.com"))), fills)
     }
 }

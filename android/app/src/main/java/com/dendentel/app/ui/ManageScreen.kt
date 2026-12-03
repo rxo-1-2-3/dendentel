@@ -9,6 +9,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
 import com.dendentel.app.data.GroupEntity
 import com.dendentel.app.data.TemplateEntity
+import com.dendentel.app.data.MailTemplate
 import com.dendentel.app.messaging.RcsGateway
 import com.dendentel.app.template.TemplateRenderer
 import kotlinx.coroutines.launch
@@ -62,7 +65,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun ManageScreen(container: AppContainer) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val titles = listOf("グループ", "テンプレート", "設定", "未対応機能", "操作ログ")
+    // 先頭に「アポイント一覧」（2026-12-03 ユーザー要望）
+    val titles = listOf("アポイント一覧", "グループ", "テンプレート", "設定", "未対応機能", "操作ログ")
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             titles.forEachIndexed { i, t ->
@@ -71,10 +75,19 @@ fun ManageScreen(container: AppContainer) {
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             when (tab) {
-                0 -> GroupsSection(container)
-                1 -> TemplatesSection(container)
-                2 -> SettingsSection(container)
-                3 -> UnsupportedSection()
+                0 -> AppointmentListSection(container)
+                1 -> GroupsSection(container)
+                2 -> {
+                    // SMS とメールのテンプレートを切り替える（メールは 2026-12-02 ユーザー要望 v0.7.2）
+                    var kind by rememberSaveable { mutableIntStateOf(0) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = kind == 0, onClick = { kind = 0 }, label = { Text("SMS のテンプレート") }, modifier = Modifier.testTag("tpl_kind_sms"))
+                        FilterChip(selected = kind == 1, onClick = { kind = 1 }, label = { Text("メールのテンプレート") }, modifier = Modifier.testTag("tpl_kind_mail"))
+                    }
+                    if (kind == 0) TemplatesSection(container) else MailTemplatesSection(container)
+                }
+                3 -> SettingsSection(container)
+                4 -> UnsupportedSection()
                 else -> AuditSection(container)
             }
             Spacer(Modifier.height(24.dp))
@@ -90,6 +103,7 @@ private fun GroupsSection(container: AppContainer) {
     val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
     var newName by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<GroupEntity?>(null) }
+    var renaming by remember { mutableStateOf<GroupEntity?>(null) }
     var consentChange by remember { mutableStateOf<Pair<GroupEntity, String>?>(null) }
 
     SectionTitle("グループ")
@@ -103,20 +117,31 @@ private fun GroupsSection(container: AppContainer) {
         }, modifier = Modifier.testTag("group_add")) { Text("追加") }
     }
     Text("メンバーは「電話帳」タブの連絡先詳細で設定します。", style = MaterialTheme.typography.bodySmall)
+    // グループが多い（一括登録の 100 件ずつ等）ときは、各グループの操作を畳んでおく（2026-12-02 実機報告）
+    val memberCount = members.groupingBy { it.groupId }.eachCount()
+    val collapseByDefault = groups.size > 10
+    if (collapseByDefault) Text("グループ名をタップすると、連絡許可・テンプレートの設定が開きます。", style = MaterialTheme.typography.bodySmall)
     groups.forEach { g ->
+        var open by remember(g.id, collapseByDefault) { mutableStateOf(!collapseByDefault) }
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Column(Modifier.padding(12.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = if (open) 12.dp else 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(g.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("${members.count { it.groupId == g.id }} 人", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (open) "▼ " else "▶ ",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.clickable { open = !open }.testTag("group_toggle_${g.name}"),
+                    )
+                    Text(g.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).clickable { open = !open })
+                    Text("${memberCount[g.id] ?: 0} 人", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { renaming = g }, modifier = Modifier.testTag("group_rename_${g.name}")) { Text("名前") }
                     TextButton(onClick = { deleting = g }) { Text("削除") }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (open) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(onClick = { consentChange = g to Consent.ALLOWED }, modifier = Modifier.testTag("group_consent_allow_${g.name}")) { Text("全員を連絡許可に") }
                     OutlinedButton(onClick = { consentChange = g to Consent.UNKNOWN }) { Text("全員を未確認に戻す") }
                 }
-                Text("不在時の SMS テンプレート", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (open) Text("SMS テンプレート（アポイントの相手へ）", style = MaterialTheme.typography.labelMedium)
+                if (open) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(selected = g.templateId == null, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = null)) } }, label = { Text("なし") })
                     templates.forEach { t ->
                         FilterChip(selected = g.templateId == t.id, onClick = { scope.launch { container.db.groups().update(g.copy(templateId = t.id)) } }, label = { Text(t.name) }, modifier = Modifier.testTag("tpl_${g.name}_${t.name}"))
@@ -142,6 +167,33 @@ private fun GroupsSection(container: AppContainer) {
                 }
             },
             onDismiss = { consentChange = null },
+        )
+    }
+    renaming?.let { g ->
+        var name by remember(g.id) { mutableStateOf(g.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("グループ名を変更") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(60) },
+                        label = { Text("グループ名") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("group_rename_field"),
+                    )
+                    Text("自動発信の画面と通話履歴に、この名前が表示されます。", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    val n = name.trim()
+                    renaming = null
+                    scope.launch { container.db.groups().update(g.copy(name = n)) }
+                }, modifier = Modifier.testTag("group_rename_save")) { Text("変更する") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("キャンセル") } },
         )
     }
     deleting?.let { g ->
@@ -191,7 +243,7 @@ private fun TemplatesSection(container: AppContainer) {
             text = {
                 Column {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("名前") }, singleLine = true, modifier = Modifier.testTag("template_name"))
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 3, modifier = Modifier.testTag("template_body"))
+                    MemoField(value = body, onValueChange = { body = it }, label = "本文", minLines = 3, modifier = Modifier.testTag("template_body"))
                     Row {
                         TemplateRenderer.PLACEHOLDERS.forEach { p -> TextButton(onClick = { body += p }) { Text("$p を挿入") } }
                     }
@@ -203,6 +255,83 @@ private fun TemplatesSection(container: AppContainer) {
                     scope.launch { if (t.id == 0L) container.db.templates().insert(updated) else container.db.templates().update(updated) }
                     editing = null
                 }, modifier = Modifier.testTag("template_save")) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("キャンセル") } },
+        )
+    }
+}
+
+/** メールのテンプレート：タイトル・件名・本文を複数保存する（2026-12-02 ユーザー要望 v0.7.2）。メール作成画面のプルダウンから選んで引用する。 */
+@Composable
+private fun MailTemplatesSection(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    val templates by remember { container.db.mailTemplates().observeAll() }.collectAsState(initial = emptyList())
+    var editing by remember { mutableStateOf<MailTemplate?>(null) }
+    var deleting by remember { mutableStateOf<MailTemplate?>(null) }
+
+    SectionTitle("メールのテンプレート（${templates.size}）")
+    Text(
+        "アポイントのお客さんへメールを送る画面の「テンプレートから引用」で、タイトルの一覧から選べます。" +
+            "差し込み項目：${TemplateRenderer.PLACEHOLDERS.joinToString(" ")}（件名・本文のどちらにも使えます）",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Button(onClick = { editing = MailTemplate(title = "") }, modifier = Modifier.testTag("mail_template_new")) { Text("＋ 新規作成") }
+    if (templates.isEmpty()) Text("まだありません。「＋ 新規作成」で、タイトル・件名・本文を保存してください。", style = MaterialTheme.typography.bodySmall)
+    templates.forEach { t ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("mail_template_${t.title}")) {
+            Column(Modifier.padding(12.dp)) {
+                Text(t.title, style = MaterialTheme.typography.titleMedium)
+                if (t.subject.isNotBlank()) Text("件名：${t.subject}", style = MaterialTheme.typography.bodyMedium)
+                Text(t.body, style = MaterialTheme.typography.bodySmall, maxLines = 6)
+                Row {
+                    TextButton(onClick = { editing = t }) { Text("編集") }
+                    TextButton(onClick = { scope.launch { container.db.mailTemplates().insert(t.copy(id = 0, title = t.title + "（コピー）", updatedAt = System.currentTimeMillis())) } }) { Text("複製") }
+                    TextButton(onClick = { deleting = t }) { Text("削除") }
+                }
+            }
+        }
+    }
+    deleting?.let { t ->
+        ConfirmDialog(
+            "メールのテンプレートを削除",
+            "「${t.title}」を削除します。",
+            "削除する",
+            onConfirm = { deleting = null; scope.launch { container.db.mailTemplates().delete(t.id) } },
+            onDismiss = { deleting = null },
+        )
+    }
+    editing?.let { t ->
+        var title by remember(t.id) { mutableStateOf(t.title) }
+        var subject by remember(t.id) { mutableStateOf(t.subject) }
+        var body by remember(t.id) { mutableStateOf(t.body) }
+        var target by remember(t.id) { mutableIntStateOf(1) } // 差し込み項目を入れる先：0＝件名、1＝本文
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(if (t.id == 0L) "メールのテンプレートを作成" else "メールのテンプレートを編集") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("タイトル（一覧に出る名前）") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mail_template_title"))
+                    OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("件名") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mail_template_subject"))
+                    MemoField(value = body, onValueChange = { body = it }, label = "本文", minLines = 6, modifier = Modifier.fillMaxWidth().testTag("mail_template_body"))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("差し込み先：", style = MaterialTheme.typography.bodySmall)
+                        FilterChip(selected = target == 0, onClick = { target = 0 }, label = { Text("件名") })
+                        Spacer(Modifier.width(4.dp))
+                        FilterChip(selected = target == 1, onClick = { target = 1 }, label = { Text("本文") })
+                    }
+                    Row {
+                        TemplateRenderer.PLACEHOLDERS.forEach { p ->
+                            TextButton(onClick = { if (target == 0) subject += p else body += p }) { Text("$p を挿入") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = title.isNotBlank() && (subject.isNotBlank() || body.isNotBlank()), onClick = {
+                    val updated = t.copy(title = title.trim(), subject = subject.trim(), body = body, updatedAt = System.currentTimeMillis())
+                    scope.launch { if (t.id == 0L) container.db.mailTemplates().insert(updated) else container.db.mailTemplates().update(updated) }
+                    editing = null
+                }, modifier = Modifier.testTag("mail_template_save")) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("キャンセル") } },
         )
@@ -228,13 +357,25 @@ private fun SettingsSection(container: AppContainer) {
     }
     Text("初期値は実発信モードです（ユーザー指示 D-009）。発信・送信の前に毎回確認画面が出ます。試しに動かすだけのときはテストモードにしてください。", style = MaterialTheme.typography.bodySmall)
 
+    SectionTitle("画面の色")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        com.dendentel.app.settings.ThemeMode.entries.forEach { m ->
+            FilterChip(
+                selected = settings.themeMode == m,
+                onClick = { container.settings.update { it.copy(themeMode = m) } },
+                label = { Text(m.label) },
+                modifier = Modifier.testTag("theme_${m.name}"),
+            )
+        }
+    }
+    Text("ダークにすると、アプリ全体と通話中の名前の小窓が暗い色になります。「端末に合わせる」は端末のダークモードの設定に従います。", style = MaterialTheme.typography.bodySmall)
+
+    SheetSyncSection(container)
+
     SectionTitle("自動発信の条件（暫定値・未承認 AP-06）")
     NumberField("発信間隔（秒）", settings.intervalSec) { v -> container.settings.update { it.copy(intervalSec = v) } }
-    NumberField("発信の日次上限（件）", settings.dailyCallLimit) { v -> container.settings.update { it.copy(dailyCallLimit = v) } }
     NumberField("SMS の日次上限（件）", settings.dailySmsLimit) { v -> container.settings.update { it.copy(dailySmsLimit = v) } }
-    NumberField("発信開始時刻（時）", settings.windowStartHour) { v -> container.settings.update { it.copy(windowStartHour = v) } }
-    NumberField("発信終了時刻（時）", settings.windowEndHour) { v -> container.settings.update { it.copy(windowEndHour = v) } }
-    Text("上限 0 は「実行しない」になります（無制限にはなりません）。再発信は行いません。", style = MaterialTheme.typography.bodySmall)
+    Text("発信の時間帯と 1 日の発信上限はありません（D-014）。止めたいときは自動発信の「停止」を押してください。SMS の上限 0 は「送らない」になります。再発信は行いません。", style = MaterialTheme.typography.bodySmall)
 
     PermissionsSection(container, refreshKey, refresh, request)
 

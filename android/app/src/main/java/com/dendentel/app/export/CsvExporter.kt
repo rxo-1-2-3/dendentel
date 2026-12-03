@@ -26,7 +26,7 @@ object CsvExporter {
 
     val SUMMARY_HEADER = listOf(
         "日付", "発信数（直接発信）", "発信数（ダイヤル画面）", "テスト（未発信）",
-        "応答", "不在", "話中", "拒否", "失敗", "不明", "着信数（端末の通話履歴）",
+        "応答", "不在(留守)", "話中", "着拒", "失敗", "不明", "現使（現在使われておりません）", "興味なし", "株やめた", "着信数（端末の通話履歴）",
     )
 
     private val dateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -51,43 +51,35 @@ object CsvExporter {
         else -> m
     }
 
-    fun resultLabel(r: String) = when (r) {
-        CallResult.PENDING -> "記録中"
-        CallResult.ANSWERED -> "応答"
-        CallResult.NO_ANSWER -> "不在"
-        CallResult.BUSY -> "話中"
-        CallResult.REJECTED -> "拒否"
-        CallResult.FAILED -> "失敗"
-        CallResult.UNKNOWN -> "不明"
-        CallResult.CANCELLED -> "取消"
-        CallResult.DIALER_OPENED -> "ダイヤル画面を表示"
-        else -> r
-    }
+    /** 結果の表示名（シートの言葉にそろえる・D-024）。 */
+    fun resultLabel(r: String) = com.dendentel.app.data.SheetStatus.label(r)
+
+    /** 明細の表（見出し＋行）。通話 ID で重複を除外する。ほかの形式の書き出しにも使う。 */
+    fun detailRows(events: List<CallEvent>, zone: ZoneId = DayRange.JST): List<List<String>> =
+        listOf(DETAIL_HEADER) + events.distinctBy { it.callId }.sortedBy { it.startedAt }.map { e ->
+            listOf(
+                Instant.ofEpochMilli(e.startedAt).atZone(zone).format(dateFormat),
+                e.callId,
+                directionLabel(e.direction),
+                fmt(e.startedAt, zone),
+                fmt(e.endedAt, zone),
+                e.contactName,
+                e.number,
+                e.lineLabel,
+                e.device,
+                methodLabel(e.method),
+                resultLabel(e.result),
+                e.durationSec?.toString() ?: "",
+            )
+        }
 
     /** 明細 CSV。通話 ID で重複を除外する。 */
-    fun detailCsv(events: List<CallEvent>, zone: ZoneId = DayRange.JST): String {
+    fun detailCsv(events: List<CallEvent>, zone: ZoneId = DayRange.JST): String = csvOf(detailRows(events, zone))
+
+    /** 表を CSV にする（BOM 付き・CRLF）。 */
+    fun csvOf(rows: List<List<String>>): String {
         val sb = StringBuilder(BOM)
-        sb.append(line(DETAIL_HEADER)).append("\r\n")
-        events.distinctBy { it.callId }.sortedBy { it.startedAt }.forEach { e ->
-            sb.append(
-                line(
-                    listOf(
-                        Instant.ofEpochMilli(e.startedAt).atZone(zone).format(dateFormat),
-                        e.callId,
-                        directionLabel(e.direction),
-                        fmt(e.startedAt, zone),
-                        fmt(e.endedAt, zone),
-                        e.contactName,
-                        e.number,
-                        e.lineLabel,
-                        e.device,
-                        methodLabel(e.method),
-                        resultLabel(e.result),
-                        e.durationSec?.toString() ?: "",
-                    )
-                )
-            ).append("\r\n")
-        }
+        rows.forEach { sb.append(line(it)).append("\r\n") }
         return sb.toString()
     }
 
@@ -102,6 +94,10 @@ object CsvExporter {
         val rejected: Int,
         val failed: Int,
         val unknown: Int,
+        /** 現使（現在使われておりません） */
+        val notInService: Int = 0,
+        val notInterested: Int = 0,
+        val quitStock: Int = 0,
         /** 端末の通話履歴から取得した着信数。取得不可は null（空欄で出力）。 */
         val incoming: Int?,
     )
@@ -116,38 +112,39 @@ object CsvExporter {
             directCalls = day.count { it.method == CallMethod.CALL },
             dialCalls = day.count { it.method == CallMethod.DIAL },
             testCalls = day.count { it.method == CallMethod.TEST },
-            answered = count(CallResult.ANSWERED),
+            answered = day.count { it.result in CallResult.ANSWERED_RESULTS }, // アポイント・興味なし・株やめたも応答あり
             noAnswer = count(CallResult.NO_ANSWER),
             busy = count(CallResult.BUSY),
             rejected = count(CallResult.REJECTED),
             failed = count(CallResult.FAILED),
             unknown = count(CallResult.UNKNOWN),
+            notInService = count(CallResult.NOT_IN_SERVICE),
+            notInterested = count(CallResult.NOT_INTERESTED),
+            quitStock = count(CallResult.QUIT_STOCK),
             incoming = incoming,
         )
     }
 
-    fun summaryCsv(rows: List<DaySummary>): String {
-        val sb = StringBuilder(BOM)
-        sb.append(line(SUMMARY_HEADER)).append("\r\n")
-        rows.sortedBy { it.date }.forEach { r ->
-            sb.append(
-                line(
-                    listOf(
-                        r.date.format(dateFormat),
-                        r.directCalls.toString(),
-                        r.dialCalls.toString(),
-                        r.testCalls.toString(),
-                        r.answered.toString(),
-                        r.noAnswer.toString(),
-                        r.busy.toString(),
-                        r.rejected.toString(),
-                        r.failed.toString(),
-                        r.unknown.toString(),
-                        r.incoming?.toString() ?: "",
-                    )
-                )
-            ).append("\r\n")
+    /** 日次集計の表（見出し＋行）。 */
+    fun summaryRows(rows: List<DaySummary>): List<List<String>> =
+        listOf(SUMMARY_HEADER) + rows.sortedBy { it.date }.map { r ->
+            listOf(
+                r.date.format(dateFormat),
+                r.directCalls.toString(),
+                r.dialCalls.toString(),
+                r.testCalls.toString(),
+                r.answered.toString(),
+                r.noAnswer.toString(),
+                r.busy.toString(),
+                r.rejected.toString(),
+                r.failed.toString(),
+                r.unknown.toString(),
+                r.notInService.toString(),
+                r.notInterested.toString(),
+                r.quitStock.toString(),
+                r.incoming?.toString() ?: "",
+            )
         }
-        return sb.toString()
-    }
+
+    fun summaryCsv(rows: List<DaySummary>): String = csvOf(summaryRows(rows))
 }

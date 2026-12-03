@@ -41,19 +41,51 @@ object CallGateway {
         data object Failed : PlaceResult         // CALL_004
     }
 
+    /**
+     * 直接発信する。
+     * 1) 回線の指定（handle）が、今この端末で発信に使える回線の中にあるときだけ指定する。
+     *    見つからない回線を指定すると、機種によっては何も起きずに発信されないため（2026-12-02 実機で発信できない報告）。
+     * 2) TelecomManager.placeCall で発信し、使えない機種では ACTION_CALL（標準の発信）で発信し直す。
+     * 番号は数字と先頭の + だけにして渡す（ハイフン・空白などは除く）。
+     */
     @SuppressLint("MissingPermission")
     fun placeCall(context: Context, number: String, handle: PhoneAccountHandle?): PlaceResult {
         if (!hasCallPermission(context)) return PlaceResult.NoPermission
+        val dial = dialString(number)
+        if (dial.isEmpty()) return PlaceResult.Failed
+        val uri = Uri.fromParts("tel", dial, null)
+        val telecom = context.getSystemService(TelecomManager::class.java)
+        val usable = handle?.takeIf { h -> runCatching { telecom.callCapablePhoneAccounts.contains(h) }.getOrDefault(false) }
         return try {
-            val telecom = context.getSystemService(TelecomManager::class.java)
             val extras = Bundle()
-            if (handle != null) extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
-            telecom.placeCall(Uri.fromParts("tel", number, null), extras)
+            if (usable != null) extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, usable)
+            telecom.placeCall(uri, extras)
             PlaceResult.Placed
         } catch (e: SecurityException) {
-            PlaceResult.NoPermission
+            callIntent(context, uri, usable)
         } catch (e: Exception) {
-            PlaceResult.Failed
+            callIntent(context, uri, usable)
         }
+    }
+
+    /** 予備の発信方法：ACTION_CALL（CALL_PHONE 権限が必要）。 */
+    private fun callIntent(context: Context, uri: Uri, handle: PhoneAccountHandle?): PlaceResult = try {
+        context.startActivity(
+            Intent(Intent.ACTION_CALL, uri)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .apply { if (handle != null) putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle) }
+        )
+        PlaceResult.Placed
+    } catch (e: SecurityException) {
+        PlaceResult.NoPermission
+    } catch (e: Exception) {
+        PlaceResult.Failed
+    }
+
+    /** 発信用の番号文字列（数字と先頭の + だけ）。 */
+    fun dialString(number: String): String {
+        val t = number.trim()
+        val digits = t.filter { it.isDigit() }
+        return if (t.startsWith("+")) "+$digits" else digits
     }
 }

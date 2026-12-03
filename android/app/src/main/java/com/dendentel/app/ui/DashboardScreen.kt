@@ -1,7 +1,11 @@
 package com.dendentel.app.ui
 
 import android.Manifest
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,11 +26,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
+import com.dendentel.app.R
 import com.dendentel.app.automation.AutoDialController
 import com.dendentel.app.data.CallMethod
 import com.dendentel.app.data.CallResult
@@ -63,6 +71,11 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
     val msgsToday = recentMsgs.filter { it.createdAt in from until to }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        // アプリ名とアイコン（2026-12-02 ユーザー指示 D-017）
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.testTag("app_title")) {
+            Image(painterResource(R.drawable.app_logo), contentDescription = null, modifier = Modifier.size(48.dp))
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+        }
         SectionTitle("今日（日本時間）の件数")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
@@ -70,8 +83,11 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
                 LabeledRow("発信（直接発信）", out.count { it.method == CallMethod.CALL }.toString())
                 LabeledRow("発信（ダイヤル画面）", out.count { it.method == CallMethod.DIAL }.toString())
                 LabeledRow("テスト（未発信）", out.count { it.method == CallMethod.TEST }.toString())
-                LabeledRow("応答 / 不在 / 不明", "${out.count { it.result == CallResult.ANSWERED }} / ${out.count { it.result == CallResult.NO_ANSWER }} / ${out.count { it.result == CallResult.UNKNOWN }}")
-                LabeledRow("SMS 送信 / テスト", "${msgsToday.count { it.actualMethod == MessageMethod.SMS }} / ${msgsToday.count { it.actualMethod == MessageMethod.TEST }}")
+                LabeledRow("応答 / 不在 / 不明", "${out.count { it.result in CallResult.ANSWERED_RESULTS }} / ${out.count { it.result == CallResult.NO_ANSWER }} / ${out.count { it.result == CallResult.UNKNOWN }}")
+                LabeledRow("アポ成立", out.count { it.result == CallResult.APPOINTMENT }.toString())
+                LabeledRow("現使（現在使われておりません）", out.count { it.result == CallResult.NOT_IN_SERVICE }.toString())
+                LabeledRow("興味なし / 株やめた", "${out.count { it.result == CallResult.NOT_INTERESTED }} / ${out.count { it.result == CallResult.QUIT_STOCK }}")
+                LabeledRow("SMS 送信 / テスト", "${msgsToday.count { it.actualMethod == MessageMethod.SMS }} / ${msgsToday.count { it.actualMethod == MessageMethod.TEST && it.plannedMethod != MessageMethod.EMAIL }}")
                 Spacer(Modifier.height(8.dp))
                 Text("端末の通話履歴", style = MaterialTheme.typography.titleSmall)
                 val lc = logCounts

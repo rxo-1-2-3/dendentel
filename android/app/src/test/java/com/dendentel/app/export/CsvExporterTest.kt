@@ -62,4 +62,41 @@ class CsvExporterTest {
         assertTrue(lines[1].endsWith(",\"\"")) // 着信数が取得できない日は空欄
         assertTrue(lines[2].endsWith(",\"4\""))
     }
+
+    @Test
+    fun appointmentCountsAsAnsweredAndHasLabel() {
+        val day = LocalDate.of(2026, 12, 2)
+        val (from, _) = DayRange.of(day)
+        val s = CsvExporter.summarize(day, listOf(event("x", from, result = CallResult.APPOINTMENT), event("y", from + 1)), incoming = null)
+        assertEquals(2, s.answered)
+        assertEquals("アポ成立", CsvExporter.resultLabel(CallResult.APPOINTMENT))
+    }
+
+    @Test
+    fun notInServiceHasLabelAndOwnColumn() {
+        val day = LocalDate.of(2026, 12, 2)
+        val (from, _) = DayRange.of(day)
+        val s = CsvExporter.summarize(day, listOf(event("x", from, result = CallResult.NOT_IN_SERVICE), event("y", from + 1)), incoming = null)
+        assertEquals("現使", CsvExporter.resultLabel(CallResult.NOT_IN_SERVICE))
+        assertEquals(1, s.notInService)
+        assertEquals(1, s.answered) // 現使は応答に含めない
+        assertTrue(CallResult.NOT_IN_SERVICE in CallResult.CHOICES)
+        val header = CsvExporter.summaryCsv(listOf(s)).removePrefix(CsvExporter.BOM).split("\r\n").first()
+        assertTrue(header.contains("現使"))
+    }
+
+    @Test
+    fun notInterestedAndQuitStock_countAsAnsweredWithOwnColumns() {
+        val day = LocalDate.of(2026, 12, 3)
+        val (from, _) = DayRange.of(day)
+        val s = CsvExporter.summarize(day, listOf(event("x", from, result = CallResult.NOT_INTERESTED), event("y", from + 1, result = CallResult.QUIT_STOCK)), incoming = null)
+        assertEquals(2, s.answered)
+        assertEquals(1, s.notInterested)
+        assertEquals(1, s.quitStock)
+        assertEquals("興味なし", CsvExporter.resultLabel(CallResult.NOT_INTERESTED))
+        assertEquals("株やめた", CsvExporter.resultLabel(CallResult.QUIT_STOCK))
+        val rows = CsvExporter.summaryCsv(listOf(s)).removePrefix(CsvExporter.BOM).split("\r\n")
+        assertTrue(rows[0].contains("興味なし") && rows[0].contains("株やめた"))
+        assertEquals(rows[0].split(",").size, rows[1].split(",").size)
+    }
 }

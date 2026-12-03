@@ -15,6 +15,20 @@ object TemplateRenderer {
         data class Missing(val keys: List<String>) : Result
     }
 
+    /** メールのテンプレート：件名と本文の両方に差し込む。どちらかで値が空の項目があれば Missing。 */
+    sealed interface MailResult {
+        data class Ok(val subject: String, val body: String) : MailResult
+        data class Missing(val keys: List<String>) : MailResult
+    }
+
+    fun renderMail(subject: String, body: String, name: String, company: String): MailResult {
+        val s = render(subject, name, company)
+        val b = render(body, name, company)
+        val missing = listOfNotNull(s as? Result.Missing, b as? Result.Missing).flatMap { it.keys }.distinct()
+        if (missing.isNotEmpty()) return MailResult.Missing(missing)
+        return MailResult.Ok((s as Result.Ok).text, (b as Result.Ok).text)
+    }
+
     fun render(body: String, name: String, company: String): Result {
         val values = mapOf("{名前}" to name.trim(), "{会社}" to company.trim())
         val missing = values.filter { (k, v) -> body.contains(k) && v.isEmpty() }.keys.toList()

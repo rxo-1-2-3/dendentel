@@ -11,7 +11,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 端末連絡先の読み込み結果を保持する。権限がない場合は Denied。 */
-class ContactsStore(private val repository: ContactsRepository) {
+class ContactsStore(
+    private val repository: ContactsRepository,
+    /** アプリの中だけに保存した連絡先（一括登録分・D-016）。端末の連絡先のあとに並べる。 */
+    private val appContacts: suspend () -> List<Contact> = { emptyList() },
+) {
 
     sealed interface State {
         data object NotLoaded : State
@@ -37,7 +41,17 @@ class ContactsStore(private val repository: ContactsRepository) {
         val previous = _state.value
         if (previous !is State.Loaded) _state.value = State.Loading
         try {
-            _state.value = State.Loaded(withContext(Dispatchers.IO) { repository.loadContacts() })
+            _state.value = State.Loaded(
+                withContext(Dispatchers.IO) {
+                    // 端末の連絡先を読めない（許可なし）ときも、アプリ内の連絡先は出す
+                    val device = try {
+                        repository.loadContacts()
+                    } catch (e: SecurityException) {
+                        emptyList()
+                    }
+                    device + appContacts()
+                }
+            )
         } catch (e: CancellationException) {
             if (_state.value == State.Loading) _state.value = previous
             throw e

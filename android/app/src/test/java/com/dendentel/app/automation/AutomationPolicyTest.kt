@@ -88,4 +88,87 @@ class AutomationPolicyTest {
         assertEquals("緊急通報番号のため除外", t[5].excludedReason)
         assertNull(t[6].excludedReason)
     }
+
+    @Test
+    fun targetCarriesEmailForDisplay() {
+        val t = AutomationPolicy.buildTargets(
+            listOf(AutomationPolicy.Candidate(1, "A", "", "070-9000-0001", Consent.ALLOWED, email = "a@example.com"))
+        ).single()
+        assertEquals("a@example.com", t.email)
+        assertTrue(t.included)
+    }
+
+    @Test
+    fun notInServiceNumbersAreExcludedUntilCorrected() {
+        fun ev(t: Long, number: String, result: String) = com.dendentel.app.data.CallEvent(
+            callId = "c$t", startedAt = t, contactName = "架空", number = number, method = com.dendentel.app.data.CallMethod.CALL, result = result,
+        )
+        val history = listOf(
+            ev(1, "070-9000-0001", com.dendentel.app.data.CallResult.NO_ANSWER),
+            ev(2, "07090000001", com.dendentel.app.data.CallResult.NOT_IN_SERVICE),   // 一番新しい結果が現使 → 対象外
+            ev(3, "+81 70-9000-0001", com.dendentel.app.data.CallResult.PENDING),     // 記録中は結果に数えない
+            ev(4, "080-9000-0002", com.dendentel.app.data.CallResult.NOT_IN_SERVICE),
+            ev(5, "080-9000-0002", com.dendentel.app.data.CallResult.ANSWERED),       // あとで応答 → 対象に戻る
+        )
+        val keys = AutomationPolicy.excludedKeys(history)
+        assertEquals(mapOf("07090000001" to com.dendentel.app.data.CallResult.NOT_IN_SERVICE), keys)
+        val targets = AutomationPolicy.buildTargets(
+            listOf(
+                AutomationPolicy.Candidate(1, "A", "", "+81-70-9000-0001", Consent.ALLOWED),
+                AutomationPolicy.Candidate(2, "B", "", "080-9000-0002", Consent.ALLOWED),
+            ),
+            keys,
+        )
+        assertEquals("現使（現在使われておりません）のため除外", targets[0].excludedReason)
+        assertTrue(targets[1].included)
+    }
+
+    @Test
+    fun lastCalled_prefersGroupAndSkipsDialerOnly() {
+        fun t(id: Long, name: String) = AutomationPolicy.Target(id, name, "", "090-0000-00$id")
+        val targets = listOf(t(11, "A"), t(12, "B"), t(13, "C"), AutomationPolicy.Target(14, "D", "", "110", excludedReason = "除外"))
+        fun e(contactId: Long?, at: Long, group: Long? = null, result: String = com.dendentel.app.data.CallResult.NO_ANSWER, method: String = com.dendentel.app.data.CallMethod.CALL) =
+            com.dendentel.app.data.CallEvent(callId = "c$at", startedAt = at, contactId = contactId, contactName = "x", number = "0", method = method, result = result, groupId = group)
+        // 新しい順
+        val recent = listOf(
+            e(13, 500, result = com.dendentel.app.data.CallResult.DIALER_OPENED),
+            e(99, 400),
+            e(11, 300),
+            e(12, 200, group = 7, method = com.dendentel.app.data.CallMethod.TEST),
+        )
+        val noGroup = AutomationPolicy.lastCalled(targets, recent, null)!!
+        assertEquals(11L, noGroup.contactId); assertEquals(0, noGroup.index); assertEquals(false, noGroup.test)
+        val inGroup = AutomationPolicy.lastCalled(targets, recent, 7)!!
+        assertEquals(12L, inGroup.contactId); assertEquals(1, inGroup.index); assertEquals(true, inGroup.test)
+        assertEquals(null, AutomationPolicy.lastCalled(targets, emptyList(), null))
+    }
+
+    @Test
+    fun notInterestedAndQuitStockAreExcludedNextTime() {
+        fun ev(t: Long, number: String, result: String) = com.dendentel.app.data.CallEvent(
+            callId = "c$t", startedAt = t, contactName = "架空", number = number, method = com.dendentel.app.data.CallMethod.CALL, result = result,
+        )
+        val keys = AutomationPolicy.excludedKeys(
+            listOf(
+                ev(1, "090-9000-0011", com.dendentel.app.data.CallResult.NOT_INTERESTED),
+                ev(2, "090-9000-0012", com.dendentel.app.data.CallResult.QUIT_STOCK),
+                ev(3, "090-9000-0013", com.dendentel.app.data.CallResult.QUIT_STOCK),
+                ev(4, "090-9000-0013", com.dendentel.app.data.CallResult.CALLBACK), // あとで再度TEL → 対象に戻る
+                ev(5, "090-9000-0014", com.dendentel.app.data.CallResult.APPOINTMENT), // アポ成立は重要顧客として対象外（D-024 設計案）
+            )
+        )
+        val targets = AutomationPolicy.buildTargets(
+            listOf(
+                AutomationPolicy.Candidate(1, "A", "", "090-9000-0011", Consent.ALLOWED),
+                AutomationPolicy.Candidate(2, "B", "", "090-9000-0012", Consent.ALLOWED),
+                AutomationPolicy.Candidate(3, "C", "", "090-9000-0013", Consent.ALLOWED),
+                AutomationPolicy.Candidate(4, "D", "", "090-9000-0014", Consent.ALLOWED),
+            ),
+            keys,
+        )
+        assertEquals("興味なしのため除外", targets[0].excludedReason)
+        assertEquals("株やめたのため除外", targets[1].excludedReason)
+        assertTrue(targets[2].included)
+        assertEquals("重要顧客（アポ成立）のため除外", targets[3].excludedReason)
+    }
 }

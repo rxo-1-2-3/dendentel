@@ -6,21 +6,45 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * アプリ設定。数値は全て [暫定] 値（AP-06 承認待ち）。無制限を初期値にしない。
+ * アプリ設定。数値は全て [暫定] 値（AP-06 承認待ち）。
  * テストモードは初期 OFF（2026-11-30 ユーザー指示 D-009）。実発信・実送信の前の確認画面は常に出す。
+ * 発信の時間帯と 1 日の発信上限は設けない（2026-12-02 ユーザー指示 D-014）。SMS の 1 日の上限は残す。
  */
 data class AppSettings(
     val testMode: Boolean = false,
     val intervalSec: Int = 30,
-    val dailyCallLimit: Int = 30,
     val dailySmsLimit: Int = 30,
-    val windowStartHour: Int = 9,
-    val windowEndHour: Int = 20,
     /** 自動発信で選ぶ回線（PhoneAccountHandle の id）。null は端末の既定。 */
     val lineId: String? = null,
     /** 機能スイッチ（2026-11-30 ユーザー要望：動作に必須でない権限はアプリ内でオフにできる）。オフの機能はその権限を使わない。 */
     val features: Features = Features(),
+    /** 画面の色（2026-12-02 ユーザー要望 v0.7.3）：端末に合わせる／ライト／ダーク。通話中の小窓にも使う。 */
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** 自動発信で前回最後に使った対象（グループの ID。-1＝連絡許可の全員、-2＝お気に入り・v0.7.4）。 */
+    val lastAutoSource: Long = -1L,
+    /** スプレッドシートへの反映（D-025）：Apps Script のウェブアプリの URL と合言葉。 */
+    val sheetUrl: String = "",
+    val sheetKey: String = "",
+    /** 反映するタブの名前（、区切り）。抽出用のタブは入れない。 */
+    val sheetTabs: String = "",
+    /** 連絡先を名前順に並べる（false＝取り込んだリストの順・2026-12-03 ユーザー要望）。電話帳の一覧と自動発信の対象に使う。 */
+    val sortByName: Boolean = false,
 )
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("端末に合わせる"), LIGHT("ライト"), DARK("ダーク");
+
+    /** 実際にダークにするか。systemDark は端末がダークモードかどうか。 */
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+
+    companion object {
+        fun parse(s: String?): ThemeMode = entries.firstOrNull { it.name == s } ?: SYSTEM
+    }
+}
 
 /**
  * 必須でない権限を使う機能のオン／オフ。オフにすると、その機能を止め、権限を使わない。
@@ -28,13 +52,16 @@ data class AppSettings(
  */
 data class Features(
     val contactImport: Boolean = true,   // WRITE_CONTACTS：CSV / Excel 一括登録
-    val sms: Boolean = true,             // SEND_SMS：SMS 送信（手動・不在時）
+    val sms: Boolean = true,             // SEND_SMS：SMS 送信（手動・アポイントの相手へ）
     val callLog: Boolean = true,         // READ_CALL_LOG：ホームの今日の発着信数
     val phoneNumbers: Boolean = true,    // READ_PHONE_NUMBERS：回線一覧に自分の番号を表示
     val notifications: Boolean = true,   // POST_NOTIFICATIONS：自動発信の停止・完了を通知
     val vibrate: Boolean = true,         // VIBRATE：自動発信の停止・完了で振動
     val wakeLock: Boolean = true,        // WAKE_LOCK：自動発信中に端末がスリープで止まらないようにする
     val biometric: Boolean = false,      // USE_BIOMETRIC：実発信の自動発信を始める前に本人確認（初期はオフ）
+    val callerOverlay: Boolean = true,   // SYSTEM_ALERT_WINDOW：通話中、電話の画面の上に相手の名前の小窓を出す（D-018）
+    val sheetSync: Boolean = false,      // INTERNET：架電結果を自分の Google スプレッドシートに反映（D-025・初期はオフ）
+    val scheduledSms: Boolean = true,    // SCHEDULE_EXACT_ALARM：SMS の送信予約を時刻どおりに送る（D-027）
 )
 
 class SettingsRepository(context: Context) {
@@ -53,10 +80,7 @@ class SettingsRepository(context: Context) {
         return AppSettings(
             testMode = prefs.getBoolean("testMode", d.testMode),
             intervalSec = prefs.getInt("intervalSec", d.intervalSec),
-            dailyCallLimit = prefs.getInt("dailyCallLimit", d.dailyCallLimit),
             dailySmsLimit = prefs.getInt("dailySmsLimit", d.dailySmsLimit),
-            windowStartHour = prefs.getInt("windowStartHour", d.windowStartHour),
-            windowEndHour = prefs.getInt("windowEndHour", d.windowEndHour),
             lineId = prefs.getString("lineId", null),
             features = Features(
                 contactImport = prefs.getBoolean("f_contactImport", d.features.contactImport),
@@ -67,7 +91,16 @@ class SettingsRepository(context: Context) {
                 vibrate = prefs.getBoolean("f_vibrate", d.features.vibrate),
                 wakeLock = prefs.getBoolean("f_wakeLock", d.features.wakeLock),
                 biometric = prefs.getBoolean("f_biometric", d.features.biometric),
+                callerOverlay = prefs.getBoolean("f_callerOverlay", d.features.callerOverlay),
+                sheetSync = prefs.getBoolean("f_sheetSync", d.features.sheetSync),
+                scheduledSms = prefs.getBoolean("f_scheduledSms", d.features.scheduledSms),
             ),
+            themeMode = ThemeMode.parse(prefs.getString("themeMode", null)),
+            lastAutoSource = prefs.getLong("lastAutoSource", d.lastAutoSource),
+            sheetUrl = prefs.getString("sheetUrl", null).orEmpty(),
+            sheetKey = prefs.getString("sheetKey", null).orEmpty(),
+            sheetTabs = prefs.getString("sheetTabs", null).orEmpty(),
+            sortByName = prefs.getBoolean("sortByName", d.sortByName),
         )
     }
 
@@ -78,10 +111,7 @@ class SettingsRepository(context: Context) {
         prefs.edit()
             .putBoolean("testMode", s.testMode)
             .putInt("intervalSec", s.intervalSec)
-            .putInt("dailyCallLimit", s.dailyCallLimit)
             .putInt("dailySmsLimit", s.dailySmsLimit)
-            .putInt("windowStartHour", s.windowStartHour)
-            .putInt("windowEndHour", s.windowEndHour)
             .putString("lineId", s.lineId)
             .putBoolean("f_contactImport", s.features.contactImport)
             .putBoolean("f_sms", s.features.sms)
@@ -91,6 +121,15 @@ class SettingsRepository(context: Context) {
             .putBoolean("f_vibrate", s.features.vibrate)
             .putBoolean("f_wakeLock", s.features.wakeLock)
             .putBoolean("f_biometric", s.features.biometric)
+            .putBoolean("f_callerOverlay", s.features.callerOverlay)
+            .putBoolean("f_sheetSync", s.features.sheetSync)
+            .putBoolean("f_scheduledSms", s.features.scheduledSms)
+            .putString("sheetUrl", s.sheetUrl)
+            .putString("sheetKey", s.sheetKey)
+            .putString("sheetTabs", s.sheetTabs)
+            .putBoolean("sortByName", s.sortByName)
+            .putString("themeMode", s.themeMode.name)
+            .putLong("lastAutoSource", s.lastAutoSource)
             .apply()
         _state.value = s
     }
@@ -99,10 +138,7 @@ class SettingsRepository(context: Context) {
         /** 入力値の範囲制限。[暫定] 上限値も未承認。 */
         fun sanitize(s: AppSettings) = s.copy(
             intervalSec = s.intervalSec.coerceIn(5, 3600),
-            dailyCallLimit = s.dailyCallLimit.coerceIn(0, 500),
             dailySmsLimit = s.dailySmsLimit.coerceIn(0, 500),
-            windowStartHour = s.windowStartHour.coerceIn(0, 23),
-            windowEndHour = s.windowEndHour.coerceIn(0, 24),
         )
     }
 }

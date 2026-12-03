@@ -17,8 +17,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageEvent::class,
         AuditEvent::class,
         ImportRecord::class,
+        Appointment::class,
+        AppContact::class,
+        MailTemplate::class,
+        ImportLayout::class,
+        CustomerProfile::class,
+        ScheduledMessage::class,
     ],
-    version = 2,
+    version = 9,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,6 +35,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun messages(): MessageEventDao
     abstract fun audit(): AuditDao
     abstract fun imports(): ImportDao
+    abstract fun appointments(): AppointmentDao
+    abstract fun appContacts(): AppContactDao
+    abstract fun mailTemplates(): MailTemplateDao
+    abstract fun importLayouts(): ImportLayoutDao
+    abstract fun customerProfiles(): CustomerProfileDao
+    abstract fun scheduledMessages(): ScheduledMessageDao
 
     companion object {
         /** v1 → v2：一括登録の取り消し用テーブルを追加（既存データは保持）。 */
@@ -41,13 +53,95 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3：自動グループの一括登録 ID と、通話記録のグループを追加（既存データは保持）。 */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `groups` ADD COLUMN `importBatchId` TEXT")
+                db.execSQL("ALTER TABLE `call_events` ADD COLUMN `groupId` INTEGER")
+                db.execSQL("ALTER TABLE `call_events` ADD COLUMN `groupName` TEXT")
+            }
+        }
+
+        /** v3 → v4：アポイントのお客さんの表を追加（既存データは保持）。 */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `appointments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`callEventId` INTEGER, `contactId` INTEGER, `name` TEXT NOT NULL, `number` TEXT NOT NULL, " +
+                        "`company` TEXT NOT NULL, `person` TEXT NOT NULL, `email` TEXT NOT NULL, `address` TEXT NOT NULL, " +
+                        "`scheduledAt` TEXT NOT NULL, `place` TEXT NOT NULL, `detail` TEXT NOT NULL, `groupName` TEXT, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_appointments_callEventId` ON `appointments` (`callEventId`)")
+            }
+        }
+
+        /** v4 → v5：アプリの中だけに保存する連絡先の表を追加（既存データは保持）。 */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `app_contacts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`batchId` TEXT NOT NULL, `name` TEXT NOT NULL, `furigana` TEXT NOT NULL, `company` TEXT NOT NULL, " +
+                        "`department` TEXT NOT NULL, `phones` TEXT NOT NULL, `emails` TEXT NOT NULL, `address` TEXT NOT NULL, " +
+                        "`memo` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_contacts_batchId` ON `app_contacts` (`batchId`)")
+            }
+        }
+
+        /** v5 → v6：メールのテンプレートの表を追加（既存データは保持）。 */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `mail_templates` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `subject` TEXT NOT NULL, `body` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
+        /** v6 → v7：スプレッドシート連携（ステータス・追加の項目・元の行・列構成）を追加（既存データは保持・D-024）。 */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_contacts` ADD COLUMN `sheetStatus` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_contacts` ADD COLUMN `extras` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_contacts` ADD COLUMN `rawRow` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `app_contacts` ADD COLUMN `layoutId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `import_layouts` (`id` TEXT NOT NULL, `fileName` TEXT NOT NULL, `headers` TEXT NOT NULL, " +
+                        "`mapping` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
+        /** v7 → v8：アポイント一覧のお客さんの詳細（担当・他社利用・信用取引・保有銘柄・余力・LINE）を追加（2026-12-03）。 */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `customer_profiles` (`key` TEXT NOT NULL, `contactId` INTEGER, `number` TEXT NOT NULL, " +
+                        "`salesRep` TEXT NOT NULL, `otherCompany` TEXT NOT NULL, `marginTrading` TEXT NOT NULL, `holdings` TEXT NOT NULL, " +
+                        "`budget` TEXT NOT NULL, `line` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`key`))"
+                )
+            }
+        }
+
+        /** v8 → v9：SMS の送信予約の表を追加（2026-12-03・D-027。既存データは保持）。 */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `scheduled_messages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `contactId` INTEGER, " +
+                        "`name` TEXT NOT NULL, `number` TEXT NOT NULL, `body` TEXT NOT NULL, `scheduledAt` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL, `resultText` TEXT NOT NULL, `bootCount` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `doneAt` INTEGER)"
+                )
+            }
+        }
+
         fun create(context: Context, inMemory: Boolean = false): AppDatabase {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, "dendentel.db")
             }
-            return builder.addMigrations(MIGRATION_1_2).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
         }
     }
 }
