@@ -10,6 +10,9 @@ data class Contact(
     val inApp: Boolean = false,
     /** メールアドレス（表示用・2026-12-02 ユーザー要望）。 */
     val emails: List<String> = emptyList(),
+    /** 取り込んだシートのステータス（結果コード）と追加の項目（見出し → 値）。アプリの中の連絡先だけ（D-024）。 */
+    val sheetStatus: String = "",
+    val extras: List<Pair<String, String>> = emptyList(),
 )
 
 /** アプリ内の連絡先（[com.dendentel.app.data.AppContact]）と画面用の連絡先の変換。ID は負の数にして端末の連絡先と区別する。 */
@@ -25,7 +28,13 @@ object AppContacts {
         company = a.company,
         inApp = true,
         emails = a.emails.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
+        sheetStatus = a.sheetStatus,
+        extras = com.dendentel.app.data.Packed.unpairs(a.extras),
     )
+
+    /** 架電中の画面・小窓に出す 1 行の要約（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など）。 */
+    fun summary(c: Contact, max: Int = 6): String =
+        c.extras.filter { (k, _) -> !k.contains("チェック") && !k.contains("完了") }.take(max).joinToString("・") { (k, v) -> "$k：$v" }
 }
 
 /** Android に依存しない純粋なロジック（単体テスト対象）。 */

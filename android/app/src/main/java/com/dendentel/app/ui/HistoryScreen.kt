@@ -210,7 +210,7 @@ fun HistoryScreen(container: AppContainer) {
                 items(appointments, key = { it.id }) { a ->
                     Column(Modifier.fillMaxWidth().clickable { openAppointment = a }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Badge("アポイント", SmsColor)
+                            Badge("アポ成立", SmsColor)
                             Text(fmt(a.createdAt), style = MaterialTheme.typography.bodySmall)
                             if (a.scheduledAt.isNotBlank()) Text("予定：${a.scheduledAt}", style = MaterialTheme.typography.bodySmall)
                         }

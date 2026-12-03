@@ -264,6 +264,12 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
             contact.emails.forEach { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("contact_email")) }
         }
 
+        // 取り込んだシートの項目（ステータス・他社利用・余力・信用 など・D-024）
+        if (contact.extras.isNotEmpty()) {
+            SectionTitle("取り込んだ項目")
+            contact.extras.forEach { (k, v) -> LabeledRow(k, v) }
+        }
+
         SectionTitle("連絡許可（自動発信・自動送信の対象）")
         Text("自動処理の対象になるのは「連絡許可」の連絡先だけです。拒否にすると手動の直接発信・SMS もできません。", style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -361,7 +367,7 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
                         val r = CallGateway.placeCall(context, number, line?.handle)
                         if (r == CallGateway.PlaceResult.Placed) {
                             container.callerOverlay.showForManualCall(
-                                com.dendentel.app.effects.CallerOverlay.Info(contact.displayName, contact.company, number, contact.emails.firstOrNull().orEmpty())
+                                com.dendentel.app.effects.CallerOverlay.Info(contact.displayName, contact.company, number, contact.emails.firstOrNull().orEmpty(), note = com.dendentel.app.contacts.AppContacts.summary(contact))
                             )
                         }
                         scope.launch {

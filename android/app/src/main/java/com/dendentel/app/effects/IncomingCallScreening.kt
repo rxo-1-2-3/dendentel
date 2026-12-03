@@ -52,7 +52,7 @@ class IncomingCallScreening : CallScreeningService() {
                     company = c.company,
                     number = number.orEmpty(),
                     email = c.emails.joinToString("  "),
-                    note = lastText,
+                    note = listOf(lastText, AppContacts.summary(c, max = 3)).filter { it.isNotBlank() }.joinToString("\n"),
                     title = "すごい電話帳：着信中の相手",
                 )
             }

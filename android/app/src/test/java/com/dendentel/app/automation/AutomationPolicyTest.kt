@@ -153,7 +153,8 @@ class AutomationPolicyTest {
                 ev(1, "090-9000-0011", com.dendentel.app.data.CallResult.NOT_INTERESTED),
                 ev(2, "090-9000-0012", com.dendentel.app.data.CallResult.QUIT_STOCK),
                 ev(3, "090-9000-0013", com.dendentel.app.data.CallResult.QUIT_STOCK),
-                ev(4, "090-9000-0013", com.dendentel.app.data.CallResult.APPOINTMENT), // あとでアポイント → 対象に戻る
+                ev(4, "090-9000-0013", com.dendentel.app.data.CallResult.CALLBACK), // あとで再度TEL → 対象に戻る
+                ev(5, "090-9000-0014", com.dendentel.app.data.CallResult.APPOINTMENT), // アポ成立は重要顧客として対象外（D-024 設計案）
             )
         )
         val targets = AutomationPolicy.buildTargets(
@@ -161,11 +162,13 @@ class AutomationPolicyTest {
                 AutomationPolicy.Candidate(1, "A", "", "090-9000-0011", Consent.ALLOWED),
                 AutomationPolicy.Candidate(2, "B", "", "090-9000-0012", Consent.ALLOWED),
                 AutomationPolicy.Candidate(3, "C", "", "090-9000-0013", Consent.ALLOWED),
+                AutomationPolicy.Candidate(4, "D", "", "090-9000-0014", Consent.ALLOWED),
             ),
             keys,
         )
         assertEquals("興味なしのため除外", targets[0].excludedReason)
         assertEquals("株やめたのため除外", targets[1].excludedReason)
         assertTrue(targets[2].included)
+        assertEquals("重要顧客（アポ成立）のため除外", targets[3].excludedReason)
     }
 }

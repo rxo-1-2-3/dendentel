@@ -70,6 +70,10 @@ object AutomationPolicy {
         val consent: String,
         /** 表示用のメールアドレス（なければ空）。 */
         val email: String = "",
+        /** 取り込んだシートのステータス（結果コード・D-024）。アプリで結果を記録するまで使う。 */
+        val sheetStatus: String = "",
+        /** 架電中に出す要約（ステータス・他社利用・余力・信用 など）。 */
+        val info: String = "",
     )
 
     data class Target(
@@ -80,6 +84,8 @@ object AutomationPolicy {
         val excludedReason: String? = null,
         /** 表示用のメールアドレス（なければ空）。 */
         val email: String = "",
+        /** 架電中に出す要約（取り込んだシートの項目・D-024）。 */
+        val info: String = "",
     ) {
         val included: Boolean get() = excludedReason == null
     }
@@ -107,7 +113,15 @@ object AutomationPolicy {
             .mapValues { (_, events) -> events.maxByOrNull { it.startedAt }?.result.orEmpty() }
             .filterValues { it in com.dendentel.app.data.CallResult.EXCLUDE_NEXT }
 
-    fun buildTargets(candidates: List<Candidate>, excluded: Map<String, String> = emptyMap()): List<Target> {
+    /** 結果を記録したことがある番号（比較用の国内表記）。 */
+    fun resultKeys(history: List<com.dendentel.app.data.CallEvent>): Set<String> =
+        history.filter { it.result !in NOT_A_RESULT }.map { toDomestic(ContactMerger.normalize(it.number)) }.toSet()
+
+    /**
+     * excluded：アプリの記録で次回の対象外になった番号（[excludedKeys]）。
+     * historyKeys：アプリで結果を記録したことがある番号。記録がない番号だけ、取り込んだシートのステータス（除外・重要顧客）で対象外にする（D-024）。
+     */
+    fun buildTargets(candidates: List<Candidate>, excluded: Map<String, String> = emptyMap(), historyKeys: Set<String> = emptySet()): List<Target> {
         val seen = mutableSetOf<String>()
         return candidates.map { c ->
             val check = checkNumber(c.number)
@@ -117,10 +131,12 @@ object AutomationPolicy {
                 c.consent != com.dendentel.app.data.Consent.ALLOWED -> "連絡許可が未確認のため除外"
                 check != NumberCheck.OK -> reasonLabel(check)
                 key in excluded -> "${com.dendentel.app.data.CallResult.EXCLUDE_NEXT[excluded[key]] ?: "前回の結果"}のため除外"
+                key !in historyKeys && c.sheetStatus in com.dendentel.app.data.CallResult.EXCLUDE_NEXT ->
+                    "${com.dendentel.app.data.CallResult.EXCLUDE_NEXT[c.sheetStatus]}（取り込んだステータス）のため除外"
                 !seen.add(key) -> "重複番号のため除外"
                 else -> null
             }
-            Target(c.contactId, c.name, c.company, c.number, reason, email = c.email)
+            Target(c.contactId, c.name, c.company, c.number, reason, email = c.email, info = c.info)
         }
     }
 

@@ -204,7 +204,7 @@ class AppFlowTest {
         // 人をタップすると、その人の架電履歴（日時・結果・メモ）が開く
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("person_summary")
-        waitText("結果：アポイント")
+        waitText("結果：アポ成立")
         screenshot("09b_person_history")
         compose.onNodeWithTag("person_back").performClick()
         waitTag("history_appointments")

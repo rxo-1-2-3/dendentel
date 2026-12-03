@@ -69,7 +69,7 @@ class CsvExporterTest {
         val (from, _) = DayRange.of(day)
         val s = CsvExporter.summarize(day, listOf(event("x", from, result = CallResult.APPOINTMENT), event("y", from + 1)), incoming = null)
         assertEquals(2, s.answered)
-        assertEquals("アポイント", CsvExporter.resultLabel(CallResult.APPOINTMENT))
+        assertEquals("アポ成立", CsvExporter.resultLabel(CallResult.APPOINTMENT))
     }
 
     @Test

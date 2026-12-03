@@ -84,7 +84,7 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
                 LabeledRow("発信（ダイヤル画面）", out.count { it.method == CallMethod.DIAL }.toString())
                 LabeledRow("テスト（未発信）", out.count { it.method == CallMethod.TEST }.toString())
                 LabeledRow("応答 / 不在 / 不明", "${out.count { it.result in CallResult.ANSWERED_RESULTS }} / ${out.count { it.result == CallResult.NO_ANSWER }} / ${out.count { it.result == CallResult.UNKNOWN }}")
-                LabeledRow("アポイント", out.count { it.result == CallResult.APPOINTMENT }.toString())
+                LabeledRow("アポ成立", out.count { it.result == CallResult.APPOINTMENT }.toString())
                 LabeledRow("現使（現在使われておりません）", out.count { it.result == CallResult.NOT_IN_SERVICE }.toString())
                 LabeledRow("興味なし / 株やめた", "${out.count { it.result == CallResult.NOT_INTERESTED }} / ${out.count { it.result == CallResult.QUIT_STOCK }}")
                 LabeledRow("SMS 送信 / テスト", "${msgsToday.count { it.actualMethod == MessageMethod.SMS }} / ${msgsToday.count { it.actualMethod == MessageMethod.TEST && it.plannedMethod != MessageMethod.EMAIL }}")

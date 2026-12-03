@@ -163,13 +163,18 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     }
     val candidates = sourceContacts.flatMap { c ->
         c.phoneNumbers.take(1).map { n ->
-            AutomationPolicy.Candidate(c.id, c.displayName, c.company, n, metaMap[c.id]?.consent ?: com.dendentel.app.data.Consent.UNKNOWN, email = c.emails.firstOrNull().orEmpty())
+            AutomationPolicy.Candidate(
+                c.id, c.displayName, c.company, n, metaMap[c.id]?.consent ?: com.dendentel.app.data.Consent.UNKNOWN,
+                email = c.emails.firstOrNull().orEmpty(), sheetStatus = c.sheetStatus, info = com.dendentel.app.contacts.AppContacts.summary(c),
+            )
         }
     }
     // 最後の結果が「現使」「興味なし」「株やめた」の番号は対象外（2026-12-02・12-03 ユーザー要望）
-    val excludeHistory by remember { container.db.calls().observeExcludeCandidates() }.collectAsState(initial = emptyList())
-    val excluded = remember(excludeHistory) { AutomationPolicy.excludedKeys(excludeHistory) }
-    val built = AutomationPolicy.buildTargets(candidates, excluded)
+    // 取り込んだシートのステータスが除外・重要顧客で、アプリでまだ結果を記録していない人も対象外（D-024）
+    val latestResults by remember { container.db.calls().observeLatestResults() }.collectAsState(initial = emptyList())
+    val excluded = remember(latestResults) { AutomationPolicy.excludedKeys(latestResults) }
+    val historyKeys = remember(latestResults) { AutomationPolicy.resultKeys(latestResults) }
+    val built = AutomationPolicy.buildTargets(candidates, excluded, historyKeys)
     val included = built.filter { it.included }
     // 発信の時間帯・1 日の上限は設けない（D-014）
     val targets = included
@@ -378,6 +383,10 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                     Text("メール：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_email"))
                 }
                 s.current?.company?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                // 取り込んだシートの項目（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など・D-024）
+                s.current?.info?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("current_info"))
+                }
                 Spacer(Modifier.height(6.dp))
                 Text("次の相手：${s.next?.name ?: "なし"}", style = MaterialTheme.typography.bodySmall)
                 Text("回線：${s.line?.label ?: "端末の既定"}", style = MaterialTheme.typography.bodySmall)
@@ -412,7 +421,6 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CallResult.CHOICES.map { r ->
                         r to when (r) {
-                            CallResult.REJECTED -> "拒否・切断"
                             CallResult.UNKNOWN -> "不明（停止）"
                             else -> com.dendentel.app.export.CsvExporter.resultLabel(r)
                         }

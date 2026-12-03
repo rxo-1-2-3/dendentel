@@ -61,7 +61,7 @@ class CallerOverlay(
             autoDial.session.distinctUntilChangedBy { Triple(it?.id, it?.phase, it?.currentEventId) }.collect { s ->
                 val t = s?.current
                 if (s != null && t != null && s.phase == AutoDialController.Phase.CALLING && !s.testMode) {
-                    show(Info(t.name, t.company, t.number, t.email))
+                    show(Info(t.name, t.company, t.number, t.email, note = t.info))
                 } else if (manualJob?.isActive != true) {
                     hide()
                 }

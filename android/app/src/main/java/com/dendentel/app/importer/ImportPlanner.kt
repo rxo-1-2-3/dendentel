@@ -12,13 +12,33 @@ import com.dendentel.app.contacts.ContactMerger
  * - 重複：既存の連絡先と同じ電話番号（+81 表記も同一視）、または同じファイル内の重複は「重複」とし、既定では登録しない。
  *   重複時は「登録しない」（2026-11-30 ユーザー決定 D-008）。上書き・統合はしない。
  * - 連絡許可（自動発信の対象）は取り込みでは設定しない（常に「未確認」）。
+ * - v0.7.7（2026-12-03 ユーザー指示 D-024）：スプレッドシートの A〜V 列（架電チェック・架電ステータス・最終架電・次回架電予定・
+ *   担当営業・他社利用・余力・信用・架電メモ・リスト抽出元・会社名・生年月日・購入リスト・配信状況・繋がりやすい時間帯・架電回数・
+ *   LINE/SMS 連携・操作コマンド）と、今のひな型（完了・名前・電話番号・ﾒｰﾙｱﾄﾞﾚｽ・ステータス・チェック時の日時・他社利用・余力・信用・
+ *   メール/ライン）を見出しから読む。見出しは全角半角をそろえて判定（半角カナの「ﾒｰﾙｱﾄﾞﾚｽ」も読む）。
+ *   ステータスで「除外・未使用・見込み客・重要顧客」のグループに振り分ける。操作コマンドの「更新」「削除」は既存の人に適用する
+ *   （D-008 の例外・ユーザー指示）。元の行をそのまま保存し、書き出しで同じ列の並びに戻す。
  */
 object ImportPlanner {
 
     enum class Field(val label: String) {
         NAME("名前"), LAST_NAME("姓"), FIRST_NAME("名"), FURIGANA("フリガナ"), COMPANY("会社"), DEPARTMENT("部署"),
         PHONE("電話番号"), EMAIL("メール"), ADDRESS("住所"), MEMO("メモ"), GROUP("グループ"), TAGS("タグ"),
+        // スプレッドシート連携（D-024）
+        CHECK("架電チェック"), STATUS("ステータス"), LAST_CALL("最終架電"), NEXT_CALL("次回架電予定"), SALES_REP("担当営業"),
+        OTHER_COMPANY("他社利用"), BUDGET("余力"), CREDIT("信用"), LIST_SOURCE("リスト抽出元"), BIRTHDAY("生年月日"),
+        PURCHASES("購入リスト"), DELIVERY("配信状況"), BEST_TIME("繋がりやすい時間帯"), CALL_COUNT("架電回数"),
+        CHANNEL("LINE/SMS連携"), COMMAND("操作コマンド"),
     }
+
+    /** 画面（架電中・連絡先）に出す追加の項目（元の見出しの名前で出す）。 */
+    val EXTRA_FIELDS = listOf(
+        Field.STATUS, Field.LAST_CALL, Field.NEXT_CALL, Field.CALL_COUNT, Field.BEST_TIME, Field.OTHER_COMPANY, Field.BUDGET, Field.CREDIT,
+        Field.SALES_REP, Field.LIST_SOURCE, Field.PURCHASES, Field.DELIVERY, Field.CHANNEL, Field.BIRTHDAY, Field.CHECK,
+    )
+
+    /** 操作コマンド（V 列）。 */
+    enum class Command { REGISTER, UPDATE, DELETE }
 
     data class ParsedContact(
         val name: String,
@@ -31,6 +51,14 @@ object ImportPlanner {
         val memo: String = "",
         val groups: List<String> = emptyList(),
         val tags: String = "",
+        /** シートのステータス（結果コード。空・未架電・読めない言葉は null）と、元の文字。 */
+        val statusCode: String? = null,
+        val statusText: String = "",
+        /** 追加の項目（見出し → 値）。空欄は入れない。 */
+        val extras: List<Pair<String, String>> = emptyList(),
+        /** 元の行のセル（書き出しで同じ並びに戻すため）。 */
+        val raw: List<String> = emptyList(),
+        val command: Command = Command.REGISTER,
     )
 
     enum class Status(val label: String) {
@@ -38,6 +66,8 @@ object ImportPlanner {
         DUPLICATE_EXISTING("既存と重複（登録しない）"),
         DUPLICATE_IN_FILE("ファイル内で重複（登録しない）"),
         ERROR("エラー（登録しない）"),
+        UPDATE_EXISTING("既存を更新（操作コマンド「更新」）"),
+        DELETE_EXISTING("既存を削除（操作コマンド「削除」）"),
     }
 
     data class Row(val rowNumber: Int, val contact: ParsedContact, val status: Status, val warnings: List<String>)
@@ -47,15 +77,38 @@ object ImportPlanner {
         val headerDetected: Boolean,
         val columns: List<Pair<Field, String>>,
         val truncated: Boolean,
+        /** 見出し（1 行目）と、列 → 項目の対応（書き出し用）。見出しがない表では空。 */
+        val headers: List<String> = emptyList(),
+        val mapping: List<Pair<Int, Field>> = emptyList(),
     ) {
         val toImport: List<Row> get() = rows.filter { it.status == Status.NEW }
+        val toUpdate: List<Row> get() = rows.filter { it.status == Status.UPDATE_EXISTING }
+        val toDelete: List<Row> get() = rows.filter { it.status == Status.DELETE_EXISTING }
         fun count(s: Status) = rows.count { it.status == s }
         val warningCount: Int get() = rows.count { it.status == Status.NEW && it.warnings.isNotEmpty() }
     }
 
     const val MAX_ROWS = 5000
 
+    // 判定は上から順（先に当たったものを使う）。「チェック時の日時」が「架電チェック」に、「メール/ライン」が「メール」に
+    // 間違って当たらないよう、長い・特有の言葉を先に置く。
     private val headerRules: List<Pair<Field, List<String>>> = listOf(
+        Field.COMMAND to listOf("操作コマンド", "コマンド", "操作"),
+        Field.LAST_CALL to listOf("最終架電", "チェック時の日時", "チェック時", "最終", "架電日"),
+        Field.NEXT_CALL to listOf("次回架電", "次回", "コールバック"),
+        Field.CALL_COUNT to listOf("架電回数", "回数"),
+        Field.CHECK to listOf("架電チェック", "完了", "処理済", "架電済", "check"),
+        Field.STATUS to listOf("架電ステータス", "ステータス", "status", "架電結果", "結果"),
+        Field.DELIVERY to listOf("配信状況", "配信"),
+        Field.CHANNEL to listOf("メール/ライン", "line/sms", "ライン", "line", "連携"),
+        Field.OTHER_COMPANY to listOf("他社利用", "他社"),
+        Field.BUDGET to listOf("余力", "予算"),
+        Field.CREDIT to listOf("信用", "属性"),
+        Field.SALES_REP to listOf("担当営業", "営業担当", "営業"),
+        Field.LIST_SOURCE to listOf("リスト抽出元", "抽出元", "リスト元", "流入元"),
+        Field.BIRTHDAY to listOf("生年月日", "誕生日", "birthday"),
+        Field.PURCHASES to listOf("購入リスト", "購入"),
+        Field.BEST_TIME to listOf("繋がりやすい", "つながりやすい", "時間帯"),
         Field.FURIGANA to listOf("フリガナ", "ふりがな", "よみがな", "読み仮名", "読み", "よみ", "カナ", "kana", "phonetic"),
         Field.LAST_NAME to listOf("姓", "苗字", "名字", "last name", "lastname", "family name"),
         Field.FIRST_NAME to listOf("名", "first name", "firstname", "given name"),
@@ -72,7 +125,8 @@ object ImportPlanner {
 
     /** 見出し文字列から項目を判定する。郵便番号は電話番号にしない。 */
     fun detectField(header: String): Field? {
-        val h = header.trim().lowercase().replace("　", " ")
+        // 全角・半角をそろえる（半角カナの「ﾒｰﾙｱﾄﾞﾚｽ」→「メールアドレス」、全角英数→半角）
+        val h = java.text.Normalizer.normalize(header, java.text.Normalizer.Form.NFKC).trim().lowercase()
         if (h.isEmpty()) return null
         if (h.contains("郵便") || h.contains("zip") || h.contains("postal") || h.contains("〒")) return null
         for ((field, words) in headerRules) {
@@ -90,16 +144,25 @@ object ImportPlanner {
     /** 比較用の番号キー（数字のみ・+81→0）。 */
     fun numberKey(number: String): String = AutomationPolicy.toDomestic(ContactMerger.normalize(number))
 
-    /** 電話番号セルの整形。戻り値：番号のリストと警告。 */
+    /**
+     * 電話番号セルの整形（自動クレンジング・2026-12-03 ユーザー指示）。戻り値：番号のリストと警告。
+     * 全角数字→半角、ハイフン・空白・括弧などを除去、+81 → 0、Excel で消えた先頭の 0 を補う（例：9012345678 → 09012345678）。
+     * 「*」「#」を含むものはそのまま（警告を付ける）。
+     */
     fun cleanPhones(cell: Cell): Pair<List<String>, List<String>> {
         val warnings = mutableListOf<String>()
-        val parts = cell.text.split('\n', '/', '／', '、', ';', '；', '|').map { it.trim().removePrefix("'").trim() }.filter { it.isNotEmpty() }
+        val text = java.text.Normalizer.normalize(cell.text, java.text.Normalizer.Form.NFKC)
+        val parts = text.split('\n', '/', '、', ';', '|').map { it.trim().removePrefix("'").trim() }.filter { it.isNotEmpty() }
         val result = parts.map { p ->
-            val digitsOnly = p.all { it.isDigit() }
-            if (digitsOnly && (p.length == 9 || p.length == 10) && !p.startsWith("0")) {
+            if (p.any { it == '*' || it == '#' }) return@map p
+            val digits = p.filter { it.isDigit() }
+            var n = if (p.startsWith("+")) "+$digits" else digits
+            if (n.startsWith("+81")) n = "0" + n.removePrefix("+81").removePrefix("0")
+            if (n.all { it.isDigit() } && (n.length == 9 || n.length == 10) && !n.startsWith("0")) {
                 warnings.add("「$p」の先頭に 0 を補いました（Excel で消えた可能性）")
-                "0$p"
-            } else p
+                n = "0$n"
+            }
+            n.ifEmpty { p }
         }
         result.forEach { n ->
             when (AutomationPolicy.checkNumber(n)) {
@@ -109,6 +172,30 @@ object ImportPlanner {
             }
         }
         return result to warnings
+    }
+
+    private val DATE_FIELDS = setOf(Field.LAST_CALL, Field.NEXT_CALL, Field.BIRTHDAY)
+
+    /** Excel の日付のシリアル値（1900 年方式）→「yyyy/MM/dd」または「yyyy/MM/dd HH:mm」。数でなければそのまま。 */
+    fun excelDate(v: String): String {
+        val d = v.toDoubleOrNull() ?: return v
+        if (d < 1 || d > 200000) return v
+        val days = kotlin.math.floor(d).toLong()
+        val date = java.time.LocalDate.of(1899, 12, 30).plusDays(days)
+        val minutes = kotlin.math.round((d - days) * 24 * 60).toInt()
+        val ds = "%04d/%02d/%02d".format(date.year, date.monthValue, date.dayOfMonth)
+        return if (minutes in 1 until 1440) ds + " %02d:%02d".format(minutes / 60, minutes % 60) else ds
+    }
+
+    /** 操作コマンドの文字 → コマンド。空は「登録」。読めない言葉は null。 */
+    fun parseCommand(text: String): Command? {
+        val t = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).trim()
+        return when (t) {
+            "", "登録", "新規", "追加" -> Command.REGISTER
+            "更新", "上書き" -> Command.UPDATE
+            "削除" -> Command.DELETE
+            else -> null
+        }
     }
 
     fun plan(
@@ -127,7 +214,10 @@ object ImportPlanner {
         val seen = mutableSetOf<String>()
         val seenNames = mutableSetOf<String>()
 
-        val rows = dataRows.take(MAX_ROWS).mapIndexed { idx, cells ->
+        val dateCols = mapping.filter { it.second in DATE_FIELDS }.map { it.first }.toSet()
+        val rows = dataRows.take(MAX_ROWS).mapIndexed { idx, rawCells ->
+            // Excel の日付（シリアル値）は「2026/11/17」の形に直す（元の行にも直した値を残す）
+            val cells = rawCells.mapIndexed { i, c -> if (i in dateCols && c.numeric) Cell(excelDate(c.text)) else c }
             val rowNumber = idx + if (hasHeader) 2 else 1
             fun values(f: Field) = mapping.filter { it.second == f }.mapNotNull { cells.getOrNull(it.first) }
             fun text(f: Field) = values(f).joinToString(" ") { it.text.trim() }.trim()
@@ -145,6 +235,22 @@ object ImportPlanner {
             val mailParts = values(Field.EMAIL).flatMap { it.text.split('\n', ';', ',', '、', ' ', '　', '/', '／') }.map { it.trim() }.filter { it.isNotEmpty() }
             val emails = mailParts.filter { it.contains('@') }.distinctBy { it.lowercase() }
             mailParts.filterNot { it.contains('@') }.forEach { warnings.add("「$it」はメールアドレスではないため登録しません") }
+            // シートのステータス・追加の項目・操作コマンド（D-024）
+            val statusText = text(Field.STATUS)
+            val statusCode = com.dendentel.app.data.SheetStatus.parse(statusText)
+            if (statusText.isNotEmpty() && statusCode == null && java.text.Normalizer.normalize(statusText, java.text.Normalizer.Form.NFKC).trim() != com.dendentel.app.data.SheetStatus.NOT_CALLED) {
+                warnings.add("ステータス「$statusText」は読めませんでした（表示だけ残します）")
+            }
+            val extras = EXTRA_FIELDS.flatMap { f ->
+                mapping.filter { it.second == f }.mapNotNull { (i, _) ->
+                    val v = cells.getOrNull(i)?.text?.trim().orEmpty()
+                    val label = if (hasHeader) header.getOrNull(i)?.text?.trim().orEmpty().ifEmpty { f.label } else f.label
+                    if (v.isEmpty()) null else label to v
+                }
+            }
+            val commandText = text(Field.COMMAND)
+            val command = parseCommand(commandText) ?: Command.REGISTER.also { warnings.add("操作コマンド「$commandText」は読めないため「登録」として扱います") }
+            val bucketGroup = com.dendentel.app.data.SheetStatus.bucket(statusCode)?.groupName
             val contact = ParsedContact(
                 name = name,
                 furigana = text(Field.FURIGANA),
@@ -154,12 +260,21 @@ object ImportPlanner {
                 emails = emails,
                 address = text(Field.ADDRESS),
                 memo = values(Field.MEMO).joinToString("\n") { it.text.trim() }.trim(),
-                groups = values(Field.GROUP).flatMap { it.text.split(',', '、', ';', '/') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                groups = (values(Field.GROUP).flatMap { it.text.split(',', '、', ';', '/') }.map { it.trim() }.filter { it.isNotEmpty() } + listOfNotNull(bucketGroup)).distinct(),
                 tags = values(Field.TAGS).joinToString(",") { it.text.trim() }.trim(','),
+                statusCode = statusCode,
+                statusText = statusText,
+                extras = extras,
+                raw = cells.map { it.text },
+                command = command,
             )
             val keys = distinctPhones.map { numberKey(it) }.filter { it.isNotEmpty() }
+            val existsAlready = keys.any { it in existingNumberKeys } || (keys.isEmpty() && name in existingNames)
             val status = when {
+                command == Command.DELETE && existsAlready -> Status.DELETE_EXISTING
+                command == Command.DELETE -> { warnings.add("削除する相手が見つかりません"); Status.ERROR }
                 name.isEmpty() -> { warnings.add("名前がありません"); Status.ERROR }
+                command == Command.UPDATE && existsAlready -> Status.UPDATE_EXISTING
                 keys.any { it in existingNumberKeys } -> Status.DUPLICATE_EXISTING
                 keys.isEmpty() && name in existingNames -> Status.DUPLICATE_EXISTING
                 keys.any { it in seen } -> Status.DUPLICATE_IN_FILE
@@ -171,7 +286,7 @@ object ImportPlanner {
             Row(rowNumber, contact, status, warnings)
         }
         val columns = mapping.map { (i, f) -> f to (if (hasHeader) header.getOrNull(i)?.text.orEmpty() else "${i + 1}列目") }
-        return Plan(rows, hasHeader, columns, truncated)
+        return Plan(rows, hasHeader, columns, truncated, headers = if (hasHeader) header.map { it.text } else emptyList(), mapping = mapping)
     }
 
     /** 登録済みの人に追加するメール（空欄のときだけ・2026-12-02 ユーザー指示 D-021）。 */

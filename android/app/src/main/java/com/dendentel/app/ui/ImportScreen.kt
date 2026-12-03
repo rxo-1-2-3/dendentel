@@ -133,6 +133,32 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
         }
     }
 
+    // 架電結果の書き出し（取り込んだときの列の並びのまま・D-024）
+    var exportBatchId by remember { mutableStateOf<String?>(null) }
+    fun exportTo(uri: Uri?, xlsx: Boolean) {
+        val id = exportBatchId ?: return
+        exportBatchId = null
+        if (uri == null) return
+        scope.launch {
+            cleanupBusy = true
+            error = null
+            info = try {
+                val n = container.importer.exportBatch(id, uri, xlsx)
+                "$n 人分の架電結果を書き出しました（${if (xlsx) "xlsx" else "CSV"}）。取り込んだときと同じ列の並びです。"
+            } catch (e: Exception) {
+                error = "書き出しに失敗しました。"
+                null
+            } finally {
+                cleanupBusy = false
+            }
+        }
+    }
+    val xlsxSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { uri -> exportTo(uri, xlsx = true) }
+    val csvSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> exportTo(uri, xlsx = false) }
+    val exportName = remember { DateTimeFormatter.ofPattern("yyyyMMdd_HHmm") }
+
     // 画面全体を 1 つのスクロールにする（確認カードが長いと下が切れて操作できなかったため・2026-12-02 実機報告）
     val header: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth()) {
@@ -198,6 +224,12 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
+                            if (p.toUpdate.isNotEmpty()) LabeledRow("既存を更新（操作コマンド「更新」）", "${p.toUpdate.size} 件")
+                            if (p.toDelete.isNotEmpty()) LabeledRow("既存を削除（操作コマンド「削除」）", "${p.toDelete.size} 件")
+                            p.rows.mapNotNull { it.contact.statusCode }.groupingBy { com.dendentel.app.data.SheetStatus.bucket(it)?.groupName ?: "" }.eachCount()
+                                .filterKeys { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { buckets ->
+                                    Text("ステータスで振り分け：" + buckets.entries.joinToString("・") { "${it.key} ${it.value} 件" }, style = MaterialTheme.typography.bodySmall)
+                                }
                             LabeledRow("ファイル内で重複（登録しない）", "${p.count(Status.DUPLICATE_IN_FILE)} 件")
                             LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
                             if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
@@ -235,11 +267,12 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             onClick = {
                                 confirming = true // アプリ内に保存するので連絡先の書き込み許可は不要（D-016）
                             },
-                            enabled = p.toImport.isNotEmpty() || (fillEmails && fills.isNotEmpty()),
+                            enabled = p.toImport.isNotEmpty() || (fillEmails && fills.isNotEmpty()) || p.toUpdate.isNotEmpty() || p.toDelete.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("import_confirm"),
                         ) {
                             Text(
-                                if (p.toImport.isEmpty()) "${fills.size} 人に空欄のメールを追加…"
+                                if (p.toImport.isEmpty() && (p.toUpdate.isNotEmpty() || p.toDelete.isNotEmpty())) "更新 ${p.toUpdate.size} 件・削除 ${p.toDelete.size} 件を実行…"
+                                else if (p.toImport.isEmpty()) "${fills.size} 人に空欄のメールを追加…"
                                 else "${p.toImport.size} 件をアプリに登録…" + if (fillEmails && fills.isNotEmpty()) "（メール追加 ${fills.size} 人）" else ""
                             )
                         }
@@ -263,6 +296,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         Text(r.contact.name.ifEmpty { "（名前なし）" } + if (r.contact.company.isNotEmpty()) "（${r.contact.company}）" else "", style = MaterialTheme.typography.bodyMedium)
                         if (r.contact.phones.isNotEmpty()) Text(r.contact.phones.joinToString("  "), style = MaterialTheme.typography.bodySmall)
                         if (r.contact.emails.isNotEmpty()) Text("メール：" + r.contact.emails.joinToString("  "), style = MaterialTheme.typography.bodySmall)
+                        if (r.contact.statusText.isNotBlank()) Text("ステータス：" + r.contact.statusText, style = MaterialTheme.typography.bodySmall)
                         if (r.contact.groups.isNotEmpty()) Text("グループ：" + r.contact.groups.joinToString("、"), style = MaterialTheme.typography.bodySmall)
                         r.warnings.forEach { Text("⚠ $it", color = UnknownColor, style = MaterialTheme.typography.bodySmall) }
                     }
@@ -296,6 +330,12 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     TextButton(onClick = { regroupName = ""; groupTarget = b.batchId }, enabled = !busy, modifier = Modifier.testTag("import_group100")) {
                         Text("100 件ずつのグループに分ける")
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("架電結果を書き出す：", style = MaterialTheme.typography.bodySmall)
+                        val stamp = Instant.now().atZone(DayRange.JST).format(exportName)
+                        TextButton(onClick = { exportBatchId = b.batchId; xlsxSaver.launch("架電結果_$stamp.xlsx") }, enabled = !busy, modifier = Modifier.testTag("import_export_xlsx")) { Text("xlsx") }
+                        TextButton(onClick = { exportBatchId = b.batchId; csvSaver.launch("架電結果_$stamp.csv") }, enabled = !busy, modifier = Modifier.testTag("import_export_csv")) { Text("CSV") }
+                    }
                 }
                 if (undoProgress >= 0) {
                     Text("取り消し中… $undoProgress 件（終わるまでこの画面のままお待ちください）")
@@ -313,6 +353,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 title = "アプリに登録します",
                 body = "${p.toImport.size} 件をこのアプリの中に新しく登録します。\n" +
                     (if (fillEmails && fills.isNotEmpty()) "登録済みの ${fills.size} 人に、空欄のメールだけ追加します（ほかの項目は変えません）。\n" else "") +
+                    (if (p.toUpdate.isNotEmpty()) "操作コマンド「更新」：登録済みの ${p.toUpdate.size} 人の情報を表の内容で上書きします（空欄の項目は今のまま）。\n" else "") +
+                    (if (p.toDelete.isNotEmpty()) "操作コマンド「削除」：登録済みの ${p.toDelete.size} 人を削除します（元に戻せません）。\n" else "") +
                     "重複・エラーの ${p.rows.size - p.toImport.size} 件は登録しません。\n" +
                     "保存先：このアプリの中だけ（端末の電話帳・Google には保存しません。他のアプリからは見えません）\n" +
                     "連絡許可：${if (allowConsent) "許可あり（自動発信の対象になります）" else "未確認（自動発信の対象外）"}\n" +
@@ -326,17 +368,21 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     container.scope.launch {
                         try {
                             val filled = if (fillEmails && fills.isNotEmpty()) container.importer.fillEmails(fills) else 0
+                            // 列構成を保存（書き出しで同じ並びに戻す・D-024）し、操作コマンドの更新・削除を先に行う
+                            val layoutId = container.importer.saveLayout(p, fileInfo.substringBefore("（"))
+                            val cmd = if (p.toUpdate.isNotEmpty() || p.toDelete.isNotEmpty()) container.importer.applyCommands(p.toUpdate, p.toDelete, layoutId) else null
+                            val cmdText = cmd?.let { "更新 ${it.updated} 件・削除 ${it.deleted} 件" + (if (it.skipped > 0) "（端末の電話帳の人など ${it.skipped} 件は対象外）" else "") + "\n" }.orEmpty()
                             if (p.toImport.isEmpty()) {
                                 plan = null
                                 fills = emptyList()
-                                info = "登録済みの $filled 人に、空欄のメールを追加しました。"
+                                info = cmdText + (if (filled > 0) "登録済みの $filled 人に、空欄のメールを追加しました。" else "")
                                 container.contacts.refresh()
                                 return@launch
                             }
-                            val r = container.importer.import(p.toImport, consentAllowed = allowConsent, groupName = groupName) { n -> progress = n }
+                            val r = container.importer.import(p.toImport, consentAllowed = allowConsent, groupName = groupName, layoutId = layoutId) { n -> progress = n }
                             plan = null
                             fills = emptyList()
-                            info = (if (filled > 0) "登録済みの $filled 人に空欄のメールを追加しました。\n" else "") +
+                            info = cmdText + (if (filled > 0) "登録済みの $filled 人に空欄のメールを追加しました。\n" else "") +
                                 "${r.created} 件をこのアプリの中に登録しました。" +
                                 (if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else "") +
                                 (if (r.groups > 0) "\n登録した順に 100 件ずつ ${r.groups} 個のグループに分けました（自動発信・管理タブで選べます）。" else "")

@@ -30,7 +30,7 @@ class ImportPlannerTest {
         assertEquals(Field.FIRST_NAME, ImportPlanner.detectField("名"))
         assertNull(ImportPlanner.detectField("郵便番号"))
         assertNull(ImportPlanner.detectField("FAX番号"))
-        assertNull(ImportPlanner.detectField("誕生日"))
+        assertEquals(Field.BIRTHDAY, ImportPlanner.detectField("誕生日"))  // P 列 生年月日（D-024）
     }
 
     @Test
@@ -47,7 +47,7 @@ class ImportPlannerTest {
         val plan = ImportPlanner.plan(t, existingNumberKeys = setOf("08011111111"), existingNames = emptySet())
         assertTrue(plan.headerDetected)
         assertEquals(listOf(Status.NEW, Status.DUPLICATE_EXISTING, Status.DUPLICATE_IN_FILE, Status.ERROR, Status.NEW, Status.NEW), plan.rows.map { it.status })
-        assertEquals(listOf("090-0000-0001", "03-0000-0001"), plan.rows[0].contact.phones)
+        assertEquals(listOf("09000000001", "0300000001"), plan.rows[0].contact.phones)  // 自動クレンジング（D-024）
         assertEquals(listOf("既存顧客"), plan.rows[0].contact.groups)
         assertEquals(2, plan.rows[0].rowNumber)
         assertEquals("会社だけ", plan.rows[4].contact.name)
@@ -75,7 +75,7 @@ class ImportPlannerTest {
     @Test
     fun stripsExportApostropheAndSplitsMultipleNumbers() {
         val (p, w) = ImportPlanner.cleanPhones(Cell("'+81 90 0000 0001 / 03-0000-0002"))
-        assertEquals(listOf("+81 90 0000 0001", "03-0000-0002"), p)
+        assertEquals(listOf("09000000001", "0300000002"), p)  // 自動クレンジング（D-024）
         assertTrue(w.isEmpty())
     }
 

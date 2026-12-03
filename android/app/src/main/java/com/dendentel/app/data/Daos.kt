@@ -84,6 +84,15 @@ interface TemplateDao {
 }
 
 @Dao
+interface ImportLayoutDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(l: ImportLayout)
+
+    @Query("SELECT * FROM import_layouts WHERE id = :id")
+    suspend fun get(id: String): ImportLayout?
+}
+
+@Dao
 interface MailTemplateDao {
     @Query("SELECT * FROM mail_templates ORDER BY title")
     fun observeAll(): Flow<List<MailTemplate>>
@@ -103,9 +112,15 @@ interface CallEventDao {
     @Query("SELECT * FROM call_events ORDER BY startedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<CallEvent>>
 
-    /** 「現使」「興味なし」「株やめた」にしたことがある番号の記録（その番号の一番新しい結果を調べるため）。 */
-    @Query("SELECT * FROM call_events WHERE number IN (SELECT number FROM call_events WHERE result IN ('NOT_IN_SERVICE', 'NOT_INTERESTED', 'QUIT_STOCK'))")
-    fun observeExcludeCandidates(): Flow<List<CallEvent>>
+    /**
+     * 番号ごとの一番新しい「結果」の記録（記録中・ダイヤル画面だけ・取消を除く）。
+     * 次回の自動発信の対象外（現使・興味なし・除外のステータスなど）と、取り込んだステータスより新しい記録があるかを調べる。
+     */
+    @Query(
+        "SELECT * FROM call_events WHERE result NOT IN ('PENDING', 'DIALER_OPENED', 'CANCELLED') AND startedAt = " +
+            "(SELECT MAX(c2.startedAt) FROM call_events c2 WHERE c2.number = call_events.number AND c2.result NOT IN ('PENDING', 'DIALER_OPENED', 'CANCELLED'))"
+    )
+    fun observeLatestResults(): Flow<List<CallEvent>>
 
     /** 相手ごとの架電履歴：同じ連絡先、または同じ電話番号への記録（新しい順）。 */
     @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
@@ -113,6 +128,10 @@ interface CallEventDao {
 
     @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
     suspend fun between(from: Long, to: Long): List<CallEvent>
+
+    /** 書き出し用：その連絡先たちへの記録（古い順）。 */
+    @Query("SELECT * FROM call_events WHERE contactId IN (:contactIds) ORDER BY startedAt")
+    suspend fun byContacts(contactIds: List<Long>): List<CallEvent>
 
     @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
     fun observeBetween(from: Long, to: Long): Flow<List<CallEvent>>
@@ -137,6 +156,10 @@ interface MessageEventDao {
 
     @Query("SELECT COUNT(*) FROM message_events WHERE createdAt >= :from AND createdAt < :to AND actualMethod = :method")
     suspend fun countByActualMethod(from: Long, to: Long, method: String): Int
+
+    /** SMS を実際に送った相手（書き出しの「LINE/SMS 連携状況」用・D-024）。 */
+    @Query("SELECT DISTINCT contactId FROM message_events WHERE contactId IN (:contactIds) AND actualMethod = 'SMS' AND status = 'SENT'")
+    suspend fun smsSentContacts(contactIds: List<Long>): List<Long>
 
     @Insert
     suspend fun insert(event: MessageEvent): Long
@@ -213,6 +236,15 @@ interface AppContactDao {
 
     @Query("SELECT id FROM app_contacts WHERE id IN (:ids)")
     suspend fun existing(ids: List<Long>): List<Long>
+
+    @Query("SELECT * FROM app_contacts WHERE id = :id")
+    suspend fun get(id: Long): AppContact?
+
+    @androidx.room.Update
+    suspend fun update(c: AppContact)
+
+    @Query("SELECT * FROM app_contacts WHERE batchId = :batchId ORDER BY id")
+    suspend fun byBatch(batchId: String): List<AppContact>
 
     /** メールが空欄のときだけ入れる（上書きしない・D-021）。更新した件数を返す。 */
     @Query("UPDATE app_contacts SET emails = :emails WHERE id = :id AND emails = ''")

@@ -26,7 +26,7 @@ object CsvExporter {
 
     val SUMMARY_HEADER = listOf(
         "日付", "発信数（直接発信）", "発信数（ダイヤル画面）", "テスト（未発信）",
-        "応答", "不在", "話中", "拒否", "失敗", "不明", "現使（現在使われておりません）", "興味なし", "株やめた", "着信数（端末の通話履歴）",
+        "応答", "不在(留守)", "話中", "着拒", "失敗", "不明", "現使（現在使われておりません）", "興味なし", "株やめた", "着信数（端末の通話履歴）",
     )
 
     private val dateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -51,22 +51,8 @@ object CsvExporter {
         else -> m
     }
 
-    fun resultLabel(r: String) = when (r) {
-        CallResult.PENDING -> "記録中"
-        CallResult.ANSWERED -> "応答"
-        CallResult.APPOINTMENT -> "アポイント"
-        CallResult.NO_ANSWER -> "不在"
-        CallResult.NOT_IN_SERVICE -> "現使"
-        CallResult.NOT_INTERESTED -> "興味なし"
-        CallResult.QUIT_STOCK -> "株やめた"
-        CallResult.BUSY -> "話中"
-        CallResult.REJECTED -> "拒否"
-        CallResult.FAILED -> "失敗"
-        CallResult.UNKNOWN -> "不明"
-        CallResult.CANCELLED -> "取消"
-        CallResult.DIALER_OPENED -> "ダイヤル画面を表示"
-        else -> r
-    }
+    /** 結果の表示名（シートの言葉にそろえる・D-024）。 */
+    fun resultLabel(r: String) = com.dendentel.app.data.SheetStatus.label(r)
 
     /** 明細 CSV。通話 ID で重複を除外する。 */
     fun detailCsv(events: List<CallEvent>, zone: ZoneId = DayRange.JST): String {

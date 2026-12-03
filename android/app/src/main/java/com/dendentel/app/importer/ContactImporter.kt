@@ -155,6 +155,124 @@ class ContactImporter(
     private fun describe(e: Throwable?): String =
         if (e == null) "不明" else e.javaClass.simpleName + (e.message?.let { "：" + it.take(160) } ?: "")
 
+    /** 取り込んだ表の列構成を保存する（書き出しで同じ並びに戻すため・D-024）。見出しのない表は保存しない（空文字を返す）。 */
+    suspend fun saveLayout(plan: ImportPlanner.Plan, fileName: String): String = withContext(Dispatchers.IO) {
+        if (plan.headers.isEmpty()) return@withContext ""
+        val id = UUID.randomUUID().toString()
+        db.importLayouts().insert(
+            com.dendentel.app.data.ImportLayout(
+                id = id,
+                fileName = fileName,
+                headers = com.dendentel.app.data.Packed.list(plan.headers),
+                mapping = com.dendentel.app.data.Packed.list(plan.mapping.map { (i, f) -> "$i:${f.name}" }),
+            )
+        )
+        id
+    }
+
+    /**
+     * 一括登録した人の架電結果を、取り込んだときの列の並びのまま書き出す（xlsx または CSV・D-024）。
+     * 戻り値：書き出した人数。端末の電話帳に入れた古い一括登録分は対象外（アプリの中の人だけ）。
+     */
+    suspend fun exportBatch(batchId: String, uri: Uri, xlsx: Boolean): Int = withContext(Dispatchers.IO) {
+        val people = db.appContacts().byBatch(batchId)
+        val layouts = HashMap<String, com.dendentel.app.export.SheetExporter.Layout?>()
+        people.map { it.layoutId }.filter { it.isNotEmpty() }.distinct().forEach { id ->
+            layouts[id] = db.importLayouts().get(id)?.let {
+                com.dendentel.app.export.SheetExporter.Layout(
+                    com.dendentel.app.data.Packed.unlist(it.headers),
+                    com.dendentel.app.export.SheetExporter.parseMapping(com.dendentel.app.data.Packed.unlist(it.mapping)),
+                )
+            }
+        }
+        val target = com.dendentel.app.export.SheetExporter.majority(people.map { layouts[it.layoutId] })
+        val ids = people.map { AppContacts.contactId(it.id) }
+        val events = ids.chunked(500).flatMap { db.calls().byContacts(it) }.groupBy { it.contactId }
+        val sms = ids.chunked(500).flatMap { db.messages().smsSentContacts(it) }.toSet()
+        val list = people.map { a ->
+            val id = AppContacts.contactId(a.id)
+            val own = layouts[a.layoutId]
+            val raw = com.dendentel.app.data.Packed.unlist(a.rawRow)
+            val (layout, row) = if (own != null && raw.isNotEmpty()) own to raw else target to com.dendentel.app.export.SheetExporter.fallbackRaw(
+                target,
+                com.dendentel.app.export.SheetExporter.Fields(
+                    name = a.name, furigana = a.furigana,
+                    phones = a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
+                    emails = a.emails.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
+                    company = a.company, department = a.department, address = a.address, memo = a.memo,
+                    statusCode = a.sheetStatus, extras = com.dendentel.app.data.Packed.unpairs(a.extras),
+                ),
+            )
+            com.dendentel.app.export.SheetExporter.Person(layout, row, events[id].orEmpty(), smsSent = id in sms)
+        }
+        val rows = com.dendentel.app.export.SheetExporter.rows(target, list)
+        resolver.openOutputStream(uri, "wt")?.use { out ->
+            if (xlsx) com.dendentel.app.export.XlsxWriter.write(out, rows)
+            else out.write(com.dendentel.app.export.SheetExporter.csv(rows).toByteArray(Charsets.UTF_8))
+        } ?: error("保存先を開けませんでした")
+        audit.log("SHEET_EXPORT", "一括登録の結果を書き出し：${list.size} 人（${if (xlsx) "xlsx" else "CSV"}）")
+        list.size
+    }
+
+    data class CommandResult(val updated: Int, val deleted: Int, val skipped: Int)
+
+    /**
+     * 操作コマンド（V 列）の「更新」「削除」を、アプリの中の連絡先に適用する（2026-12-03 ユーザー指示・D-008 の例外 D-024）。
+     * - 同じ電話番号（電話番号がない行は同じ名前）の人を探す。端末の電話帳の人は変えない（skipped に数える）。
+     * - 更新：表の値で名前・フリガナ・会社・部署・電話番号・メール・住所・メモ・ステータス・追加の項目・元の行を上書きし、
+     *   ステータスのグループ（除外・未使用・見込み客・重要顧客）を付け替える。空欄の項目は今の値を残す。
+     * - 削除：その人と、アプリ内の情報（グループ・連絡許可・取り消し記録）を消す。
+     */
+    suspend fun applyCommands(updates: List<ImportPlanner.Row>, deletes: List<ImportPlanner.Row>, layoutId: String): CommandResult = withContext(Dispatchers.IO) {
+        val all = db.appContacts().all()
+        val byKey = HashMap<String, com.dendentel.app.data.AppContact>()
+        val byName = HashMap<String, com.dendentel.app.data.AppContact>()
+        all.forEach { a ->
+            a.phones.split('\n').map { ImportPlanner.numberKey(it) }.filter { it.isNotEmpty() }.forEach { byKey.putIfAbsent(it, a) }
+            byName.putIfAbsent(a.name.trim(), a)
+        }
+        fun find(r: ImportPlanner.Row): com.dendentel.app.data.AppContact? {
+            val keys = r.contact.phones.map { ImportPlanner.numberKey(it) }.filter { it.isNotEmpty() }
+            return if (keys.isNotEmpty()) keys.firstNotNullOfOrNull { byKey[it] } else byName[r.contact.name.trim()]
+        }
+        var updated = 0
+        var skipped = 0
+        val groups = db.groups().all().associateBy { it.name }.toMutableMap()
+        val bucketNames = com.dendentel.app.data.SheetStatus.Bucket.entries.map { it.groupName }.toSet()
+        db.withTransaction {
+            updates.forEach { r ->
+                val a = find(r) ?: run { skipped++; return@forEach }
+                val c = r.contact
+                fun keep(new: String, old: String) = new.ifBlank { old }
+                db.appContacts().update(
+                    a.copy(
+                        name = keep(c.name, a.name), furigana = keep(c.furigana, a.furigana), company = keep(c.company, a.company),
+                        department = keep(c.department, a.department),
+                        phones = if (c.phones.isEmpty()) a.phones else c.phones.joinToString("\n"),
+                        emails = if (c.emails.isEmpty()) a.emails else c.emails.joinToString("\n"),
+                        address = keep(c.address, a.address), memo = keep(c.memo, a.memo),
+                        sheetStatus = c.statusCode ?: if (c.statusText.isBlank()) a.sheetStatus else "",
+                        extras = com.dendentel.app.data.Packed.pairs(c.extras),
+                        rawRow = com.dendentel.app.data.Packed.list(c.raw),
+                        layoutId = layoutId.ifEmpty { a.layoutId },
+                    )
+                )
+                val contactId = AppContacts.contactId(a.id)
+                // ステータスのグループを付け替える（ほかのグループはそのまま）
+                groups.values.filter { it.name in bucketNames }.forEach { db.groups().removeMember(it.id, contactId) }
+                c.groups.forEach { g ->
+                    val gid = groups[g]?.id ?: db.groups().insert(GroupEntity(name = g)).also { groups[g] = GroupEntity(id = it, name = g) }
+                    db.groups().addMember(GroupMember(gid, contactId))
+                }
+                updated++
+            }
+        }
+        val deleteIds = deletes.mapNotNull { r -> find(r)?.let { AppContacts.contactId(it.id) } ?: run { skipped++; null } }.distinct()
+        val deleted = deleteAppContacts(deleteIds)
+        audit.log("IMPORT_COMMANDS", "更新 $updated 件・削除 $deleted 件・対象外 $skipped 件")
+        CommandResult(updated, deleted, skipped)
+    }
+
     /**
      * 登録済みの人（アプリの中の連絡先）の空欄のメールだけを追加する（2026-12-02 ユーザー指示 D-021）。
      * すでにメールがある人・端末の電話帳の人は変えない。その人のアポイントの記録のメールが空欄なら、そちらにも入れる。
@@ -187,7 +305,7 @@ class ContactImporter(
      * - 取り消し用の記録（import_records）はまとまりごとに保存する。途中でアプリが止まっても、登録済みの分は取り消せる。
      * - 最後に、登録した全件が端末内にあるかを確かめ、端末内以外に入ったものがあれば件数を返す（画面で削除を案内する）。
      */
-    suspend fun import(rows: List<ImportPlanner.Row>, consentAllowed: Boolean = false, groupName: String? = null, toApp: Boolean = true, onProgress: (Int) -> Unit = {}): Result = withContext(Dispatchers.IO) {
+    suspend fun import(rows: List<ImportPlanner.Row>, consentAllowed: Boolean = false, groupName: String? = null, toApp: Boolean = true, layoutId: String = "", onProgress: (Int) -> Unit = {}): Result = withContext(Dispatchers.IO) {
         val batchId = UUID.randomUUID().toString()
         val local = localAccount()
         var created = 0
@@ -248,6 +366,10 @@ class ContactImporter(
                                 emails = c.emails.joinToString("\n"),
                                 address = c.address,
                                 memo = c.memo,
+                                sheetStatus = c.statusCode.orEmpty(),
+                                extras = com.dendentel.app.data.Packed.pairs(c.extras),
+                                rawRow = com.dendentel.app.data.Packed.list(c.raw),
+                                layoutId = layoutId,
                             )
                         }
                     )
