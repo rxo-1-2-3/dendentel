@@ -91,6 +91,30 @@ class SheetIntegrationTest {
         assertNull(SheetStatus.bucket(null))
     }
 
+    /** マスターの抽出関数（REGEXMATCH の完全一致）に、アプリが書く言葉がそのまま合う（2026-12-03 ユーザー提供の関数）。 */
+    @Test
+    fun labelsMatchMasterSheetFilters() {
+        val appo = Regex("^(アポ成立|契約者|再度TEL)$")
+        val unwanted = Regex("^(要注意|直留守|現使|番違|着拒|ガチャ切り|興味なし)$")
+        listOf(CallResult.APPOINTMENT, CallResult.CONTRACTED, CallResult.CALLBACK).forEach { assertTrue(it, appo.matches(SheetStatus.label(it))) }
+        listOf(CallResult.CAUTION, CallResult.VOICEMAIL_DIRECT, CallResult.NOT_IN_SERVICE, CallResult.WRONG_NUMBER, CallResult.REJECTED, CallResult.HUNG_UP, CallResult.NOT_INTERESTED)
+            .forEach { assertTrue(it, unwanted.matches(SheetStatus.label(it))) }
+        // フォルダ分けとも一致
+        listOf(CallResult.APPOINTMENT, CallResult.CONTRACTED).forEach { assertEquals(SheetStatus.Bucket.IMPORTANT, SheetStatus.bucket(it)) }
+        listOf(CallResult.CAUTION, CallResult.VOICEMAIL_DIRECT, CallResult.NOT_IN_SERVICE, CallResult.WRONG_NUMBER, CallResult.REJECTED, CallResult.HUNG_UP, CallResult.NOT_INTERESTED)
+            .forEach { assertEquals(SheetStatus.Bucket.EXCLUDED, SheetStatus.bucket(it)) }
+    }
+
+    @Test
+    fun blankCheckTimeIsDateOnlyLikeTheSheetFormula() {
+        val ev = CallEvent(callId = "1", startedAt = at(2026, 12, 3, 10, 30), contactName = "", number = "", method = CallMethod.CALL, result = CallResult.CALLBACK)
+        val template = SheetExporter.layoutFromHeaders(listOf("完了", "名前", "電話番号", "ステータス", "チェック時の日時"))
+        assertEquals("2026/12/03", SheetExporter.row(template, SheetExporter.Person(template, listOf("", "A", "09000000001", "", ""), listOf(ev)), jst)[4].text)
+        val av = SheetExporter.defaultLayout()
+        val raw = MutableList(av.headers.size) { "" }.apply { this[3] = "09000000001" }
+        assertEquals("2026/12/03 10:30", SheetExporter.row(av, SheetExporter.Person(av, raw, listOf(ev)), jst)[6].text)
+    }
+
     @Test
     fun commandsAndExcelDates() {
         assertEquals(Command.REGISTER, ImportPlanner.parseCommand(""))

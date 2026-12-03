@@ -144,7 +144,9 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
         if (r.sent == 0) "スプレッドシートに送る結果はありませんでした（アプリで発信した人がいません）。"
         else "スプレッドシート「${r.sheet}」に反映しました：${r.updated} 行を更新" +
             (if (r.notFound > 0) "、電話番号が見つからない人 ${r.notFound} 人" else "") +
-            (if (r.missing.isNotEmpty()) "。シートに見つからない列：${r.missing.joinToString("、")}" else "") + "。"
+            (if (r.missing.isNotEmpty()) "。シートに見つからない列：${r.missing.joinToString("、")}" else "") +
+            (if (r.missingSheets.isNotEmpty()) "。見つからないタブ：${r.missingSheets.joinToString("、")}" else "") +
+            (if (r.formulaKept > 0) "。関数が入っているセル ${r.formulaKept} か所はそのままにしました" else "") + "。"
     } catch (e: Exception) {
         "スプレッドシートへの反映に失敗しました：" + (e.message ?: "通信できませんでした") + "（書き出したファイルは保存済みです）"
     }

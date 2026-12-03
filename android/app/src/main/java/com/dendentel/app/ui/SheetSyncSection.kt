@@ -40,6 +40,7 @@ fun SheetSyncSection(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val settings by container.settings.state.collectAsState()
     var url by remember(settings.sheetUrl) { mutableStateOf(settings.sheetUrl) }
+    var tabs by remember(settings.sheetTabs) { mutableStateOf(settings.sheetTabs) }
     var message by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
     val on = settings.features.sheetSync
@@ -64,14 +65,22 @@ fun SheetSyncSection(container: AppContainer) {
     }
 
     Text("1. 合言葉入りのスクリプトをコピーします。スプレッドシートの「拡張機能 → Apps Script」で、左の「ファイル」の「＋ → スクリプト」から新しいファイルを作って貼り付けます。今あるスクリプト（メール送信など）は消さないでください。", style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(
+        value = tabs,
+        onValueChange = { v -> tabs = v; container.settings.update { it.copy(sheetTabs = v) } },
+        label = { Text("反映するタブの名前（、で区切る。例：M1000、N1000）") },
+        modifier = Modifier.fillMaxWidth().testTag("sheet_tabs"),
+    )
+    Text("電話番号と架電ステータスがあるリストのタブだけを入れます。アポイントリストなど、関数で作られた抽出用のタブは入れないでください。", style = MaterialTheme.typography.bodySmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
+            enabled = SheetSync.tabs(tabs).isNotEmpty(),
             onClick = {
                 val key = settings.sheetKey.ifBlank { SheetSync.newKey().also { k -> container.settings.update { it.copy(sheetKey = k) } } }
                 val script = runCatching { context.assets.open("sheet_sync.gs").bufferedReader(Charsets.UTF_8).use { it.readText() } }.getOrNull()
                 message = if (script == null) "スクリプトを読み込めませんでした。" else {
-                    copy(context, "スクリプト", script.replace("__KEY__", key), sensitive = true)
-                    "スクリプトをコピーしました（合言葉入り）。Apps Script で「＋ → スクリプト」で作った新しいファイルの中身を消して貼り付けてください（今あるファイルには触らない）。"
+                    copy(context, "スクリプト", SheetSync.script(script, key, SheetSync.tabs(tabs)), sensitive = true)
+                    "スクリプトをコピーしました（合言葉・タブの名前入り）。タブの名前を変えたら、コピーして貼り直してください。Apps Script で「＋ → スクリプト」で作った新しいファイルの中身を消して貼り付けてください（今あるファイルには触らない）。"
                 }
             },
             modifier = Modifier.testTag("sheet_copy_script"),
@@ -109,7 +118,9 @@ fun SheetSyncSection(container: AppContainer) {
                 scope.launch {
                     message = try {
                         val r = container.importer.pingSheet(settings.sheetUrl, settings.sheetKey)
-                        if (r.ok) "つながりました：シート「${r.sheet}」。一括登録の画面で書き出すと、このシートに反映します。" else "つながりましたが使えません：${r.error}"
+                        if (r.ok) "つながりました：タブ「${r.sheet}」。一括登録の画面で書き出すと、これらのタブに反映します。" +
+                            (if (r.missingSheets.isNotEmpty()) "（見つからないタブ：${r.missingSheets.joinToString("、")}）" else "")
+                        else "つながりましたが使えません：${r.error}"
                     } catch (e: Exception) {
                         "つながりませんでした：" + (e.message ?: "通信できません") + "。インターネットにつながっているか、URL が正しいか確認してください。"
                     }
@@ -128,7 +139,7 @@ fun SheetSyncSection(container: AppContainer) {
     message?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
     Text(
         "反映のしかた：電話番号で行を探し、架電チェック・ステータス・最終架電・架電回数を書き換え、メモと SMS 送信済は追記します。行の追加・削除や、ほかの列の変更はしません。" +
-            "シートがプルダウンの値の変化で行を動かすしくみ（スクリプトの「編集したとき」の動作）だと、反映では動かない場合があります。",
+            "関数が入っているセル（チェック時の日時など）は書き換えず、関数をそのまま残します（架電チェックが入ると、シートの関数が日付を入れます）。",
         style = MaterialTheme.typography.bodySmall,
     )
 }

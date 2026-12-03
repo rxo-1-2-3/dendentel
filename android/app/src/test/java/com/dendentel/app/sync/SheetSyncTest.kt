@@ -93,6 +93,11 @@ class SheetSyncTest {
         val bad = SheetSync.parseReply("{\"ok\":false,\"error\":\"合言葉が違います\"}")
         assertFalse(bad.ok)
         assertEquals("合言葉が違います", bad.error)
+        val r2 = SheetSync.parseReply("{\"ok\":true,\"updated\":2,\"notFound\":0,\"formulaKept\":1,\"missing\":[],\"sheet\":\"M1000、N1000\",\"missingSheets\":[\"3000件\"]}")
+        assertEquals(listOf("3000件"), r2.missingSheets)
+        assertEquals(emptyList<String>(), r2.missing)
+        assertEquals(1, r2.formulaKept)
+        assertEquals(listOf("A", "B"), SheetSync.tabs(" A 、B\nA"))
         val html = SheetSync.parseReply("<!DOCTYPE html><html>ログイン</html>")
         assertFalse(html.ok)
         assertTrue(html.error.contains("全員"))
@@ -106,6 +111,12 @@ class SheetSyncTest {
         val f = listOf(File("src/main/assets/sheet_sync.gs"), File("app/src/main/assets/sheet_sync.gs")).first { it.exists() }
         val s = f.readText()
         assertTrue(s.contains("const SUGOI_KEY = '__KEY__';"))
+        assertTrue(s.contains("const SUGOI_SHEET_NAMES = [/*__TABS__*/];"))
+        // 関数が入っているセルは書き換えない
+        assertTrue(s.contains("getFormulas()"))
+        val filled = SheetSync.script(s, "abc", SheetSync.tabs("M1000、 N1000,3000件"))
+        assertTrue(filled.contains("const SUGOI_KEY = 'abc';"))
+        assertTrue(filled.contains("const SUGOI_SHEET_NAMES = [\"M1000\", \"N1000\", \"3000件\"];"))
         assertTrue(s.contains("req.key !== SUGOI_KEY"))
         // 今あるスクリプト（メール送信など）と同じファイルの中で動くよう、名前がぶつからない（doPost・doGet・onOpen 以外は SUGOI / sugoi 始まり）
         assertFalse(s.contains("function onOpen"))

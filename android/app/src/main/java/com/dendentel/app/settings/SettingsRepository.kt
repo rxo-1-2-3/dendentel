@@ -25,6 +25,8 @@ data class AppSettings(
     /** スプレッドシートへの反映（D-025）：Apps Script のウェブアプリの URL と合言葉。 */
     val sheetUrl: String = "",
     val sheetKey: String = "",
+    /** 反映するタブの名前（、区切り）。抽出用のタブは入れない。 */
+    val sheetTabs: String = "",
 )
 
 enum class ThemeMode(val label: String) {
@@ -93,6 +95,7 @@ class SettingsRepository(context: Context) {
             lastAutoSource = prefs.getLong("lastAutoSource", d.lastAutoSource),
             sheetUrl = prefs.getString("sheetUrl", null).orEmpty(),
             sheetKey = prefs.getString("sheetKey", null).orEmpty(),
+            sheetTabs = prefs.getString("sheetTabs", null).orEmpty(),
         )
     }
 
@@ -117,6 +120,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("f_sheetSync", s.features.sheetSync)
             .putString("sheetUrl", s.sheetUrl)
             .putString("sheetKey", s.sheetKey)
+            .putString("sheetTabs", s.sheetTabs)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()

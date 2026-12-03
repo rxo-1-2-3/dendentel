@@ -138,7 +138,8 @@ object SheetExporter {
                 }
                 Field.STATUS -> if (latest != null) out[i] = OutCell(SheetStatus.label(latest.result))
                 Field.LAST_CALL -> if (latest != null) {
-                    val withTime = orig.isBlank() || orig.contains(':')
+                    // 元の書き方に合わせる。空欄なら、今のひな型の「チェック時の日時」（関数で yyyy/mm/dd）は日付だけ、ほかは時刻も
+                    val withTime = if (orig.isBlank()) !target.headers[i].contains("チェック時") else orig.contains(':')
                     out[i] = OutCell(fmt(latest.startedAt, if (withTime) dateTime else dateOnly))
                 }
                 Field.CALL_COUNT -> if (dialed.isNotEmpty()) {

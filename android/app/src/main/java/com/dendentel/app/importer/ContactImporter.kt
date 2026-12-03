@@ -226,7 +226,7 @@ class ContactImporter(
         b.people.size
     }
 
-    data class SyncResult(val sent: Int, val updated: Int, val notFound: Int, val missing: List<String>, val sheet: String)
+    data class SyncResult(val sent: Int, val updated: Int, val notFound: Int, val missing: List<String>, val sheet: String, val missingSheets: List<String> = emptyList(), val formulaKept: Int = 0)
 
     /**
      * 一括登録した人のうち、アプリで発信した人の結果を Google スプレッドシートに反映する（D-025）。
@@ -240,6 +240,8 @@ class ContactImporter(
         var notFound = 0
         var sheet = ""
         val missing = linkedSetOf<String>()
+        val missingSheets = linkedSetOf<String>()
+        var formulaKept = 0
         changes.chunked(com.dendentel.app.sync.SheetSync.CHUNK).forEach { part ->
             val reply = com.dendentel.app.sync.SheetSync.parseReply(
                 com.dendentel.app.sync.SheetSync.post(url, com.dendentel.app.sync.SheetSync.body(key, phoneHeader, part))
@@ -249,10 +251,12 @@ class ContactImporter(
             notFound += reply.notFound
             sheet = reply.sheet
             missing += reply.missing
+            missingSheets += reply.missingSheets
+            formulaKept += reply.formulaKept
         }
         // 監査ログには件数だけ（名前・番号は残さない）
         audit.log("SHEET_SYNC", "スプレッドシートに反映：送信 ${changes.size} 人・更新 $updated 行・見つからない $notFound 人")
-        SyncResult(changes.size, updated, notFound, missing.toList(), sheet)
+        SyncResult(changes.size, updated, notFound, missing.toList(), sheet, missingSheets.toList(), formulaKept)
     }
 
     /** 接続の確認（合言葉・シート・電話番号の見出しを確かめるだけ。何も変えない）。 */

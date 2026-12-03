@@ -114,7 +114,25 @@ object SheetSync {
         append('"')
     }
 
-    data class Reply(val ok: Boolean, val updated: Int = 0, val notFound: Int = 0, val sheet: String = "", val missing: List<String> = emptyList(), val error: String = "")
+    data class Reply(
+        val ok: Boolean,
+        val updated: Int = 0,
+        val notFound: Int = 0,
+        val sheet: String = "",
+        val missing: List<String> = emptyList(),
+        val error: String = "",
+        /** 見つからなかったタブ。 */
+        val missingSheets: List<String> = emptyList(),
+        /** 関数が入っていたので書き換えなかったセルの数。 */
+        val formulaKept: Int = 0,
+    )
+
+    /** タブの名前（、, 改行 区切り）を分ける。 */
+    fun tabs(text: String): List<String> = text.split('、', ',', '，', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    /** 同梱のスクリプトに合言葉とタブの名前を入れる。 */
+    fun script(template: String, key: String, tabs: List<String>): String =
+        template.replace("__KEY__", key).replace("/*__TABS__*/", tabs.joinToString(", ") { str(it) })
 
     /** スプレッドシートからの返事を読む。JSON でなければ（ログイン画面など）設定の誤りとして返す。 */
     fun parseReply(text: String): Reply {
@@ -124,10 +142,10 @@ object SheetSync {
         }
         fun num(name: String) = Regex("\"$name\"\\s*:\\s*(\\d+)").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         fun text(name: String) = Regex("\"$name\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(t)?.groupValues?.get(1)?.let(::unescape).orEmpty()
-        val missing = Regex("\"missing\"\\s*:\\s*\\[([^\\]]*)]").find(t)?.groupValues?.get(1)
+        fun list(name: String) = Regex("\"$name\"\\s*:\\s*\\[([^\\]]*)]").find(t)?.groupValues?.get(1)
             ?.let { Regex("\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(it).map { m -> unescape(m.groupValues[1]) }.toList() }.orEmpty()
         val ok = Regex("\"ok\"\\s*:\\s*true").containsMatchIn(t)
-        return Reply(ok, num("updated"), num("notFound"), text("sheet"), missing, text("error"))
+        return Reply(ok, num("updated"), num("notFound"), text("sheet"), list("missing"), text("error"), list("missingSheets"), num("formulaKept"))
     }
 
     private fun unescape(s: String): String = Regex("\\\\(u[0-9a-fA-F]{4}|.)").replace(s) { m ->
