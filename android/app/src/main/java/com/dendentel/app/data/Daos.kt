@@ -225,7 +225,8 @@ interface AppointmentDao {
 
 @Dao
 interface AppContactDao {
-    @Query("SELECT * FROM app_contacts ORDER BY name")
+    /** 登録した順（取り込んだ CSV / Excel の行の順・2026-12-03 ユーザー要望）。id は行の順に振られる。 */
+    @Query("SELECT * FROM app_contacts ORDER BY id")
     suspend fun all(): List<AppContact>
 
     @Insert
