@@ -309,7 +309,7 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
 
         SectionTitle("タグ・メモ（アプリ内のみ）")
         OutlinedTextField(value = tags, onValueChange = { tags = it }, label = { Text("タグ（カンマ区切り）") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        MemoField(value = memo, onValueChange = { memo = it }, label = "メモ", modifier = Modifier.fillMaxWidth(), minLines = 2)
         Button(onClick = { save(meta.copy(memo = memo, tags = tags)); info = "保存しました" }) { Text("タグ・メモを保存") }
 
         SectionTitle("端末の推定（Android / iPhone）")
@@ -444,7 +444,7 @@ fun SmsComposeDialog(
                             }
                         }
                     }
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                    MemoField(value = body, onValueChange = { body = it }, label = "本文", minLines = 3, modifier = Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     // SMS 権限なしで使える代わりの方法：端末の SMS アプリに宛先と本文を入れて開く（送信ボタンは利用者が押す）。ACTION_SENDTO
                     TextButton(enabled = body.isNotBlank(), onClick = {

@@ -136,7 +136,7 @@ fun EmailComposeDialog(
                     )
                     if (to.isEmpty()) Text("メールアドレスが登録されていません。入力すると、このアポイントの記録にも保存します。", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("件名") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mail_subject"))
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 5, modifier = Modifier.fillMaxWidth().testTag("mail_body"))
+                    MemoField(value = body, onValueChange = { body = it }, label = "本文", minLines = 5, modifier = Modifier.fillMaxWidth().testTag("mail_body"))
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     TextButton(
                         enabled = subject.isNotBlank() || body.isNotBlank(),

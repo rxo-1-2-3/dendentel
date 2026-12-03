@@ -72,10 +72,10 @@ fun AppointmentEditor(
                 Field("住所", a.address, "appt_address") { a = a.copy(address = it) }
                 Field("アポイントの日時（例：12/05 14:00）", a.scheduledAt, "appt_when") { a = a.copy(scheduledAt = it) }
                 Field("場所・方法（訪問・オンラインなど）", a.place, "appt_place") { a = a.copy(place = it) }
-                OutlinedTextField(
+                MemoField(
                     value = a.detail,
                     onValueChange = { a = a.copy(detail = it) },
-                    label = { Text("詳細メモ") },
+                    label = "詳細メモ",
                     minLines = 5,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp).testTag("appt_detail"),
                 )

@@ -241,7 +241,7 @@ private fun TemplatesSection(container: AppContainer) {
             text = {
                 Column {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("名前") }, singleLine = true, modifier = Modifier.testTag("template_name"))
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 3, modifier = Modifier.testTag("template_body"))
+                    MemoField(value = body, onValueChange = { body = it }, label = "本文", minLines = 3, modifier = Modifier.testTag("template_body"))
                     Row {
                         TemplateRenderer.PLACEHOLDERS.forEach { p -> TextButton(onClick = { body += p }) { Text("$p を挿入") } }
                     }
@@ -310,7 +310,7 @@ private fun MailTemplatesSection(container: AppContainer) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("タイトル（一覧に出る名前）") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mail_template_title"))
                     OutlinedTextField(value = subject, onValueChange = { subject = it }, label = { Text("件名") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mail_template_subject"))
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("本文") }, minLines = 6, modifier = Modifier.fillMaxWidth().testTag("mail_template_body"))
+                    MemoField(value = body, onValueChange = { body = it }, label = "本文", minLines = 6, modifier = Modifier.fillMaxWidth().testTag("mail_template_body"))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("差し込み先：", style = MaterialTheme.typography.bodySmall)
                         FilterChip(selected = target == 0, onClick = { target = 0 }, label = { Text("件名") })

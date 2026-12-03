@@ -401,10 +401,10 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
         when (s.phase) {
             AutoDialController.Phase.CALLING -> {
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                MemoField(
                     value = memo,
                     onValueChange = { editMemo(it) },
-                    label = { Text("通話中メモ（通話後の結果入力に引き継ぎます）") },
+                    label = "通話中メモ（通話後の結果入力に引き継ぎます）",
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth().testTag("call_memo"),
                 )
@@ -428,7 +428,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                         FilterChip(selected = picked == r, onClick = { picked = r }, label = { Text(label) }, modifier = Modifier.testTag("result_$r"))
                     }
                 }
-                OutlinedTextField(value = memo, onValueChange = { editMemo(it) }, label = { Text("メモ（任意・通話中メモも入っています）") }, minLines = 2, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
+                MemoField(value = memo, onValueChange = { editMemo(it) }, label = "メモ（任意・通話中メモも入っています）", minLines = 2, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
                 Spacer(Modifier.height(8.dp))
                 val r = picked
                 val hasNext = s.next != null

@@ -310,7 +310,7 @@ fun HistoryScreen(container: AppContainer) {
                     Text("${e.contactName}  ${e.number}")
                     groupLabel(e)?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall) }
                     Text("${fmt(e.startedAt)} / ${CsvExporter.methodLabel(e.method)}", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = memo, onValueChange = { memo = it }, label = { Text("メモ") })
+                    MemoField(value = memo, onValueChange = { memo = it }, label = "メモ")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         CallResult.CHOICES.forEach { r ->
                             TextButton(onClick = {
