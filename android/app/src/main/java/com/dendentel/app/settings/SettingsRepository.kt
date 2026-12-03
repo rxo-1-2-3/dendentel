@@ -27,6 +27,8 @@ data class AppSettings(
     val sheetKey: String = "",
     /** 反映するタブの名前（、区切り）。抽出用のタブは入れない。 */
     val sheetTabs: String = "",
+    /** 連絡先を名前順に並べる（false＝取り込んだリストの順・2026-12-03 ユーザー要望）。電話帳の一覧と自動発信の対象に使う。 */
+    val sortByName: Boolean = false,
 )
 
 enum class ThemeMode(val label: String) {
@@ -96,6 +98,7 @@ class SettingsRepository(context: Context) {
             sheetUrl = prefs.getString("sheetUrl", null).orEmpty(),
             sheetKey = prefs.getString("sheetKey", null).orEmpty(),
             sheetTabs = prefs.getString("sheetTabs", null).orEmpty(),
+            sortByName = prefs.getBoolean("sortByName", d.sortByName),
         )
     }
 
@@ -121,6 +124,7 @@ class SettingsRepository(context: Context) {
             .putString("sheetUrl", s.sheetUrl)
             .putString("sheetKey", s.sheetKey)
             .putString("sheetTabs", s.sheetTabs)
+            .putBoolean("sortByName", s.sortByName)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()

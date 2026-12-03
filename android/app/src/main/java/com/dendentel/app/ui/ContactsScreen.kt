@@ -109,13 +109,15 @@ fun ContactsScreen(container: AppContainer) {
     var query by remember { mutableStateOf("") }
     var groupFilter by remember { mutableStateOf<Long?>(null) }
     var favoritesOnly by remember { mutableStateOf(false) }
+    val sortByName = container.settings.state.collectAsState().value.sortByName
 
     when (val st = state) {
         ContactsStore.State.NotLoaded, ContactsStore.State.Loading -> Text("読み込み中…", Modifier.padding(16.dp))
         ContactsStore.State.Failed -> Text("連絡先の読み込みに失敗しました。", Modifier.padding(16.dp))
         is ContactsStore.State.Loaded -> {
             val inGroup = groupFilter?.let { g -> members.filter { it.groupId == g }.map { it.contactId }.toSet() }
-            val shown = ContactMerger.filter(st.contacts, query)
+            val ordered = remember(st.contacts, sortByName) { com.dendentel.app.contacts.ContactOrder.sort(st.contacts, sortByName) }
+            val shown = ContactMerger.filter(ordered, query)
                 .filter { inGroup == null || it.id in inGroup }
                 .filter { !favoritesOnly || metaMap[it.id]?.favorite == true }
                 .sortedByDescending { metaMap[it.id]?.favorite == true }
@@ -134,6 +136,13 @@ fun ContactsScreen(container: AppContainer) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
                                 FilterChip(selected = favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text("★ お気に入り") })
+                                // 並びの切り替え（2026-12-03 ユーザー要望）。自動発信の対象の順も同じになる
+                                FilterChip(
+                                    selected = sortByName,
+                                    onClick = { container.settings.update { it.copy(sortByName = !it.sortByName) } },
+                                    label = { Text(if (sortByName) "並び：名前順" else "並び：リストの順") },
+                                    modifier = Modifier.testTag("contact_sort"),
+                                )
                                 if (groups.isNotEmpty()) {
                                     PickerDropdown(
                                         label = groups.firstOrNull { it.id == groupFilter }?.name ?: "グループ：すべて",

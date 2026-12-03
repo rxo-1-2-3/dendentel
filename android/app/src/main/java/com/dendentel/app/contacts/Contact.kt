@@ -13,6 +13,8 @@ data class Contact(
     /** 取り込んだシートのステータス（結果コード）と追加の項目（見出し → 値）。アプリの中の連絡先だけ（D-024）。 */
     val sheetStatus: String = "",
     val extras: List<Pair<String, String>> = emptyList(),
+    /** フリガナ（アプリの中の連絡先だけ）。名前順の並べ替えに使う。 */
+    val furigana: String = "",
 )
 
 /** アプリ内の連絡先（[com.dendentel.app.data.AppContact]）と画面用の連絡先の変換。ID は負の数にして端末の連絡先と区別する。 */
@@ -30,6 +32,7 @@ object AppContacts {
         emails = a.emails.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
         sheetStatus = a.sheetStatus,
         extras = com.dendentel.app.data.Packed.unpairs(a.extras),
+        furigana = a.furigana,
     )
 
     /** 架電中の画面・小窓に出す 1 行の要約（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など）。 */
@@ -84,4 +87,17 @@ object ContactMerger {
         val digits = trimmed.filter { it.isDigit() }
         return if (trimmed.startsWith("+")) "+$digits" else digits
     }
+}
+
+/** 連絡先の並び（2026-12-03 ユーザー要望：リストの順と名前順の切り替え）。Android 非依存。 */
+object ContactOrder {
+    private val collator: java.text.Collator = java.text.Collator.getInstance(java.util.Locale.JAPANESE)
+
+    /** 名前順の読み（フリガナがあればフリガナ。全角・半角はそろえる）。 */
+    fun sortKey(c: Contact): String =
+        java.text.Normalizer.normalize(c.furigana.ifBlank { c.displayName }, java.text.Normalizer.Form.NFKC).trim()
+
+    /** byName=false はそのまま（端末の連絡先 → 一括登録した連絡先を取り込んだ行の順）。true は名前順（a〜z・あいうえお順）。 */
+    fun sort(list: List<Contact>, byName: Boolean): List<Contact> =
+        if (!byName) list else list.sortedWith { a, b -> collator.compare(sortKey(a), sortKey(b)) }
 }

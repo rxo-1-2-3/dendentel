@@ -136,6 +136,13 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(selected = source == ALL_ALLOWED, onClick = { source = ALL_ALLOWED }, label = { Text("連絡許可の全員") })
         FilterChip(selected = source == FAVORITES, onClick = { source = FAVORITES }, label = { Text("お気に入り") })
+        // 並びの切り替え（電話帳の画面と同じ設定・2026-12-03 ユーザー要望）
+        FilterChip(
+            selected = settings.sortByName,
+            onClick = { container.settings.update { it.copy(sortByName = !it.sortByName) } },
+            label = { Text(if (settings.sortByName) "並び：名前順" else "並び：リストの順") },
+            modifier = Modifier.testTag("auto_sort"),
+        )
     }
     // グループはドロップダウンで選ぶ（50 個などに増えても画面を占領しない・2026-12-02 実機報告）
     if (groups.isNotEmpty()) {
@@ -151,7 +158,8 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
         )
     }
 
-    val allContacts = (contactsState as? com.dendentel.app.contacts.ContactsStore.State.Loaded)?.contacts.orEmpty()
+    val loadedContacts = (contactsState as? com.dendentel.app.contacts.ContactsStore.State.Loaded)?.contacts.orEmpty()
+    val allContacts = remember(loadedContacts, settings.sortByName) { com.dendentel.app.contacts.ContactOrder.sort(loadedContacts, settings.sortByName) }
     val metaMap = metas.associateBy { it.contactId }
     val sourceContacts = when (source) {
         ALL_ALLOWED -> allContacts
