@@ -27,6 +27,8 @@ class MessageService(
     sealed interface Outcome {
         data object TestRecorded : Outcome
         data object Sent : Outcome
+        /** メッセージアプリを開いた（MMS。送信は利用者の操作で、成否はこのアプリでは分からない）。 */
+        data object Opened : Outcome
         data class Refused(val reason: String) : Outcome
         data class Failed(val reason: String) : Outcome
     }
@@ -40,6 +42,8 @@ class MessageService(
         testMode: Boolean,
         dailyLimit: Int,
         sessionId: String? = null,
+        /** 端末からの送信結果を待つ時間。送信予約（アラームで起きたとき）は短くする。 */
+        timeoutMs: Long = 60_000,
     ): Outcome {
         if (!smsEnabled()) return Outcome.Refused("SMS 機能がオフです（管理 → 設定 → 権限と機能 でオンにできます）")
         if (body.isBlank()) return Outcome.Refused("本文が空です")
@@ -76,7 +80,7 @@ class MessageService(
         if (!sms.hasPermission()) return Outcome.Refused("SMS の権限がありません（MSG_001）")
 
         audit.log("SMS_SEND_APPROVED", "送信開始")
-        return when (val r = sms.send(number, body, lines.subscriptionIdFor(line))) {
+        return when (val r = sms.send(number, body, lines.subscriptionIdFor(line), timeoutMs)) {
             SmsGateway.SendResult.Sent -> {
                 db.messages().insert(base.copy(actualMethod = MessageMethod.SMS, status = MessageStatus.SENT))
                 Outcome.Sent
@@ -91,5 +95,51 @@ class MessageService(
                 Outcome.Failed("送信結果を確認できませんでした（MSG_006）")
             }
         }
+    }
+
+    /**
+     * MMS（画像＋本文）：端末のメッセージアプリに宛先・本文・画像を入れて開く。送信ボタンは利用者が押す（D-027）。
+     * [要検証] 日本の携帯会社の MMS（キャリアメールとの違い）と、SmsManager.sendMultimediaMessage での直接送信は機種・会社により動かないため使わない。
+     * 送信予約はできない（アプリを開いて利用者が押すため）。
+     */
+    suspend fun openMms(
+        context: android.content.Context,
+        contactId: Long?,
+        name: String,
+        number: String,
+        body: String,
+        image: android.net.Uri?,
+        testMode: Boolean,
+    ): Outcome {
+        if (!smsEnabled()) return Outcome.Refused("SMS 機能がオフです（管理 → 設定 → 権限と機能 でオンにできます）")
+        if (image == null && body.isBlank()) return Outcome.Refused("画像か本文を入れてください")
+        if (contactId != null && db.contactMeta().get(contactId)?.consent == Consent.DENIED) {
+            return Outcome.Refused("拒否リストの連絡先には送信しません（MSG_005）")
+        }
+        val check = AutomationPolicy.checkNumber(number)
+        if (check != AutomationPolicy.NumberCheck.OK) return Outcome.Refused(AutomationPolicy.reasonLabel(check))
+        val base = MessageEvent(
+            messageId = UUID.randomUUID().toString(),
+            contactId = contactId,
+            contactName = name,
+            number = number,
+            plannedMethod = MessageMethod.MMS,
+            actualMethod = MessageMethod.TEST,
+            status = MessageStatus.TEST,
+            createdAt = now(),
+            body = (if (image != null) "［画像あり］\n" else "") + body,
+            lineLabel = "メッセージアプリ",
+        )
+        if (testMode) {
+            db.messages().insert(base)
+            audit.log("MMS_TEST_RECORDED", "テストモード（メッセージアプリは開かない）")
+            return Outcome.TestRecorded
+        }
+        if (!SmsGateway.openMmsApp(context, number, body, image)) {
+            return Outcome.Refused("メッセージアプリが見つかりません")
+        }
+        db.messages().insert(base.copy(actualMethod = MessageMethod.MMS, status = MessageStatus.OPENED))
+        audit.log("MMS_APP_OPENED", "メッセージアプリを開いた（送信は利用者の操作）")
+        return Outcome.Opened
     }
 }

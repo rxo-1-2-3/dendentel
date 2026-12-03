@@ -55,7 +55,7 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
     key(refreshKey, settings.features) {
         PermissionCatalog.entries.filter { it.kind != Kind.NOT_USED }.forEach { e ->
             val applicable = sdk >= e.minSdk
-            val granted = if (e.special) android.provider.Settings.canDrawOverlays(context) else !e.runtime || !applicable || context.hasPermission(e.permission)
+            val granted = if (e.special) (!applicable || context.specialGranted(e.permission)) else !e.runtime || !applicable || context.hasPermission(e.permission)
             val on = PermissionCatalog.enabled(settings.features, e.featureKey)
             Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -76,7 +76,7 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
                                     }
                                     container.settings.updateFeatures { PermissionCatalog.set(it, key, v) }
                                     container.scope.launch { container.audit.log("FEATURE_SWITCH", "${e.label}：${if (v) "オン" else "オフ"}") }
-                                    if (v && e.special && !granted) context.openOverlaySettings()
+                                    if (v && e.special && applicable && !granted) context.openSpecialSettings(e.permission)
                                     else if (v && e.runtime && applicable && !context.hasPermission(e.permission)) request(arrayOf(e.permission))
                                     info = null
                                 },
@@ -86,6 +86,7 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
                     }
                     Text(e.note, style = MaterialTheme.typography.bodySmall)
                     when {
+                        e.special && !applicable -> Text("この Android では許可は不要です。", style = MaterialTheme.typography.labelSmall)
                         e.special -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 if (granted) "端末の設定：許可済み" else "端末の設定：未許可",
@@ -93,7 +94,7 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { context.openOverlaySettings() }, modifier = Modifier.testTag("open_overlay_settings")) {
+                            TextButton(onClick = { context.openSpecialSettings(e.permission) }, modifier = Modifier.testTag(if (e.featureKey == "callerOverlay") "open_overlay_settings" else "open_special_${e.featureKey}")) {
                                 Text(if (granted) "設定を開く" else "許可する（設定を開く）")
                             }
                         }
@@ -148,4 +149,18 @@ fun PermissionsSection(container: AppContainer, refreshKey: Int, refresh: () -> 
         }
     }
     Text("権限を取り消すと、その機能は停止します。標準の電話アプリ・SMS アプリへの置き換えは未対応（未確定 Q-043）。", style = MaterialTheme.typography.bodySmall)
+}
+
+/** 特別な許可（端末の設定画面でオンにするもの）が許可済みか。 */
+fun android.content.Context.specialGranted(permission: String): Boolean = when (permission) {
+    android.Manifest.permission.SYSTEM_ALERT_WINDOW -> android.provider.Settings.canDrawOverlays(this)
+    "android.permission.SCHEDULE_EXACT_ALARM" ->
+        Build.VERSION.SDK_INT < 31 || getSystemService(android.app.AlarmManager::class.java).canScheduleExactAlarms()
+    else -> false
+}
+
+/** 特別な許可の設定画面を開く。 */
+fun android.content.Context.openSpecialSettings(permission: String) = when (permission) {
+    "android.permission.SCHEDULE_EXACT_ALARM" -> com.dendentel.app.messaging.SmsScheduler.openExactAlarmSettings(this)
+    else -> openOverlaySettings()
 }

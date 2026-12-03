@@ -70,4 +70,17 @@ class PermissionCatalogTest {
         assertEquals("callerOverlay", e.featureKey)
         assertTrue(Features().callerOverlay)
     }
+
+    /** 送信予約（D-027）：正確な時刻の許可は特別な許可で、スイッチ付き。常駐・再起動検知の権限は使わない。 */
+    @Test
+    fun exactAlarmIsSpecialOptional() {
+        val e = PermissionCatalog.entries.single { it.permission == "android.permission.SCHEDULE_EXACT_ALARM" }
+        assertTrue(e.special)
+        assertEquals(PermissionCatalog.Kind.OPTIONAL, e.kind)
+        assertEquals("scheduledSms", e.featureKey)
+        assertEquals(31, e.minSdk)
+        listOf("RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "USE_EXACT_ALARM", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS").forEach {
+            assertFalse(it, "android.permission.$it" in PermissionCatalog.declared)
+        }
+    }
 }

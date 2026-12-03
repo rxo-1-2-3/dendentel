@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 架電結果を自分の Google スプレッドシートに反映（D-025・機能スイッチ sheetSync、初期オフ） -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- メッセージの送信予約を時刻どおりに送る（D-027・特別な許可「アラームとリマインダー」、端末の設定でオン）。常駐サービスは使わない -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- 電話機能のない端末（タブレット等）にもインストール可能にする。発信系は利用不可表示。 -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -60,6 +62,10 @@
         <!-- 通話中メモの通知から入力を受け取る（アプリ内だけ・2026-12-02） -->
         <receiver
             android:name=".effects.CallMemoReceiver"
+            android:exported="false" />
+        <!-- SMS の送信予約のアラームを受け取る（アプリ内だけ・D-027） -->
+        <receiver
+            android:name=".messaging.ScheduledSmsReceiver"
             android:exported="false" />
     </application>
 </manifest>

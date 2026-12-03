@@ -47,6 +47,10 @@ object PermissionCatalog {
             P + "INTERNET", "外部との通信", Kind.OPTIONAL, featureKey = "sheetSync",
             note = "架電結果を自分の Google スプレッドシートに反映する（Apps Script・D-025）。初期はオフ。オンにして URL と合言葉を設定したときだけ、電話番号と結果の列だけを送ります。端末同期（F16）などほかの通信はしません",
         ),
+        Entry(
+            P + "SCHEDULE_EXACT_ALARM", "アラームとリマインダー（正確な時刻の予約）", Kind.OPTIONAL, featureKey = "scheduledSms", special = true, minSdk = 31,
+            note = "メッセージの送信予約を、決めた時刻どおりに送る（D-027）。常駐はせず、時刻になったら Android がアプリを起こします。許可がなくても予約はできますが、数分〜十数分遅れることがあります。端末の設定で許可します",
+        ),
         Entry(P + "USE_BIOMETRIC", "指紋・顔認証", Kind.OPTIONAL, featureKey = "biometric", note = "実発信の自動発信を始める前の本人確認（F21 候補）。初期はオフ", minSdk = 30),
 
         Entry(P + "READ_BASIC_PHONE_STATE", "基本的な電話状態", Kind.NOT_USED, note = "READ_PHONE_STATE で足りるため不要"),
@@ -66,7 +70,6 @@ object PermissionCatalog {
         Entry(P + "RECORD_AUDIO", "マイク", Kind.NOT_USED, note = "VoIP 採用時のみ。通話録音には使えない"),
         Entry(P + "CAMERA", "カメラ", Kind.NOT_USED, note = "連絡先写真の撮影は未採用（採用時のみ）"),
         Entry(P + "READ_MEDIA_IMAGES", "端末内の画像", Kind.NOT_USED, note = "写真の選択は Android の写真選択画面で権限なしにできるため不要"),
-        Entry(P + "SCHEDULE_EXACT_ALARM", "正確な時刻の予約", Kind.NOT_USED, note = "予約発信は仕様未確定のため未対応"),
         Entry(P + "GET_ACCOUNTS", "端末アカウント情報", Kind.NOT_USED, note = "不要：保存先は Android の既定の保存先を使うため（アカウント一覧を見なくてよい）"),
         Entry(P + "READ_SYNC_SETTINGS", "同期設定の読み取り", Kind.NOT_USED, note = "将来（電話帳同期）：同期方式が未確定のため"),
         Entry(P + "WRITE_SYNC_SETTINGS", "同期設定の変更", Kind.NOT_USED, note = "将来（電話帳同期）：同期方式が未確定のため"),
@@ -75,7 +78,7 @@ object PermissionCatalog {
         Entry(P + "ADD_VOICEMAIL", "留守番電話の追加", Kind.NOT_USED, note = "不要：留守番電話機能は仕様外"),
         Entry(P + "READ_SMS", "SMS の読み取り", Kind.NOT_USED, note = "将来（SMS 受信履歴）：制限付き。受信管理は標準 SMS アプリ置換（未確定 Q-043）と合わせて検討"),
         Entry(P + "RECEIVE_SMS", "SMS 受信の検知", Kind.NOT_USED, note = "将来（SMS 受信履歴）：同上"),
-        Entry(P + "RECEIVE_MMS", "MMS 受信", Kind.NOT_USED, note = "将来：MMS は仕様外（標準 SMS アプリ用）"),
+        Entry(P + "RECEIVE_MMS", "MMS 受信", Kind.NOT_USED, note = "将来：MMS の受信は標準 SMS アプリ用（MMS の送信は、画像と本文を入れてメッセージアプリを開く方式で権限なし・D-027）"),
         Entry(P + "RECEIVE_WAP_PUSH", "WAP Push 受信", Kind.NOT_USED, note = "将来：標準 SMS アプリ用"),
         Entry(P + "BROADCAST_SMS", "SMS 配信の保護", Kind.NOT_USED, note = "サービス保護（標準 SMS アプリ用）：システムが付ける保護。アプリが許可を求めるものではない"),
         Entry(P + "BROADCAST_WAP_PUSH", "WAP Push 配信の保護", Kind.NOT_USED, note = "サービス保護（標準 SMS アプリ用）"),
@@ -157,6 +160,7 @@ object PermissionCatalog {
         "biometric" -> features.biometric
         "callerOverlay" -> features.callerOverlay
         "sheetSync" -> features.sheetSync
+        "scheduledSms" -> features.scheduledSms
         else -> error("unknown feature $key")
     }
 
@@ -171,6 +175,7 @@ object PermissionCatalog {
         "biometric" -> features.copy(biometric = on)
         "callerOverlay" -> features.copy(callerOverlay = on)
         "sheetSync" -> features.copy(sheetSync = on)
+        "scheduledSms" -> features.copy(scheduledSms = on)
         else -> error("unknown feature $key")
     }
 

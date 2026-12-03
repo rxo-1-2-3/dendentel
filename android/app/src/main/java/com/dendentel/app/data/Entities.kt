@@ -267,6 +267,8 @@ object MessageMethod {
     const val UNKNOWN = "UNKNOWN"
     /** メール（端末のメールアプリに宛先・件名・本文を入れて開く。送信は利用者の操作・v0.7.1）。number 欄にメールアドレスを入れる。 */
     const val EMAIL = "EMAIL"
+    /** MMS（画像と本文を入れてメッセージアプリを開く。送信は利用者の操作・D-027）。 */
+    const val MMS = "MMS"
 }
 
 object MessageStatus {
@@ -419,5 +421,49 @@ object YesNo {
             t in setOf("yes", "y", "true", "o") || listOf("有", "あり", "アリ", "済", "登録", "○", "◯", "利用").any { t.contains(it) } -> YES
             else -> ""
         }
+    }
+}
+
+/**
+ * SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。
+ * 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。
+ * bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。
+ */
+@Entity(tableName = "scheduled_messages")
+data class ScheduledMessage(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val contactId: Long?,
+    val name: String,
+    val number: String,
+    val body: String,
+    val scheduledAt: Long,
+    /** PENDING / SENDING / SENT / TEST / FAILED / UNKNOWN / CANCELLED / STOPPED（[ScheduledStatus]） */
+    val status: String = ScheduledStatus.PENDING,
+    val resultText: String = "",
+    val bootCount: Int = -1,
+    val createdAt: Long = System.currentTimeMillis(),
+    val doneAt: Long? = null,
+)
+
+object ScheduledStatus {
+    const val PENDING = "PENDING"
+    const val SENDING = "SENDING"
+    const val SENT = "SENT"
+    const val TEST = "TEST"
+    const val FAILED = "FAILED"
+    const val UNKNOWN = "UNKNOWN"
+    const val CANCELLED = "CANCELLED"
+    const val STOPPED = "STOPPED"
+
+    fun label(s: String): String = when (s) {
+        PENDING -> "予約中"
+        SENDING -> "送信中（結果不明）"
+        SENT -> "送信済み"
+        TEST -> "テスト記録（未送信）"
+        FAILED -> "失敗"
+        UNKNOWN -> "結果不明"
+        CANCELLED -> "取り消し"
+        STOPPED -> "止まりました（未送信）"
+        else -> s
     }
 }

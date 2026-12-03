@@ -273,3 +273,32 @@ interface AppContactDao {
     @Query("UPDATE app_contacts SET emails = :emails WHERE id = :id AND emails = ''")
     suspend fun fillEmailsIfBlank(id: Long, emails: String): Int
 }
+
+@Dao
+interface ScheduledMessageDao {
+    @Query("SELECT * FROM scheduled_messages ORDER BY scheduledAt DESC, id DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<ScheduledMessage>>
+
+    @Query("SELECT * FROM scheduled_messages WHERE status = 'PENDING' ORDER BY scheduledAt, id")
+    suspend fun pending(): List<ScheduledMessage>
+
+    @Query("SELECT * FROM scheduled_messages WHERE id = :id")
+    suspend fun get(id: Long): ScheduledMessage?
+
+    @Insert
+    suspend fun insertAll(items: List<ScheduledMessage>): List<Long>
+
+    @Update
+    suspend fun update(item: ScheduledMessage)
+
+    /** 予約中のものだけを状態を変える（送信処理と取り消しが重なっても、送信済みを書き換えない）。 */
+    @Query("UPDATE scheduled_messages SET status = :to, resultText = :text, doneAt = :at WHERE id = :id AND status = 'PENDING'")
+    suspend fun changePending(id: Long, to: String, text: String, at: Long?): Int
+
+    /** 最後に予約の送信を処理した時刻。 */
+    @Query("SELECT MAX(doneAt) FROM scheduled_messages WHERE status IN ('SENT', 'TEST', 'FAILED', 'UNKNOWN')")
+    suspend fun lastActivityAt(): Long?
+
+    @Query("DELETE FROM scheduled_messages WHERE status NOT IN ('PENDING', 'SENDING')")
+    suspend fun clearFinished(): Int
+}

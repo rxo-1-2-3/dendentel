@@ -183,8 +183,16 @@ fun HistoryScreen(container: AppContainer) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             when (m.actualMethod) {
                                 MessageMethod.SMS -> Badge("SMS", SmsColor)
-                                MessageMethod.TEST -> Badge(if (m.plannedMethod == MessageMethod.EMAIL) "メール（テスト）" else "テスト", TestColor)
+                                MessageMethod.TEST -> Badge(
+                                    when (m.plannedMethod) {
+                                        MessageMethod.EMAIL -> "メール（テスト）"
+                                        MessageMethod.MMS -> "MMS（テスト）"
+                                        else -> "テスト"
+                                    },
+                                    TestColor,
+                                )
                                 MessageMethod.EMAIL -> Badge("メール", SmsColor)
+                                MessageMethod.MMS -> Badge("MMS", SmsColor)
                                 else -> Badge("不明", UnknownColor)
                             }
                             Text(fmt(m.createdAt), style = MaterialTheme.typography.bodySmall)
@@ -193,7 +201,7 @@ fun HistoryScreen(container: AppContainer) {
                                     MessageStatus.SENT -> "送信成功（配信・既読は未確認）"
                                     MessageStatus.FAILED -> "送信失敗 ${m.errorCode ?: ""}"
                                     MessageStatus.TEST -> "未送信（テスト）"
-                                    MessageStatus.OPENED -> "メールアプリで作成（送信はメールアプリで・送信の成否は不明）"
+                                    MessageStatus.OPENED -> if (m.actualMethod == MessageMethod.MMS) "メッセージアプリで作成（送信はメッセージアプリで・送信の成否は不明）" else "メールアプリで作成（送信はメールアプリで・送信の成否は不明）"
                                     else -> "結果不明"
                                 },
                                 style = MaterialTheme.typography.bodySmall,

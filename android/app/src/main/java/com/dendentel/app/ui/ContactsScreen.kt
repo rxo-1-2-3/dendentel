@@ -485,6 +485,7 @@ fun SmsComposeDialog(
                             MessageService.Outcome.Sent -> "SMS を送信しました（端末からの送信成功。相手への配信・既読は未確認）"
                             is MessageService.Outcome.Refused -> r.reason
                             is MessageService.Outcome.Failed -> r.reason
+                            MessageService.Outcome.Opened -> "メッセージアプリを開きました"
                         }
                     )
                 }

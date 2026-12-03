@@ -312,6 +312,20 @@ class AppFlowTest {
         }
     }
 
+    /** メッセージタブ（D-027）：送り方・テンプレート・送信ボタン・送信予約の欄が出る（テストモード・送信はしない）。 */
+    @Test
+    fun messagesTab_showsMethodsAndScheduleSection() {
+        compose.onNodeWithTag("tab_MESSAGES").performClick()
+        waitTag("method_SMS")
+        compose.onNodeWithTag("sms_send_now").assertExists()
+        compose.onNodeWithTag("sms_schedule").assertExists()
+        compose.onNodeWithTag("method_MMS").performClick()
+        waitTag("mms_pick_image")
+        compose.onNodeWithTag("mms_open").assertExists()
+        waitText("送信予約", substring = true)
+        screenshot("30_messages")
+    }
+
     @Test
     fun featureSwitch_turnsOffSmsAndShowsUnusedPermissions() {
         compose.onNodeWithTag("tab_MANAGE").performClick()
