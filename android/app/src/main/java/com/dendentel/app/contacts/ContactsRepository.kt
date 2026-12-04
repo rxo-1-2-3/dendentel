@@ -71,25 +71,6 @@ class ContactsRepository(private val resolver: ContentResolver) {
             }
         }
 
-        // メールアドレス（表示用・2026-12-02 ユーザー要望）
-        val emails = mutableListOf<Pair<Long, String>>()
-        resolver.query(
-            ContactsContract.CommonDataKinds.Email.CONTENT_URI,
-            arrayOf(
-                ContactsContract.CommonDataKinds.Email.CONTACT_ID,
-                ContactsContract.CommonDataKinds.Email.ADDRESS,
-            ),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Email.CONTACT_ID)
-            val addrCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Email.ADDRESS)
-            while (cursor.moveToNext()) {
-                cursor.getString(addrCol)?.takeIf { it.isNotBlank() }?.let { emails += cursor.getLong(idCol) to it }
-            }
-        }
-
-        return ContactMerger.merge(names, numbers, companies, emails)
+        return ContactMerger.merge(names, numbers, companies)
     }
 }

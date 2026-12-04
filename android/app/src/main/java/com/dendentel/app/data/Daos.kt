@@ -16,9 +16,6 @@ interface GroupDao {
     @Query("SELECT * FROM groups WHERE id = :id")
     suspend fun get(id: Long): GroupEntity?
 
-    @Query("SELECT * FROM groups ORDER BY name")
-    suspend fun all(): List<GroupEntity>
-
     @Insert
     suspend fun insert(group: GroupEntity): Long
 
@@ -42,9 +39,6 @@ interface GroupDao {
 
     @Query("DELETE FROM group_members WHERE groupId = :groupId AND contactId = :contactId")
     suspend fun removeMember(groupId: Long, contactId: Long)
-
-    @Query("DELETE FROM group_members WHERE contactId IN (:contactIds)")
-    suspend fun removeContacts(contactIds: List<Long>)
 }
 
 @Dao
@@ -60,9 +54,6 @@ interface ContactMetaDao {
 
     @Upsert
     suspend fun upsert(meta: ContactMeta)
-
-    @Query("DELETE FROM contact_meta WHERE contactId IN (:contactIds)")
-    suspend fun deleteContacts(contactIds: List<Long>)
 }
 
 @Dao
@@ -84,61 +75,12 @@ interface TemplateDao {
 }
 
 @Dao
-interface ImportLayoutDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(l: ImportLayout)
-
-    @Query("SELECT * FROM import_layouts WHERE id = :id")
-    suspend fun get(id: String): ImportLayout?
-}
-
-@Dao
-interface MailTemplateDao {
-    @Query("SELECT * FROM mail_templates ORDER BY title")
-    fun observeAll(): Flow<List<MailTemplate>>
-
-    @Insert
-    suspend fun insert(t: MailTemplate): Long
-
-    @Update
-    suspend fun update(t: MailTemplate)
-
-    @Query("DELETE FROM mail_templates WHERE id = :id")
-    suspend fun delete(id: Long)
-}
-
-@Dao
 interface CallEventDao {
     @Query("SELECT * FROM call_events ORDER BY startedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<CallEvent>>
 
-    /**
-     * 番号ごとの一番新しい「結果」の記録（記録中・ダイヤル画面だけ・取消を除く）。
-     * 次回の自動発信の対象外（現使・興味なし・除外のステータスなど）と、取り込んだステータスより新しい記録があるかを調べる。
-     */
-    @Query(
-        "SELECT * FROM call_events WHERE result NOT IN ('PENDING', 'DIALER_OPENED', 'CANCELLED') AND startedAt = " +
-            "(SELECT MAX(c2.startedAt) FROM call_events c2 WHERE c2.number = call_events.number AND c2.result NOT IN ('PENDING', 'DIALER_OPENED', 'CANCELLED'))"
-    )
-    fun observeLatestResults(): Flow<List<CallEvent>>
-
-    /** 相手ごとの架電履歴：同じ連絡先、または同じ電話番号への記録（新しい順）。 */
-    @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
-    fun observeByPerson(contactId: Long?, number: String): Flow<List<CallEvent>>
-
-    @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
-    suspend fun byPerson(contactId: Long?, number: String): List<CallEvent>
-
-    /** 実際に発信した記録（回数を数える用）。 */
-    @Query("SELECT * FROM call_events WHERE direction = 'OUTGOING' AND method = 'CALL'")
-    suspend fun allRealCalls(): List<CallEvent>
-
     @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
     suspend fun between(from: Long, to: Long): List<CallEvent>
-
-    /** 書き出し用：その連絡先たちへの記録（古い順）。 */
-    @Query("SELECT * FROM call_events WHERE contactId IN (:contactIds) ORDER BY startedAt")
-    suspend fun byContacts(contactIds: List<Long>): List<CallEvent>
 
     @Query("SELECT * FROM call_events WHERE startedAt >= :from AND startedAt < :to ORDER BY startedAt")
     fun observeBetween(from: Long, to: Long): Flow<List<CallEvent>>
@@ -163,10 +105,6 @@ interface MessageEventDao {
 
     @Query("SELECT COUNT(*) FROM message_events WHERE createdAt >= :from AND createdAt < :to AND actualMethod = :method")
     suspend fun countByActualMethod(from: Long, to: Long, method: String): Int
-
-    /** SMS を実際に送った相手（書き出しの「LINE/SMS 連携状況」用・D-024）。 */
-    @Query("SELECT DISTINCT contactId FROM message_events WHERE contactId IN (:contactIds) AND actualMethod = 'SMS' AND status = 'SENT'")
-    suspend fun smsSentContacts(contactIds: List<Long>): List<Long>
 
     @Insert
     suspend fun insert(event: MessageEvent): Long
@@ -195,110 +133,8 @@ interface ImportDao {
     @Query("DELETE FROM import_records WHERE batchId = :batchId")
     suspend fun deleteBatch(batchId: String)
 
-    /** 電話帳から消えた連絡先の記録だけを消す（消えずに残ったものは記録を残し、もう一度取り消せるようにする）。 */
-    @Query("DELETE FROM import_records WHERE rawContactId IN (:rawIds)")
-    suspend fun deleteByRawIds(rawIds: List<Long>)
-
-    @Query("SELECT rawContactId FROM import_records")
-    suspend fun allRawIds(): List<Long>
-
     @Query("SELECT batchId, MIN(createdAt) AS createdAt, COUNT(*) AS count FROM import_records GROUP BY batchId ORDER BY createdAt DESC")
     fun observeBatches(): Flow<List<ImportBatchSummary>>
 }
 
 data class ImportBatchSummary(val batchId: String, val createdAt: Long, val count: Int)
-
-@Dao
-interface AppointmentDao {
-    @Query("SELECT * FROM appointments ORDER BY createdAt DESC")
-    fun observeAll(): Flow<List<Appointment>>
-
-    @Query("SELECT * FROM appointments WHERE callEventId = :callEventId")
-    suspend fun byCall(callEventId: Long): Appointment?
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insert(a: Appointment): Long
-
-    @Update
-    suspend fun update(a: Appointment)
-
-    @Query("DELETE FROM appointments WHERE id = :id")
-    suspend fun delete(id: Long)
-
-    /** アポイントの記録のメールが空欄のときだけ入れる（D-021）。 */
-    @Query("UPDATE appointments SET email = :email WHERE contactId = :contactId AND email = ''")
-    suspend fun fillEmailIfBlank(contactId: Long, email: String): Int
-}
-
-@Dao
-interface CustomerProfileDao {
-    @Query("SELECT * FROM customer_profiles")
-    fun observeAll(): Flow<List<CustomerProfile>>
-
-    @Query("SELECT * FROM customer_profiles")
-    suspend fun all(): List<CustomerProfile>
-
-    @Query("SELECT * FROM customer_profiles WHERE `key` = :key")
-    suspend fun get(key: String): CustomerProfile?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(p: CustomerProfile)
-}
-
-@Dao
-interface AppContactDao {
-    /** 登録した順（取り込んだ CSV / Excel の行の順・2026-12-03 ユーザー要望）。id は行の順に振られる。 */
-    @Query("SELECT * FROM app_contacts ORDER BY id")
-    suspend fun all(): List<AppContact>
-
-    @Insert
-    suspend fun insertAll(items: List<AppContact>): List<Long>
-
-    @Query("DELETE FROM app_contacts WHERE id IN (:ids)")
-    suspend fun deleteIds(ids: List<Long>): Int
-
-    @Query("SELECT id FROM app_contacts WHERE id IN (:ids)")
-    suspend fun existing(ids: List<Long>): List<Long>
-
-    @Query("SELECT * FROM app_contacts WHERE id = :id")
-    suspend fun get(id: Long): AppContact?
-
-    @androidx.room.Update
-    suspend fun update(c: AppContact)
-
-    @Query("SELECT * FROM app_contacts WHERE batchId = :batchId ORDER BY id")
-    suspend fun byBatch(batchId: String): List<AppContact>
-
-    /** メールが空欄のときだけ入れる（上書きしない・D-021）。更新した件数を返す。 */
-    @Query("UPDATE app_contacts SET emails = :emails WHERE id = :id AND emails = ''")
-    suspend fun fillEmailsIfBlank(id: Long, emails: String): Int
-}
-
-@Dao
-interface ScheduledMessageDao {
-    @Query("SELECT * FROM scheduled_messages ORDER BY scheduledAt DESC, id DESC LIMIT :limit")
-    fun observeRecent(limit: Int): Flow<List<ScheduledMessage>>
-
-    @Query("SELECT * FROM scheduled_messages WHERE status = 'PENDING' ORDER BY scheduledAt, id")
-    suspend fun pending(): List<ScheduledMessage>
-
-    @Query("SELECT * FROM scheduled_messages WHERE id = :id")
-    suspend fun get(id: Long): ScheduledMessage?
-
-    @Insert
-    suspend fun insertAll(items: List<ScheduledMessage>): List<Long>
-
-    @Update
-    suspend fun update(item: ScheduledMessage)
-
-    /** 予約中のものだけを状態を変える（送信処理と取り消しが重なっても、送信済みを書き換えない）。 */
-    @Query("UPDATE scheduled_messages SET status = :to, resultText = :text, doneAt = :at WHERE id = :id AND status = 'PENDING'")
-    suspend fun changePending(id: Long, to: String, text: String, at: Long?): Int
-
-    /** 最後に予約の送信を処理した時刻。 */
-    @Query("SELECT MAX(doneAt) FROM scheduled_messages WHERE status IN ('SENT', 'TEST', 'FAILED', 'UNKNOWN')")
-    suspend fun lastActivityAt(): Long?
-
-    @Query("DELETE FROM scheduled_messages WHERE status NOT IN ('PENDING', 'SENDING')")
-    suspend fun clearFinished(): Int
-}

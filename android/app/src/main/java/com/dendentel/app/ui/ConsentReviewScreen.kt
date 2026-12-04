@@ -68,62 +68,58 @@ fun ConsentReviewScreen(container: AppContainer, onClose: () -> Unit) {
     val allIds = all.map { it.id }.toSet()
     val sel = selected intersect allIds // 許可済みになった分は選択から外す
 
-    // 説明・絞り込み・ボタンも一覧と一緒にスクロールする（グループが多いと一覧が見えなくなり動かせなかった・2026-12-02 実機報告）
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("review_list")) {
-        item(key = "header") {
-            Column(Modifier.fillMaxWidth()) {
-                TextButton(onClick = onClose, enabled = !working) { Text("← 戻る") }
-                Text("未確認の連絡先をまとめて確認", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "連絡許可が「未確認」で電話番号がある連絡先の一覧です。相手から電話・SMS の許可を得ている人を選んで「連絡許可」にすると、自動発信の対象になります。「拒否」の人はここに出ず、変更もされません。",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, label = { Text("名前・会社・番号で絞り込み") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("review_search"),
-                )
-                if (groups.isNotEmpty()) {
-                    PickerDropdown(
-                        label = groups.firstOrNull { it.id == groupFilter }?.name ?: "グループ：すべて",
-                        items = listOf<Pair<Long?, String>>(null to "すべてのグループ") + groups.map { it.id to it.name },
-                        isChecked = { it == groupFilter },
-                        onPick = { groupFilter = it },
-                        itemTagPrefix = "review_group_",
-                        modifier = Modifier.testTag("review_group_picker"),
-                    )
-                }
-                Text("未確認 ${all.size} 件（表示 ${shown.size} 件）・選択 ${sel.size} 件", style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("review_count"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { selected = sel + shown.map { it.id } }, enabled = !working && shown.isNotEmpty(), modifier = Modifier.testTag("review_select_all")) { Text("表示中をすべて選ぶ") }
-                    OutlinedButton(onClick = { selected = emptySet() }, enabled = !working && sel.isNotEmpty()) { Text("選択を解除") }
-                }
-                Button(
-                    onClick = { confirming = true },
-                    enabled = !working && sel.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("review_allow"),
-                ) { Text(if (working) "変更中…" else "選んだ ${sel.size} 件を連絡許可にする…") }
-                info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                if (state !is ContactsStore.State.Loaded) {
-                    Text("読み込み中…")
-                } else if (shown.isEmpty()) {
-                    Text(if (all.isEmpty()) "未確認の連絡先はありません。" else "条件に合う連絡先がありません。", modifier = Modifier.padding(vertical = 8.dp))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        TextButton(onClick = onClose, enabled = !working) { Text("← 戻る") }
+        Text("未確認の連絡先をまとめて確認", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "連絡許可が「未確認」で電話番号がある連絡先の一覧です。相手から電話・SMS の許可を得ている人を選んで「連絡許可」にすると、自動発信の対象になります。「拒否」の人はここに出ず、変更もされません。",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedTextField(
+            value = query, onValueChange = { query = it }, label = { Text("名前・会社・番号で絞り込み") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("review_search"),
+        )
+        if (groups.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                groups.forEach { g ->
+                    FilterChip(selected = groupFilter == g.id, onClick = { groupFilter = if (groupFilter == g.id) null else g.id }, label = { Text(g.name) })
                 }
             }
         }
-        if (state is ContactsStore.State.Loaded) {
-            items(shown, key = { it.id }) { c ->
-                val checked = c.id in sel
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !working) { selected = if (checked) sel - c.id else sel + c.id }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = checked, onCheckedChange = null)
-                    Column(Modifier.weight(1f)) {
-                        Text(c.displayName + if (c.company.isNotBlank()) "（${c.company}）" else "", style = MaterialTheme.typography.bodyMedium)
-                        Text(c.phoneNumbers.joinToString("  "), style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("未確認 ${all.size} 件（表示 ${shown.size} 件）・選択 ${sel.size} 件", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f).testTag("review_count"))
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { selected = sel + shown.map { it.id } }, enabled = !working && shown.isNotEmpty(), modifier = Modifier.testTag("review_select_all")) { Text("表示中をすべて選ぶ") }
+            OutlinedButton(onClick = { selected = emptySet() }, enabled = !working && sel.isNotEmpty()) { Text("選択を解除") }
+        }
+        Button(
+            onClick = { confirming = true },
+            enabled = !working && sel.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("review_allow"),
+        ) { Text(if (working) "変更中…" else "選んだ ${sel.size} 件を連絡許可にする…") }
+        info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+
+        if (state !is ContactsStore.State.Loaded) {
+            Text("読み込み中…")
+        } else if (shown.isEmpty()) {
+            Text(if (all.isEmpty()) "未確認の連絡先はありません。" else "条件に合う連絡先がありません。", modifier = Modifier.padding(vertical = 8.dp))
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("review_list")) {
+                items(shown, key = { it.id }) { c ->
+                    val checked = c.id in sel
+                    Row(
+                        Modifier.fillMaxWidth().clickable(enabled = !working) { selected = if (checked) sel - c.id else sel + c.id }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Column(Modifier.weight(1f)) {
+                            Text(c.displayName + if (c.company.isNotBlank()) "（${c.company}）" else "", style = MaterialTheme.typography.bodyMedium)
+                            Text(c.phoneNumbers.joinToString("  "), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
             }
         }
     }

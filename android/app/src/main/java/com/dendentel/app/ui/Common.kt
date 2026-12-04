@@ -5,11 +5,8 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,23 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
-/** いまダーク表示かどうか（設定「画面の色」と端末の設定から決まる）。 */
-val LocalDarkTheme = androidx.compose.runtime.staticCompositionLocalOf { false }
-
-/** アプリ全体の配色。設定の「画面の色」（端末に合わせる／ライト／ダーク・v0.7.3）に従う。 */
 @Composable
-fun DendentelTheme(mode: com.dendentel.app.settings.ThemeMode = com.dendentel.app.settings.ThemeMode.SYSTEM, content: @Composable () -> Unit) {
-    val dark = mode.isDark(isSystemInDarkTheme())
-    val scheme = if (dark) darkColorScheme() else lightColorScheme()
-    androidx.compose.runtime.CompositionLocalProvider(LocalDarkTheme provides dark) {
-        MaterialTheme(colorScheme = scheme, content = content)
-    }
+fun DendentelTheme(content: @Composable () -> Unit) {
+    val scheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 fun Context.hasPermission(permission: String) =
@@ -96,25 +81,6 @@ fun restrictedSettingsSteps(): String =
         "3. アプリ情報の画面に戻り、右上の「︙」→「制限付き設定を許可」を押す（画面ロックの確認が出ます）\n" +
         "4. もう一度「権限」→「SMS」→「許可」を選ぶ\n" +
         "※ メニューの名前や場所は機種によって少し違います。"
-
-/**
- * 「新しい連絡先の既定の保存先」を選ぶ画面を開く（Android 13 以降。端末の連絡帳アプリが対応している場合）。開けなければ端末の設定を開く。
- * 参考：[ContactsContract.Settings.ACTION_SET_DEFAULT_ACCOUNT](https://developer.android.com/reference/android/provider/ContactsContract.Settings#ACTION_SET_DEFAULT_ACCOUNT)（確認日 2026-11-30）
- */
-fun Context.openDefaultContactsAccountSettings() {
-    val intents = buildList {
-        if (android.os.Build.VERSION.SDK_INT >= 33) add(android.content.Intent(android.provider.ContactsContract.Settings.ACTION_SET_DEFAULT_ACCOUNT))
-        add(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
-    }
-    for (i in intents) {
-        try {
-            startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        } catch (e: android.content.ActivityNotFoundException) {
-            // 次の候補へ
-        }
-    }
-}
 
 fun Context.openAppDetails() {
     startActivity(
@@ -174,7 +140,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun Badge(text: String, color: Color) {
     Text(
         text,
-        color = if (LocalDarkTheme.current) Color(0xFF1B1B1B) else Color.White,
+        color = Color.White,
         style = MaterialTheme.typography.labelSmall,
         modifier = Modifier
             .background(color, RoundedCornerShape(6.dp))
@@ -182,12 +148,11 @@ fun Badge(text: String, color: Color) {
     )
 }
 
-// 文字・バッジの色。ダーク表示では暗い背景でも読める明るい色にする（v0.7.3）
-val TestColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFB0B0B0) else Color(0xFF6D6D6D)
-val SmsColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFF81C784) else Color(0xFF1E7D32)
-val CallColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFF90CAF9) else Color(0xFF1565C0)
-val WarnColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFEF9A9A) else Color(0xFFC62828)
-val UnknownColor: Color @Composable @androidx.compose.runtime.ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFFFD54F) else Color(0xFF8D6E00)
+val TestColor = Color(0xFF6D6D6D)
+val SmsColor = Color(0xFF1E7D32)
+val CallColor = Color(0xFF1565C0)
+val WarnColor = Color(0xFFC62828)
+val UnknownColor = Color(0xFF8D6E00)
 
 @Composable
 fun ModeBanner(testMode: Boolean) {
@@ -243,88 +208,3 @@ fun rememberMessage(): Pair<String?, (String?) -> Unit> {
     var msg by remember { mutableStateOf<String?>(null) }
     return msg to { m: String? -> msg = m }
 }
-
-/**
- * 選択肢をボタン 1 つにまとめたドロップダウン（グループが 50 個などに増えても画面を占領しない・2026-12-02 実機報告）。
- * 開いた一覧は長ければその中でスクロールする。各項目の testTag は「${itemTagPrefix}${項目名}」。
- * closeOnPick = false にすると、複数選ぶ（所属の付け外し）ときに一覧を開いたままにする。
- */
-@Composable
-fun <T> PickerDropdown(
-    label: String,
-    items: List<Pair<T, String>>,
-    isChecked: (T) -> Boolean,
-    onPick: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    itemTagPrefix: String = "pick_",
-    closeOnPick: Boolean = true,
-    enabled: Boolean = true,
-) {
-    var open by remember { mutableStateOf(false) }
-    // 項目が多い（一括登録の 100 件ずつのグループ 50 個など）ときは、全部をスクロールで選べる一覧の画面にする（2026-12-02 実機報告）
-    if (items.size > LIST_DIALOG_THRESHOLD) {
-        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = modifier) {
-            Text("$label ▼", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (open) {
-            AlertDialog(
-                onDismissRequest = { open = false },
-                title = { Text("選んでください（${items.size} 件）") },
-                text = {
-                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 480.dp).testTag("picker_list")) {
-                        items(items.size) { i ->
-                            val (value, text) = items[i]
-                            Text(
-                                (if (isChecked(value)) "✓ " else "　 ") + text,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onPick(value)
-                                        if (closeOnPick) open = false
-                                    }
-                                    .padding(vertical = 12.dp)
-                                    .testTag(itemTagPrefix + text),
-                            )
-                            androidx.compose.material3.HorizontalDivider()
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { open = false }) { Text("閉じる") } },
-            )
-        }
-        return
-    }
-    Box(modifier) {
-        OutlinedButton(onClick = { open = true }, enabled = enabled) {
-            Text("$label ▼", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 440.dp)) {
-            items.forEach { (value, text) ->
-                DropdownMenuItem(
-                    text = { Text((if (isChecked(value)) "✓ " else "　 ") + text) },
-                    onClick = {
-                        onPick(value)
-                        if (closeOnPick) open = false
-                    },
-                    modifier = Modifier.testTag(itemTagPrefix + text),
-                )
-            }
-        }
-    }
-}
-
-/** 「他のアプリの上に重ねて表示」の設定画面を開く（通話中の名前の小窓・D-018）。 */
-fun Context.openOverlaySettings() {
-    try {
-        startActivity(
-            android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    } catch (e: android.content.ActivityNotFoundException) {
-        openAppDetails()
-    }
-}
-
-/** これより多い選択肢は、ドロップダウンではなく一覧の画面で選ぶ。 */
-private const val LIST_DIALOG_THRESHOLD = 12

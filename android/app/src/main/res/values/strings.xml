@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 表示名（2026-12-02 ユーザー指示 D-017）。パッケージ名 com.dendentel.app は上書きインストールのため変更しない。 -->
-    <string name="app_name">すごい電話帳</string>
+    <!-- [暫定] 表示名は AP-01 で未確定。 -->
+    <string name="app_name">dendentel（暫定）</string>
 </resources>

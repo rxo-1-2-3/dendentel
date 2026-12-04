@@ -22,8 +22,6 @@ object PermissionCatalog {
         val featureKey: String? = null,
         val note: String = "",
         val minSdk: Int = 0,
-        /** 特別な許可（端末の設定画面で利用者がオンにする。例：他のアプリの上に重ねて表示）。 */
-        val special: Boolean = false,
     )
 
     private const val P = "android.permission."
@@ -33,24 +31,12 @@ object PermissionCatalog {
         Entry(P + "CALL_PHONE", "電話をかける", Kind.REQUIRED, runtime = true, note = "直接発信・自動発信（F04/F05）。未許可でもダイヤル画面を開くことはできます"),
         Entry(P + "READ_PHONE_STATE", "電話の状態の取得", Kind.REQUIRED, runtime = true, note = "通話終了の検知・回線一覧（F05/F13）。自動発信の安全な停止に使います"),
         Entry(P + "WRITE_CONTACTS", "電話帳の登録・編集・削除", Kind.OPTIONAL, runtime = true, featureKey = "contactImport", note = "CSV / Excel 一括登録と取り消し（F03）"),
-        Entry(P + "SEND_SMS", "SMS の送信", Kind.OPTIONAL, runtime = true, featureKey = "sms", note = "手動 SMS・アポイントの相手への SMS（F06・v0.7.0 で不在時から変更）。Android 13 以降は制限付き設定"),
+        Entry(P + "SEND_SMS", "SMS の送信", Kind.OPTIONAL, runtime = true, featureKey = "sms", note = "手動 SMS・不在時の SMS（F06）。Android 13 以降は制限付き設定"),
         Entry(P + "READ_CALL_LOG", "通話履歴の読み取り", Kind.OPTIONAL, runtime = true, featureKey = "callLog", note = "ホームの今日の発着信数（F04）。Android 13 以降は制限付き設定"),
         Entry(P + "READ_PHONE_NUMBERS", "自分の電話番号の取得", Kind.OPTIONAL, runtime = true, featureKey = "phoneNumbers", note = "回線一覧に番号を表示（F13）。SIM によっては取得できません", minSdk = 26),
         Entry(P + "POST_NOTIFICATIONS", "通知の表示", Kind.OPTIONAL, runtime = true, featureKey = "notifications", note = "自動発信の停止・完了の通知（F05）", minSdk = 33),
         Entry(P + "VIBRATE", "バイブレーション", Kind.OPTIONAL, featureKey = "vibrate", note = "自動発信の停止・完了で振動"),
         Entry(P + "WAKE_LOCK", "スリープの抑制", Kind.OPTIONAL, featureKey = "wakeLock", note = "自動発信中（最長 2 時間）だけ CPU のスリープを抑えて待ち時間が止まらないようにする"),
-        Entry(
-            P + "SYSTEM_ALERT_WINDOW", "他のアプリの上に重ねて表示", Kind.OPTIONAL, featureKey = "callerOverlay", special = true,
-            note = "通話中、電話の画面の上に相手の名前・会社・番号・メールの小窓を出す（一括登録した連絡先は電話アプリに名前が出ないため・D-018）。端末の設定で許可します",
-        ),
-        Entry(
-            P + "INTERNET", "外部との通信", Kind.OPTIONAL, featureKey = "sheetSync",
-            note = "架電結果を自分の Google スプレッドシートに反映する（Apps Script・D-025）。初期はオフ。オンにして URL と合言葉を設定したときだけ、電話番号と結果の列だけを送ります。端末同期（F16）などほかの通信はしません",
-        ),
-        Entry(
-            P + "SCHEDULE_EXACT_ALARM", "アラームとリマインダー（正確な時刻の予約）", Kind.OPTIONAL, featureKey = "scheduledSms", special = true, minSdk = 31,
-            note = "メッセージの送信予約を、決めた時刻どおりに送る（D-027）。常駐はせず、時刻になったら Android がアプリを起こします。許可がなくても予約はできますが、数分〜十数分遅れることがあります。端末の設定で許可します",
-        ),
         Entry(P + "USE_BIOMETRIC", "指紋・顔認証", Kind.OPTIONAL, featureKey = "biometric", note = "実発信の自動発信を始める前の本人確認（F21 候補）。初期はオフ", minSdk = 30),
 
         Entry(P + "READ_BASIC_PHONE_STATE", "基本的な電話状態", Kind.NOT_USED, note = "READ_PHONE_STATE で足りるため不要"),
@@ -61,6 +47,7 @@ object PermissionCatalog {
         Entry(P + "BIND_INCALL_SERVICE", "通話画面サービスへの接続", Kind.NOT_USED, note = "システムが標準電話アプリを守るための権限。アプリが許可を求めるものではない。標準電話アプリ置換は未確定（Q-043）"),
         Entry(P + "BIND_SCREENING_SERVICE", "着信判定サービスへの接続", Kind.NOT_USED, note = "システム用の保護権限。迷惑電話判定は仕様外"),
         Entry(P + "BIND_CALL_REDIRECTION_SERVICE", "発信先変更サービスへの接続", Kind.NOT_USED, note = "システム用の保護権限。発信先の書き換えは仕様外"),
+        Entry(P + "INTERNET", "外部との通信", Kind.NOT_USED, note = "サーバー・API 連携（F16/F19/F20）は方式未確定のため、現在は通信しない"),
         Entry(P + "ACCESS_NETWORK_STATE", "通信状況の確認", Kind.NOT_USED, note = "通信しないため不要"),
         Entry(P + "FOREGROUND_SERVICE", "フォアグラウンドサービス", Kind.NOT_USED, note = "通話用の常駐サービスは MANAGE_OWN_CALLS か標準電話アプリの役割が前提（C-5）。自動発信は画面表示中のみ動作"),
         Entry(P + "FOREGROUND_SERVICE_PHONE_CALL", "通話サービスの継続", Kind.NOT_USED, note = "同上（条件を満たさないため宣言しない）"),
@@ -70,6 +57,7 @@ object PermissionCatalog {
         Entry(P + "RECORD_AUDIO", "マイク", Kind.NOT_USED, note = "VoIP 採用時のみ。通話録音には使えない"),
         Entry(P + "CAMERA", "カメラ", Kind.NOT_USED, note = "連絡先写真の撮影は未採用（採用時のみ）"),
         Entry(P + "READ_MEDIA_IMAGES", "端末内の画像", Kind.NOT_USED, note = "写真の選択は Android の写真選択画面で権限なしにできるため不要"),
+        Entry(P + "SCHEDULE_EXACT_ALARM", "正確な時刻の予約", Kind.NOT_USED, note = "予約発信は仕様未確定のため未対応"),
         Entry(P + "GET_ACCOUNTS", "端末アカウント情報", Kind.NOT_USED, note = "不要：保存先は Android の既定の保存先を使うため（アカウント一覧を見なくてよい）"),
         Entry(P + "READ_SYNC_SETTINGS", "同期設定の読み取り", Kind.NOT_USED, note = "将来（電話帳同期）：同期方式が未確定のため"),
         Entry(P + "WRITE_SYNC_SETTINGS", "同期設定の変更", Kind.NOT_USED, note = "将来（電話帳同期）：同期方式が未確定のため"),
@@ -78,7 +66,7 @@ object PermissionCatalog {
         Entry(P + "ADD_VOICEMAIL", "留守番電話の追加", Kind.NOT_USED, note = "不要：留守番電話機能は仕様外"),
         Entry(P + "READ_SMS", "SMS の読み取り", Kind.NOT_USED, note = "将来（SMS 受信履歴）：制限付き。受信管理は標準 SMS アプリ置換（未確定 Q-043）と合わせて検討"),
         Entry(P + "RECEIVE_SMS", "SMS 受信の検知", Kind.NOT_USED, note = "将来（SMS 受信履歴）：同上"),
-        Entry(P + "RECEIVE_MMS", "MMS 受信", Kind.NOT_USED, note = "将来：MMS の受信は標準 SMS アプリ用（MMS の送信は、画像と本文を入れてメッセージアプリを開く方式で権限なし・D-027）"),
+        Entry(P + "RECEIVE_MMS", "MMS 受信", Kind.NOT_USED, note = "将来：MMS は仕様外（標準 SMS アプリ用）"),
         Entry(P + "RECEIVE_WAP_PUSH", "WAP Push 受信", Kind.NOT_USED, note = "将来：標準 SMS アプリ用"),
         Entry(P + "BROADCAST_SMS", "SMS 配信の保護", Kind.NOT_USED, note = "サービス保護（標準 SMS アプリ用）：システムが付ける保護。アプリが許可を求めるものではない"),
         Entry(P + "BROADCAST_WAP_PUSH", "WAP Push 配信の保護", Kind.NOT_USED, note = "サービス保護（標準 SMS アプリ用）"),
@@ -128,6 +116,7 @@ object PermissionCatalog {
         Entry(P + "ACCESS_COARSE_LOCATION", "おおよその位置情報", Kind.NOT_USED, note = "不要"),
         Entry(P + "ACCESS_BACKGROUND_LOCATION", "バックグラウンド位置情報", Kind.NOT_USED, note = "不要"),
         Entry(P + "QUERY_ALL_PACKAGES", "インストール済みアプリの照会", Kind.NOT_USED, note = "不要"),
+        Entry(P + "SYSTEM_ALERT_WINDOW", "他アプリの上への表示", Kind.NOT_USED, note = "不要"),
         Entry(P + "BIND_ACCESSIBILITY_SERVICE", "ユーザー補助サービス", Kind.NOT_USED, note = "不採用"),
         Entry(P + "PACKAGE_USAGE_STATS", "アプリ利用状況", Kind.NOT_USED, note = "不要"),
         Entry(P + "REQUEST_INSTALL_PACKAGES", "APK のインストール要求", Kind.NOT_USED, note = "不要（アプリ内更新は採用していない）"),
@@ -144,7 +133,7 @@ object PermissionCatalog {
     val roles: List<Pair<String, String>> = listOf(
         "ROLE_DIALER（標準電話アプリ）" to "未採用：通話画面・着信画面（InCallService）・通話履歴を自作する大きな変更。置換方式は未確定（Q-043）",
         "ROLE_SMS（標準 SMS アプリ）" to "未採用：SMS/MMS の受信・保存・一覧を自作する大きな変更。未確定（Q-043）",
-        "ROLE_CALL_SCREENING（着信の判定アプリ）" to "採用（v0.7.0・任意）：着信のとき、アプリの中の連絡先の名前を小窓で出すためだけに使う。着信は常にそのまま通し、拒否・迷惑電話判定はしない（仕様外）。Android 10 以上",
+        "ROLE_CALL_SCREENING（着信判定）" to "未採用：迷惑電話判定は仕様外",
         "ROLE_CALL_REDIRECTION（発信経路変更）" to "未採用：発信先の書き換えは仕様外",
     )
 
@@ -158,9 +147,6 @@ object PermissionCatalog {
         "vibrate" -> features.vibrate
         "wakeLock" -> features.wakeLock
         "biometric" -> features.biometric
-        "callerOverlay" -> features.callerOverlay
-        "sheetSync" -> features.sheetSync
-        "scheduledSms" -> features.scheduledSms
         else -> error("unknown feature $key")
     }
 
@@ -173,9 +159,6 @@ object PermissionCatalog {
         "vibrate" -> features.copy(vibrate = on)
         "wakeLock" -> features.copy(wakeLock = on)
         "biometric" -> features.copy(biometric = on)
-        "callerOverlay" -> features.copy(callerOverlay = on)
-        "sheetSync" -> features.copy(sheetSync = on)
-        "scheduledSms" -> features.copy(scheduledSms = on)
         else -> error("unknown feature $key")
     }
 

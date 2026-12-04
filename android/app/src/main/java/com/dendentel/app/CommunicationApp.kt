@@ -15,7 +15,6 @@ import com.dendentel.app.telephony.CallStateMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 /** アプリ全体で共有する部品の入れ物（簡易 DI）。 */
 class AppContainer(context: Context, inMemoryDb: Boolean = false) {
@@ -23,26 +22,15 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val db = AppDatabase.create(appContext, inMemoryDb)
     val settings = SettingsRepository(appContext)
-    val contacts = ContactsStore(ContactsRepository(appContext.contentResolver)) {
-        db.appContacts().all().map(com.dendentel.app.contacts.AppContacts::toContact)
-    }
+    val contacts = ContactsStore(ContactsRepository(appContext.contentResolver))
     val lines = LineRepository(appContext, showNumbers = { settings.current.features.phoneNumbers })
     val callMonitor = CallStateMonitor(appContext)
     val audit = AuditLogger(db.audit())
     val sms = SmsGateway(appContext)
     val messages = MessageService(db, sms, lines, audit, smsEnabled = { settings.current.features.sms })
-    val mail = com.dendentel.app.messaging.MailGateway(appContext, db, audit)
     val importer = com.dendentel.app.importer.ContactImporter(appContext, db, audit)
     val autoDial = AutoDialController(appContext, db, settings, callMonitor, messages, audit, scope)
     val effects = com.dendentel.app.effects.SessionEffects(appContext, settings, autoDial, scope)
-    val callMemo = com.dendentel.app.effects.CallMemoNotifier(appContext, settings, autoDial, scope)
-    val callerOverlay = com.dendentel.app.effects.CallerOverlay(appContext, settings, autoDial, callMonitor, scope)
-    /** SMS の送信予約（D-027）。起動のたびに、止まった予約の表示と次のアラームを合わせる（送信はしない）。 */
-    val scheduler = com.dendentel.app.messaging.SmsScheduler(appContext, db, settings, messages, lines, audit)
-
-    init {
-        scope.launch(Dispatchers.IO) { runCatching { scheduler.refresh() } }
-    }
 }
 
 class CommunicationApp : Application() {

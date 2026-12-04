@@ -68,12 +68,6 @@ object AutomationPolicy {
         val company: String,
         val number: String,
         val consent: String,
-        /** 表示用のメールアドレス（なければ空）。 */
-        val email: String = "",
-        /** 取り込んだシートのステータス（結果コード・D-024）。アプリで結果を記録するまで使う。 */
-        val sheetStatus: String = "",
-        /** 架電中に出す要約（ステータス・他社利用・余力・信用 など）。 */
-        val info: String = "",
     )
 
     data class Target(
@@ -82,10 +76,6 @@ object AutomationPolicy {
         val company: String,
         val number: String,
         val excludedReason: String? = null,
-        /** 表示用のメールアドレス（なければ空）。 */
-        val email: String = "",
-        /** 架電中に出す要約（取り込んだシートの項目・D-024）。 */
-        val info: String = "",
     ) {
         val included: Boolean get() = excludedReason == null
     }
@@ -94,34 +84,7 @@ object AutomationPolicy {
      * 自動発信の対象リストを作る。各候補に除外理由を付けて返す（画面で確認できるように）。
      * 含まれるのは「連絡許可あり」かつ「番号判定 OK」かつ「重複でない」もののみ。
      */
-    /** 結果として数えない記録（記録中・取消・ダイヤル画面を開いただけ）。 */
-    private val NOT_A_RESULT = setOf(
-        com.dendentel.app.data.CallResult.PENDING,
-        com.dendentel.app.data.CallResult.CANCELLED,
-        com.dendentel.app.data.CallResult.DIALER_OPENED,
-    )
-
-    /**
-     * 次回から自動発信の対象外にする番号（比較用の国内表記 → 最後の結果）。
-     * 番号ごとに一番新しい結果が [com.dendentel.app.data.CallResult.EXCLUDE_NEXT]（現使・興味なし・株やめた）のものだけ。
-     * 履歴で結果を直せば、また対象に戻る。
-     */
-    fun excludedKeys(history: List<com.dendentel.app.data.CallEvent>): Map<String, String> =
-        history.asSequence()
-            .filter { it.result !in NOT_A_RESULT }
-            .groupBy { toDomestic(ContactMerger.normalize(it.number)) }
-            .mapValues { (_, events) -> events.maxByOrNull { it.startedAt }?.result.orEmpty() }
-            .filterValues { it in com.dendentel.app.data.CallResult.EXCLUDE_NEXT }
-
-    /** 結果を記録したことがある番号（比較用の国内表記）。 */
-    fun resultKeys(history: List<com.dendentel.app.data.CallEvent>): Set<String> =
-        history.filter { it.result !in NOT_A_RESULT }.map { toDomestic(ContactMerger.normalize(it.number)) }.toSet()
-
-    /**
-     * excluded：アプリの記録で次回の対象外になった番号（[excludedKeys]）。
-     * historyKeys：アプリで結果を記録したことがある番号。記録がない番号だけ、取り込んだシートのステータス（除外・重要顧客）で対象外にする（D-024）。
-     */
-    fun buildTargets(candidates: List<Candidate>, excluded: Map<String, String> = emptyMap(), historyKeys: Set<String> = emptySet()): List<Target> {
+    fun buildTargets(candidates: List<Candidate>): List<Target> {
         val seen = mutableSetOf<String>()
         return candidates.map { c ->
             val check = checkNumber(c.number)
@@ -130,29 +93,10 @@ object AutomationPolicy {
                 c.consent == com.dendentel.app.data.Consent.DENIED -> "拒否リストのため除外"
                 c.consent != com.dendentel.app.data.Consent.ALLOWED -> "連絡許可が未確認のため除外"
                 check != NumberCheck.OK -> reasonLabel(check)
-                key in excluded -> "${com.dendentel.app.data.CallResult.EXCLUDE_NEXT[excluded[key]] ?: "前回の結果"}のため除外"
-                key !in historyKeys && c.sheetStatus in com.dendentel.app.data.CallResult.EXCLUDE_NEXT ->
-                    "${com.dendentel.app.data.CallResult.EXCLUDE_NEXT[c.sheetStatus]}（取り込んだステータス）のため除外"
                 !seen.add(key) -> "重複番号のため除外"
                 else -> null
             }
-            Target(c.contactId, c.name, c.company, c.number, reason, email = c.email, info = c.info)
+            Target(c.contactId, c.name, c.company, c.number, reason)
         }
-    }
-
-    /** 前回どこまでかけたか（2026-12-02 ユーザー要望 v0.7.4）。 */
-    data class LastCalled(val contactId: Long, val startedAt: Long, val test: Boolean, val index: Int)
-
-    /**
-     * 対象の中で一番最近に発信した人を探す。
-     * - グループを選んでいるときは、そのグループの自動発信の記録を優先し、なければ対象の人への最新の記録。
-     * - 「ダイヤル画面を開いただけ」の記録は数えない。recent は新しい順。
-     */
-    fun lastCalled(targets: List<Target>, recent: List<com.dendentel.app.data.CallEvent>, groupId: Long?): LastCalled? {
-        val index = HashMap<Long, Int>()
-        targets.forEachIndexed { i, t -> if (t.included) index.putIfAbsent(t.contactId, i) }
-        val usable = recent.filter { it.direction == com.dendentel.app.data.Direction.OUTGOING && it.result != com.dendentel.app.data.CallResult.DIALER_OPENED && it.contactId != null && it.contactId in index }
-        val e = (if (groupId != null) usable.firstOrNull { it.groupId == groupId } else null) ?: usable.firstOrNull() ?: return null
-        return LastCalled(e.contactId!!, e.startedAt, e.method == com.dendentel.app.data.CallMethod.TEST, index.getValue(e.contactId))
     }
 }

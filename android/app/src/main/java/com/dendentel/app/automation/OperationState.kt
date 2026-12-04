@@ -7,10 +7,10 @@ import com.dendentel.app.data.AppDatabase
 import com.dendentel.app.data.CallEvent
 import com.dendentel.app.data.CallMethod
 import com.dendentel.app.data.CallResult
-import com.dendentel.app.data.ensureAppointment
 import com.dendentel.app.lines.LineRepository
 import com.dendentel.app.messaging.MessageService
 import com.dendentel.app.settings.SettingsRepository
+import com.dendentel.app.stats.DayRange
 import com.dendentel.app.telephony.CallGateway
 import com.dendentel.app.telephony.CallLogReader
 import com.dendentel.app.telephony.CallStateMonitor
@@ -60,8 +60,6 @@ class AutoDialController(
         val currentEventId: Long? = null,
         val callStartedAt: Long = 0,
         val completed: Int = 0,
-        /** グループを選んで始めたときのグループ ID（通話記録に残す）。 */
-        val groupId: Long? = null,
     ) {
         val current: AutomationPolicy.Target? get() = targets.getOrNull(index)
         val next: AutomationPolicy.Target? get() = targets.getOrNull(index + 1)
@@ -71,25 +69,6 @@ class AutoDialController(
     private val _session = MutableStateFlow<Session?>(null)
     val session: StateFlow<Session?> = _session.asStateFlow()
 
-    /**
-     * 通話中メモ（2026-12-02 ユーザー要望）。発信ごとに空にし、通話中に画面や通知から書いた内容を
-     * 通話後の結果入力のメモ欄にそのまま引き継ぐ。メモリ上のみ（結果を記録したときに通話記録へ保存）。
-     */
-    private val _callMemo = MutableStateFlow("")
-    val callMemo: StateFlow<String> = _callMemo.asStateFlow()
-
-    fun setCallMemo(text: String) {
-        _callMemo.value = text.take(MEMO_MAX)
-    }
-
-    /** 通知の入力欄から届いたメモを、改行して後ろに足す。 */
-    fun appendCallMemo(text: String) {
-        val t = text.trim()
-        if (t.isEmpty()) return
-        val cur = _callMemo.value.trimEnd()
-        _callMemo.value = (if (cur.isEmpty()) t else "$cur\n$t").take(MEMO_MAX)
-    }
-
     private var timerJob: Job? = null
     private var watchJob: Job? = null
 
@@ -97,7 +76,7 @@ class AutoDialController(
         _session.value?.let { _session.value = f(it) }
     }
 
-    fun start(title: String, targets: List<AutomationPolicy.Target>, line: LineRepository.Line?, smsPlan: SmsPlan?, groupId: Long? = null) {
+    fun start(title: String, targets: List<AutomationPolicy.Target>, line: LineRepository.Line?, smsPlan: SmsPlan?) {
         if (_session.value?.active == true) return // 同時実行防止（CALL_003）
         val included = targets.filter { it.included }
         val s = Session(
@@ -109,13 +88,12 @@ class AutoDialController(
             testMode = settings.current.testMode,
             line = line,
             smsPlan = smsPlan,
-            groupId = groupId,
         )
         _session.value = s
         scope.launch {
             audit.log(
                 "AUTO_DIAL_APPROVED",
-                "対象 ${included.size} 件 / ${if (s.testMode) "テストモード" else "実発信"} / 回線 ${line?.label ?: "既定"} / アポイントの相手へのSMS ${if (smsPlan != null) "あり" else "なし"}",
+                "対象 ${included.size} 件 / ${if (s.testMode) "テストモード" else "実発信"} / 回線 ${line?.label ?: "既定"} / 応答なしSMS ${if (smsPlan != null) "あり" else "なし"}",
             )
             proceedToCall()
         }
@@ -176,16 +154,11 @@ class AutoDialController(
         if (_session.value?.active != true) _session.value = null
     }
 
-    /** 次の相手へ。callNow = true なら待ち時間なしですぐ発信する（「次の相手に発信」ボタン）。 */
-    private fun advance(s: Session, callNow: Boolean = false) {
+    private fun advance(s: Session) {
         val nextIndex = s.index + 1
         if (nextIndex >= s.targets.size) {
             _session.value = s.copy(index = nextIndex, phase = Phase.FINISHED, message = "全ての対象を処理しました", countdown = 0)
             scope.launch { audit.log("AUTO_DIAL_FINISHED", "完了 ${s.completed} 件") }
-        } else if (callNow) {
-            timerJob?.cancel()
-            _session.value = s.copy(index = nextIndex, phase = Phase.WAITING, countdown = 0, message = "次の相手に発信します")
-            timerJob = scope.launch { proceedToCall() }
         } else {
             _session.value = s.copy(index = nextIndex)
             startCountdown()
@@ -212,7 +185,12 @@ class AutoDialController(
             _session.value = s.copy(phase = Phase.FINISHED, message = "全ての対象を処理しました")
             return
         }
+        val cfg = settings.current
         val t = now()
+        if (!AutomationPolicy.inTimeWindow(DayRange.hourOf(t), cfg.windowStartHour, cfg.windowEndHour)) {
+            stopWith("発信時間帯（${cfg.windowStartHour}時〜${cfg.windowEndHour}時）の外のため停止しました")
+            return
+        }
         // 念のため直前に再判定（拒否リスト変更・番号判定）
         val consent = db.contactMeta().get(target.contactId)?.consent
         if (consent != com.dendentel.app.data.Consent.ALLOWED ||
@@ -223,6 +201,12 @@ class AutoDialController(
             return
         }
         if (!s.testMode) {
+            val (from, to) = DayRange.of(t)
+            val used = db.calls().countByMethod(from, to, CallMethod.CALL)
+            if (AutomationPolicy.remaining(used, cfg.dailyCallLimit) <= 0) {
+                stopWith("発信の日次上限（${cfg.dailyCallLimit} 件）に達したため停止しました")
+                return
+            }
             if (!CallGateway.hasCallPermission(context)) {
                 stopWith("電話をかける権限がないため停止しました（PERM_001）")
                 return
@@ -235,7 +219,6 @@ class AutoDialController(
             }
         }
 
-        _callMemo.value = "" // 新しい相手の通話中メモ
         val eventId = db.calls().insert(
             CallEvent(
                 callId = UUID.randomUUID().toString(),
@@ -247,8 +230,6 @@ class AutoDialController(
                 lineLabel = s.line?.label ?: "既定",
                 device = Build.MODEL ?: "",
                 method = if (s.testMode) CallMethod.TEST else CallMethod.CALL,
-                groupId = s.groupId,
-                groupName = if (s.groupId != null) s.title else null,
             )
         )
 
@@ -299,11 +280,8 @@ class AutoDialController(
         }
     }
 
-    /**
-     * 通話結果の入力。不明なら停止（CALL_005）。結果が「アポイント」で、開始時に SMS を選んでいればテンプレート送信（不在のときは送らない・2026-12-02 ユーザー要望 v0.7.0）。
-     * callNextNow = true（「次の相手に発信」ボタン）なら、発信間隔を待たずにすぐ次の相手に発信する。
-     */
-    fun submitResult(result: String, memo: String, callNextNow: Boolean = false) {
+    /** 通話結果の入力。不明なら停止（CALL_005）。不在かつ応答なし SMS が承認済みならテンプレート送信。 */
+    fun submitResult(result: String, memo: String) {
         scope.launch {
             val s = _session.value ?: return@launch
             if (s.phase != Phase.AWAITING_RESULT && s.phase != Phase.CALLING) return@launch
@@ -312,9 +290,7 @@ class AutoDialController(
             val duration = if (!s.testMode) CallLogReader.lastOutgoingDuration(context, s.callStartedAt) else null
             s.currentEventId?.let { id ->
                 db.calls().get(id)?.let { e ->
-                    val updated = e.copy(result = result, endedAt = now(), memo = memo.trim(), durationSec = duration)
-                    db.calls().update(updated)
-                    if (result == CallResult.APPOINTMENT) runCatching { db.ensureAppointment(updated, target.company, target.email) }
+                    db.calls().update(e.copy(result = result, endedAt = now(), memo = memo.trim(), durationSec = duration))
                 }
             }
             val done = s.copy(completed = s.completed + 1)
@@ -323,7 +299,7 @@ class AutoDialController(
                 stopWith("結果が不明のため停止しました（CALL_005）。メッセージも送信しません")
                 return@launch
             }
-            if (result == CallResult.APPOINTMENT && s.smsPlan != null) {
+            if (result == CallResult.NO_ANSWER && s.smsPlan != null) {
                 when (val r = TemplateRenderer.render(s.smsPlan.body, target.name, target.company)) {
                     is TemplateRenderer.Result.Missing -> {
                         stopWith("テンプレートの差し込み項目 ${r.keys.joinToString()} が空のため停止しました")
@@ -348,13 +324,7 @@ class AutoDialController(
                     }
                 }
             }
-            advance(_session.value ?: return@launch, callNow = callNextNow)
+            advance(_session.value ?: return@launch)
         }
     }
-
-    companion object {
-        /** 通話中メモの最大文字数。 */
-        const val MEMO_MAX = 2000
-    }
-
 }

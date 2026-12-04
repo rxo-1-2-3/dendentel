@@ -52,7 +52,7 @@ class ImportBatcherTest {
     @Test
     fun largeContactsAreSplitByOpsAndChars() {
         val manyPhones = ImportPlanner.ParsedContact(name = "多番号", phones = List(100) { "070-0000-%04d".format(it) })
-        assertEquals(103, ImportBatcher.opsFor(manyPhones))
+        assertEquals(102, ImportBatcher.opsFor(manyPhones))
         val chunks = ImportBatcher.chunks(List(10) { manyPhones }) { it }
         assertTrue(chunks.all { c -> c.sumOf { ImportBatcher.opsFor(it) } <= ImportBatcher.MAX_OPS })
         assertEquals(10, chunks.sumOf { it.size })
