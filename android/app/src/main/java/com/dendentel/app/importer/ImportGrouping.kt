@@ -31,6 +31,15 @@ object ImportGrouping {
 
     const val MAX_NAME = 40
 
+    /**
+     * 一括登録を 100 件ずつに分けたグループの「次のグループ」（作った順＝登録した順）。
+     * 手で作ったグループ・最後のグループは null（2026-12-05 ユーザー要望 D-029）。
+     */
+    fun nextBatchGroup(current: com.dendentel.app.data.GroupEntity, all: List<com.dendentel.app.data.GroupEntity>): com.dendentel.app.data.GroupEntity? {
+        val batch = current.importBatchId ?: return null
+        return all.filter { it.importBatchId == batch && it.id > current.id }.minByOrNull { it.id }
+    }
+
     /** total 件を size 件ずつに分けたときの範囲（1 始まり）。 */
     fun ranges(total: Int, size: Int = SIZE): List<IntRange> {
         require(size > 0)

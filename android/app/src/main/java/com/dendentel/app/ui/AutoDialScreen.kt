@@ -60,6 +60,10 @@ fun AutoDialScreen(container: AppContainer) {
     val session by container.autoDial.session.collectAsState()
     val s = session
     var showReview by remember { mutableStateOf(false) }
+    // 100 件ずつのグループを最後までかけたら、次のグループに切り替える（2026-12-05 ユーザー要望 D-029）
+    val allGroups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
+    val finishedGroup = s?.takeIf { it.phase == AutoDialController.Phase.FINISHED }?.groupId?.let { id -> allGroups.firstOrNull { it.id == id } }
+    val nextGroup = finishedGroup?.let { com.dendentel.app.importer.ImportGrouping.nextBatchGroup(it, allGroups) }
     if (s != null && s.active) {
         RunningSession(container, s)
     } else if (showReview) {
@@ -69,20 +73,30 @@ fun AutoDialScreen(container: AppContainer) {
             if (s != null) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(if (s.phase == AutoDialController.Phase.FINISHED) "前回の自動発信は完了しました" else "前回の自動発信は停止しました")
-                        Text(s.message, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (s.phase == AutoDialController.Phase.FINISHED) "リストの最後まで電話しました" + (finishedGroup?.let { "（${it.name}）" } ?: "")
+                            else "前回の自動発信は停止しました",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.testTag("auto_finished_title"),
+                        )
+                        if (s.phase != AutoDialController.Phase.FINISHED) Text(s.message, style = MaterialTheme.typography.bodySmall)
+                        if (nextGroup != null) {
+                            Text("次のグループ「${nextGroup.name}」に切り替えました。下で確認して開始してください。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("auto_next_group"))
+                        } else if (finishedGroup?.importBatchId != null) {
+                            Text("この一括登録のグループはこれで最後です。", style = MaterialTheme.typography.bodySmall)
+                        }
                         Text("処理済み ${s.completed} / ${s.targets.size} 件", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = { container.autoDial.clear() }) { Text("閉じる") }
                     }
                 }
             }
-            SetupSession(container, onOpenReview = { showReview = true })
+            SetupSession(container, onOpenReview = { showReview = true }, switchTo = nextGroup?.id)
         }
     }
 }
 
 @Composable
-private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
+private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, switchTo: Long? = null) {
     val context = LocalContext.current
     val settings by container.settings.state.collectAsState()
     val groupsOrNull by remember { container.db.groups().observeAll() }.collectAsState(initial = null)
@@ -93,6 +107,12 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     val contactsState by container.contacts.state.collectAsState()
     // 前回最後に使った対象（グループ）を最初から選んでおく（2026-12-02 ユーザー要望 v0.7.4）
     var source by remember { mutableStateOf(container.settings.current.lastAutoSource) }
+    LaunchedEffect(switchTo) {
+        if (switchTo != null && switchTo != source) {
+            source = switchTo
+            container.settings.update { it.copy(lastAutoSource = switchTo) }
+        }
+    }
     LaunchedEffect(groupsOrNull) {
         val g = groupsOrNull ?: return@LaunchedEffect
         if (source > 0 && g.none { it.id == source }) source = ALL_ALLOWED // 削除されたグループ
@@ -184,7 +204,20 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     val latestResults by remember { container.db.calls().observeLatestResults() }.collectAsState(initial = emptyList())
     val excluded = remember(latestResults) { AutomationPolicy.excludedKeys(latestResults) }
     val historyKeys = remember(latestResults) { AutomationPolicy.resultKeys(latestResults) }
-    val built = AutomationPolicy.buildTargets(candidates, excluded, historyKeys)
+    // 前のリストも含め、直近に連絡した番号は飛ばす（電話番号で照合・設定で日数を変えられる・2026-12-05 ユーザー要望 D-029）
+    val realContacts by remember { container.db.calls().observeRealContacts() }.collectAsState(initial = emptyList())
+    val lastReal = remember(realContacts) { com.dendentel.app.automation.CallHistoryIndex.lastRealContact(realContacts) }
+    val recent = remember(lastReal, settings.skipRecentDays) {
+        com.dendentel.app.automation.CallHistoryIndex.recentlyContacted(lastReal, System.currentTimeMillis(), settings.skipRecentDays)
+    }
+    val lastByNumber = remember(latestResults) { com.dendentel.app.automation.CallHistoryIndex.lastByNumber(latestResults) }
+    val built = AutomationPolicy.buildTargets(
+        candidates, excluded, historyKeys, recent,
+        recentLabel = { at -> "直近 ${settings.skipRecentDays} 日以内に連絡済み（${com.dendentel.app.automation.CallHistoryIndex.shortDate(at, DayRange.JST)}）" },
+    )
+    val lastLabelOf: (AutomationPolicy.Target) -> String? = { t ->
+        lastByNumber[com.dendentel.app.automation.CallHistoryIndex.key(t.number)]?.let { com.dendentel.app.automation.CallHistoryIndex.label(it, DayRange.JST) }
+    }
     val included = built.filter { it.included }
     // 発信の時間帯・1 日の上限は設けない（D-014）
     val targets = included
@@ -196,6 +229,13 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     val lastLabel = last?.let { "ここまで（前回 ${lastCallFormat.format(java.util.Date(it.startedAt))}${if (it.test) "・テスト" else ""}）" }
 
     Text("対象 ${included.size} 件 / 除外 ${built.size - included.size} 件（各連絡先の 1 番目の番号を使用）", style = MaterialTheme.typography.bodyMedium)
+    val recentSkipped = built.count { it.excludedReason?.startsWith("直近") == true }
+    Text(
+        if (settings.skipRecentDays > 0) "直近 ${settings.skipRecentDays} 日以内に連絡した人は飛ばします（前のリストの記録も電話番号で照合・この中では $recentSkipped 件）。日数は 管理 → 設定 で変えられます。"
+        else "直近に連絡した人を飛ばす設定はオフです（管理 → 設定）。",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("auto_recent_note"),
+    )
     Text("名前をタップすると、その人から自動発信を始めます（開始前に確認画面が出ます）。", style = MaterialTheme.typography.bodySmall)
     if (startIndex > 0) {
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("auto_start_from")) {
@@ -224,7 +264,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     }
     val pick: (AutomationPolicy.Target) -> Unit = { t -> if (t.included) { startFromId = t.contactId; pickTick++ } }
     built.take(PREVIEW_ROWS).forEach { t ->
-        TargetRow(t, isStart = t.included && t.contactId == targets.getOrNull(startIndex)?.contactId, onClick = pick, lastMark = lastLabel.takeIf { last?.contactId == t.contactId })
+        TargetRow(t, isStart = t.included && t.contactId == targets.getOrNull(startIndex)?.contactId, onClick = pick, lastMark = lastLabel.takeIf { last?.contactId == t.contactId }, history = lastLabelOf(t))
     }
     if (built.size > PREVIEW_ROWS) {
         OutlinedButton(onClick = { showAllTargets = true }, modifier = Modifier.fillMaxWidth().testTag("auto_show_all")) {
@@ -238,6 +278,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             lastId = last?.contactId,
             lastMark = lastLabel,
             onPick = { t -> pick(t); showAllTargets = false },
+            historyOf = lastLabelOf,
             onDismiss = { showAllTargets = false },
         )
     }
@@ -495,7 +536,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
 private const val PREVIEW_ROWS = 30
 
 @Composable
-private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (AutomationPolicy.Target) -> Unit, lastMark: String? = null) {
+private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (AutomationPolicy.Target) -> Unit, lastMark: String? = null, history: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -512,6 +553,8 @@ private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (Au
                 }
             }
             Text(t.number + if (t.email.isNotBlank()) "  ${t.email}" else "", style = MaterialTheme.typography.bodySmall)
+            // 前回の架電日と結果（前のリストの記録も電話番号で照合・D-029）
+            history?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = UnknownColor, modifier = Modifier.testTag("target_history")) }
         }
         Text(
             if (isStart) "ここから" else t.excludedReason ?: "対象",
@@ -530,6 +573,7 @@ private fun AllTargetsDialog(
     lastMark: String?,
     onPick: (AutomationPolicy.Target) -> Unit,
     onDismiss: () -> Unit,
+    historyOf: (AutomationPolicy.Target) -> String? = { null },
 ) {
     var query by remember { mutableStateOf("") }
     val shown = remember(built, query) {
@@ -557,7 +601,7 @@ private fun AllTargetsDialog(
                         val (n, t) = shown[i]
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${n + 1}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(end = 8.dp))
-                            Column(Modifier.weight(1f)) { TargetRow(t, isStart = t.included && t.contactId == startId, onClick = onPick, lastMark = lastMark.takeIf { lastId == t.contactId }) }
+                            Column(Modifier.weight(1f)) { TargetRow(t, isStart = t.included && t.contactId == startId, onClick = onPick, lastMark = lastMark.takeIf { lastId == t.contactId }, history = historyOf(t)) }
                         }
                         androidx.compose.material3.HorizontalDivider()
                     }

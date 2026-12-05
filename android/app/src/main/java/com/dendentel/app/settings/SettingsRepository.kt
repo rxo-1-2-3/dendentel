@@ -29,6 +29,8 @@ data class AppSettings(
     val sheetTabs: String = "",
     /** 連絡先を名前順に並べる（false＝取り込んだリストの順・2026-12-03 ユーザー要望）。電話帳の一覧と自動発信の対象に使う。 */
     val sortByName: Boolean = false,
+    /** 直近この日数以内に連絡した番号は自動発信で飛ばす（0＝飛ばさない・2026-12-05 ユーザー要望 D-029）。前のリストで電話した人も番号で照合する。 */
+    val skipRecentDays: Int = 7,
 )
 
 enum class ThemeMode(val label: String) {
@@ -101,6 +103,7 @@ class SettingsRepository(context: Context) {
             sheetKey = prefs.getString("sheetKey", null).orEmpty(),
             sheetTabs = prefs.getString("sheetTabs", null).orEmpty(),
             sortByName = prefs.getBoolean("sortByName", d.sortByName),
+            skipRecentDays = prefs.getInt("skipRecentDays", d.skipRecentDays),
         )
     }
 
@@ -128,6 +131,7 @@ class SettingsRepository(context: Context) {
             .putString("sheetKey", s.sheetKey)
             .putString("sheetTabs", s.sheetTabs)
             .putBoolean("sortByName", s.sortByName)
+            .putInt("skipRecentDays", s.skipRecentDays)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()
@@ -139,6 +143,7 @@ class SettingsRepository(context: Context) {
         fun sanitize(s: AppSettings) = s.copy(
             intervalSec = s.intervalSec.coerceIn(5, 3600),
             dailySmsLimit = s.dailySmsLimit.coerceIn(0, 500),
+            skipRecentDays = s.skipRecentDays.coerceIn(0, 365),
         )
     }
 }

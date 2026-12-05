@@ -71,6 +71,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     var allowConsent by remember { mutableStateOf(false) }
     // 登録済みの人の空欄のメールだけ追加する（2026-12-02 ユーザー指示 D-021）
     var fills by remember { mutableStateOf<List<ImportPlanner.EmailFill>>(emptyList()) }
+    // 新しく登録する人のうち、前に電話したことがある人（前のリストの記録も電話番号で照合・2026-12-05 ユーザー要望 D-029）
+    var calledCheck by remember { mutableStateOf<com.dendentel.app.automation.CallHistoryIndex.ImportCheck?>(null) }
     var fillEmails by remember { mutableStateOf(true) }
     var consentTarget by remember { mutableStateOf<String?>(null) }
     var groupTarget by remember { mutableStateOf<String?>(null) }
@@ -92,7 +94,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
 
     fun load(uri: Uri) {
         scope.launch {
-            error = null; info = null; plan = null; filter = null; fills = emptyList()
+            error = null; info = null; plan = null; filter = null; fills = emptyList(); calledCheck = null
             try {
                 if (container.contacts.state.value !is ContactsStore.State.Loaded) container.contacts.refresh()
                 val (table, kind) = container.importer.readTable(uri)
@@ -105,6 +107,15 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 }
                 fills = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     ImportPlanner.emailFills(plan!!.rows, existing)
+                }
+                val real = container.db.calls().realContacts()
+                calledCheck = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.dendentel.app.automation.CallHistoryIndex.importCheck(
+                        plan!!.toImport.map { it.contact.phones },
+                        com.dendentel.app.automation.CallHistoryIndex.lastRealContact(real),
+                        System.currentTimeMillis(),
+                        container.settings.current.skipRecentDays.takeIf { it > 0 } ?: com.dendentel.app.automation.CallHistoryIndex.DEFAULT_SKIP_DAYS,
+                    )
                 }
                 fileInfo = "${container.importer.displayName(uri)}（$kind）"
             } catch (e: com.dendentel.app.importer.XlsxReader.FormatException) {
@@ -214,6 +225,15 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             )
                             LabeledRow("新規登録", "${p.count(Status.NEW)} 件")
                             LabeledRow("既存と重複（登録しない）", "${p.count(Status.DUPLICATE_EXISTING)} 件")
+                            calledCheck?.takeIf { it.called > 0 }?.let { cc ->
+                                val days = container.settings.current.skipRecentDays.takeIf { it > 0 } ?: com.dendentel.app.automation.CallHistoryIndex.DEFAULT_SKIP_DAYS
+                                LabeledRow("新規のうち架電済み（うち直近 $days 日）", "${cc.called} 件（${cc.recent} 件）", modifier = Modifier.testTag("import_called_before"))
+                                Text(
+                                    "前のリストで電話したことがある人です（電話番号で照合）。登録後、電話帳と自動発信の一覧に前回の日付と結果が出ます。" +
+                                        if (container.settings.current.skipRecentDays > 0) "直近 ${container.settings.current.skipRecentDays} 日以内の人は自動発信で飛ばします。" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                             if (fills.isNotEmpty()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked = fillEmails, onCheckedChange = { fillEmails = it }, enabled = progress < 0, modifier = Modifier.testTag("import_fill_emails"))

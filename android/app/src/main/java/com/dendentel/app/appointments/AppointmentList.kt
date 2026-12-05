@@ -84,6 +84,16 @@ object AppointmentList {
         return withTime + out.filter { it.lastAt == null }
     }
 
+    /**
+     * その人の詳細（担当・保有銘柄 など）。この連絡先で保存したものがなければ、同じ電話番号で保存したもの（前のリスト・消した一括登録の人）を引き継ぐ（D-029）。
+     */
+    fun profileFor(e: Entry, profiles: Map<String, CustomerProfile>): CustomerProfile? {
+        profiles[e.key]?.let { return it }
+        val keys = e.numbers.map { numberKey(it) }.filter { it.isNotEmpty() }.toSet()
+        if (keys.isEmpty()) return null
+        return profiles.values.filter { numberKey(it.number) in keys }.maxByOrNull { it.updatedAt }?.copy(key = e.key, contactId = e.contactId)
+    }
+
     /** 詳細がまだないときの初期値（取り込んだシートの項目から：担当営業・他社利用・信用・余力・LINE）。 */
     fun initialProfile(e: Entry): CustomerProfile {
         fun find(vararg fields: ImportPlanner.Field): String =
@@ -115,7 +125,7 @@ object AppointmentList {
         TableFormats.Table.ofText(
             "アポイント一覧",
             listOf(HEADERS) + entries.map { e ->
-                val p = profiles[e.key] ?: initialProfile(e)
+                val p = profileFor(e, profiles) ?: initialProfile(e)
                 listOf(
                     e.name, e.company, e.numbers.joinToString(" / "), e.emails.joinToString(" / "), SheetStatus.label(e.status),
                     e.lastAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(time) }.orEmpty(), callCount(e).toString(),

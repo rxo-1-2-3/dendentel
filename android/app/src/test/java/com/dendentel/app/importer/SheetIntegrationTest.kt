@@ -193,6 +193,22 @@ class SheetIntegrationTest {
     }
 
     @Test
+    fun callCountDoesNotDoubleCountPreviousListCalls() {
+        val layout = SheetExporter.defaultLayout()
+        fun raw(count: String) = listOf("FALSE", "山田テスト", "ヤマダ", "09000000001", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", count, "", "")
+        val events = listOf(
+            CallEvent(id = 1, callId = "1", startedAt = at(2026, 12, 1, 10, 0), contactName = "山田テスト", number = "090-0000-0001", method = CallMethod.CALL, result = CallResult.NO_ANSWER),
+            CallEvent(id = 2, callId = "2", startedAt = at(2026, 12, 5, 10, 0), contactName = "山田テスト", number = "09000000001", method = CallMethod.CALL, result = CallResult.CALLBACK),
+        )
+        // シートに回数があれば、前のリストの分（id 1）は足さない
+        assertEquals("4", SheetExporter.row(layout, SheetExporter.Person(layout, raw("3"), events, previousIds = setOf(1L)), jst)[19].text)
+        // 空欄なら前のリストの分も数える
+        val blank = SheetExporter.row(layout, SheetExporter.Person(layout, raw(""), events, previousIds = setOf(1L)), jst)
+        assertEquals("2", blank[19].text)
+        assertEquals("再度TEL", blank[5].text)
+    }
+
+    @Test
     fun exportRemapsOtherTemplateAndFallsBackWithoutRawRow() {
         val template = SheetExporter.layoutFromHeaders(listOf("完了", "名前", "電話番号", "ﾒｰﾙｱﾄﾞﾚｽ", "ステータス", "チェック時の日時", "他社利用", "余力", "信用", "メール/ライン"))
         val remapped = SheetExporter.remap(template, listOf("FALSE", "山田テスト", "09000000001", "", "不在(留守)", "2026/11/17", "あり", "", "", ""), SheetExporter.defaultLayout())

@@ -180,7 +180,7 @@ class AutoDialController(
     private fun advance(s: Session, callNow: Boolean = false) {
         val nextIndex = s.index + 1
         if (nextIndex >= s.targets.size) {
-            _session.value = s.copy(index = nextIndex, phase = Phase.FINISHED, message = "全ての対象を処理しました", countdown = 0)
+            _session.value = s.copy(index = nextIndex, phase = Phase.FINISHED, message = "リストの最後まで電話しました", countdown = 0)
             scope.launch { audit.log("AUTO_DIAL_FINISHED", "完了 ${s.completed} 件") }
         } else if (callNow) {
             timerJob?.cancel()
@@ -209,7 +209,7 @@ class AutoDialController(
         val s = _session.value ?: return
         if (!s.active) return
         val target = s.current ?: run {
-            _session.value = s.copy(phase = Phase.FINISHED, message = "全ての対象を処理しました")
+            _session.value = s.copy(phase = Phase.FINISHED, message = "リストの最後まで電話しました")
             return
         }
         val t = now()

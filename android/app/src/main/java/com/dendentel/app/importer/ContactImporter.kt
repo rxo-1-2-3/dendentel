@@ -190,9 +190,16 @@ class ContactImporter(
         }
         val target = com.dendentel.app.export.SheetExporter.majority(people.map { layouts[it.layoutId] })
         val ids = people.map { AppContacts.contactId(it.id) }
-        val events = ids.chunked(500).flatMap { db.calls().byContacts(it) }.groupBy { it.contactId }
+        val ownEvents = ids.chunked(500).flatMap { db.calls().byContacts(it) }.groupBy { it.contactId }
+        // 前のリスト（消した一括登録を含む）で同じ番号に電話した記録もつなぐ：最終架電・架電回数・ステータスに反映（2026-12-05 ユーザー要望 D-029）
+        val byNumber = db.calls().allOutgoing().groupBy { com.dendentel.app.automation.CallHistoryIndex.key(it.number) }
         val sms = ids.chunked(500).flatMap { db.messages().smsSentContacts(it) }.toSet()
         val phones = people.map { a -> a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() } }
+        val events = people.indices.associate { n ->
+            val id = ids[n]
+            id to (ownEvents[id].orEmpty() + phones[n].flatMap { byNumber[com.dendentel.app.automation.CallHistoryIndex.key(it)].orEmpty() })
+                .distinctBy { it.id }.sortedBy { it.startedAt }
+        }
         val list = people.mapIndexed { n, a ->
             val id = AppContacts.contactId(a.id)
             val own = layouts[a.layoutId]
@@ -206,7 +213,9 @@ class ContactImporter(
                     statusCode = a.sheetStatus, extras = com.dendentel.app.data.Packed.unpairs(a.extras),
                 ),
             )
-            com.dendentel.app.export.SheetExporter.Person(layout, row, events[id].orEmpty(), smsSent = id in sms)
+            val evs = events[id].orEmpty()
+            val ownIds = ownEvents[id].orEmpty().map { it.id }.toSet()
+            com.dendentel.app.export.SheetExporter.Person(layout, row, evs, smsSent = id in sms, previousIds = evs.map { it.id }.filter { it !in ownIds }.toSet())
         }
         return BatchSheet(target, list, phones)
     }

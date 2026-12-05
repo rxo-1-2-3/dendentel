@@ -129,6 +129,17 @@ interface CallEventDao {
     @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
     suspend fun byPerson(contactId: Long?, number: String): List<CallEvent>
 
+    /** 実際に連絡した記録（テスト・取消・ダイヤル画面だけを除く）。直近に連絡した人を飛ばす・取り込み時の照合に使う（D-029）。 */
+    @Query("SELECT * FROM call_events WHERE direction = 'OUTGOING' AND method != 'TEST' AND result NOT IN ('CANCELLED', 'DIALER_OPENED')")
+    fun observeRealContacts(): Flow<List<CallEvent>>
+
+    @Query("SELECT * FROM call_events WHERE direction = 'OUTGOING' AND method != 'TEST' AND result NOT IN ('CANCELLED', 'DIALER_OPENED')")
+    suspend fun realContacts(): List<CallEvent>
+
+    /** 書き出し・シート反映用：発信の記録すべて（番号で前のリストの記録とつなぐ・D-029）。 */
+    @Query("SELECT * FROM call_events WHERE direction = 'OUTGOING' ORDER BY startedAt")
+    suspend fun allOutgoing(): List<CallEvent>
+
     /** 実際に発信した記録（回数を数える用）。 */
     @Query("SELECT * FROM call_events WHERE direction = 'OUTGOING' AND method = 'CALL'")
     suspend fun allRealCalls(): List<CallEvent>

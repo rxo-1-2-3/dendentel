@@ -95,6 +95,9 @@ fun ContactsScreen(container: AppContainer) {
     val state by container.contacts.state.collectAsState()
     val metas by remember { container.db.contactMeta().observeAll() }.collectAsState(initial = emptyList())
     val metaMap = metas.associateBy { it.contactId }
+    // 名前の横に前回の架電日と結果（前のリストの記録も電話番号で照合・2026-12-05 ユーザー要望 D-029）
+    val latestResults by remember { container.db.calls().observeLatestResults() }.collectAsState(initial = emptyList())
+    val lastByNumber = remember(latestResults) { com.dendentel.app.automation.CallHistoryIndex.lastByNumber(latestResults) }
 
     val sel = selectedId
     val contact = (state as? ContactsStore.State.Loaded)?.contacts?.firstOrNull { it.id == sel }
@@ -189,6 +192,14 @@ fun ContactsScreen(container: AppContainer) {
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             if (c.emails.isNotEmpty()) Text(c.emails.joinToString("  "), style = MaterialTheme.typography.bodySmall)
+                            c.phoneNumbers.mapNotNull { lastByNumber[com.dendentel.app.automation.CallHistoryIndex.key(it)] }.maxByOrNull { it.at }?.let { last ->
+                                Text(
+                                    com.dendentel.app.automation.CallHistoryIndex.label(last, com.dendentel.app.stats.DayRange.JST),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = UnknownColor,
+                                    modifier = Modifier.testTag("contact_last_call"),
+                                )
+                            }
                         }
                         HorizontalDivider()
                     }
