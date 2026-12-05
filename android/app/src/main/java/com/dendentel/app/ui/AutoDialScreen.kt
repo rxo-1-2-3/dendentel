@@ -106,6 +106,8 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     var lines by remember { mutableStateOf<List<LineRepository.Line>>(emptyList()) }
     var lineId by remember(settings.lineId) { mutableStateOf(settings.lineId) }
     var confirm by remember { mutableStateOf(false) }
+    // 一覧の名前をタップしたら、その人から始める確認画面をすぐ出す（2026-12-05 ユーザー要望 D-028）。タップのたびに増やす
+    var pickTick by remember { mutableStateOf(0) }
     var authError by remember { mutableStateOf<String?>(null) }
     var usedToday by remember { mutableStateOf(0) }
     val (refreshKey, refresh) = rememberRefreshKey()
@@ -194,7 +196,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     val lastLabel = last?.let { "ここまで（前回 ${lastCallFormat.format(java.util.Date(it.startedAt))}${if (it.test) "・テスト" else ""}）" }
 
     Text("対象 ${included.size} 件 / 除外 ${built.size - included.size} 件（各連絡先の 1 番目の番号を使用）", style = MaterialTheme.typography.bodyMedium)
-    Text("名前をタップすると、その人から順番に発信します。", style = MaterialTheme.typography.bodySmall)
+    Text("名前をタップすると、その人から自動発信を始めます（開始前に確認画面が出ます）。", style = MaterialTheme.typography.bodySmall)
     if (startIndex > 0) {
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("auto_start_from")) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,12 +217,12 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
                 Text("前回はここまで：${lt.name}（${targets.indexOfFirst { it.contactId == lt.contactId } + 1} 件目）", style = MaterialTheme.typography.bodyMedium)
                 Text("前回の架電：${lastCallFormat.format(java.util.Date(last.startedAt))}${if (last.test) "（テストモード）" else ""}", style = MaterialTheme.typography.bodySmall)
                 if (nextId != null && startFromId != nextId) {
-                    TextButton(onClick = { startFromId = nextId }, modifier = Modifier.testTag("auto_start_next")) { Text("次の人から始める") }
+                    TextButton(onClick = { startFromId = nextId; pickTick++ }, modifier = Modifier.testTag("auto_start_next")) { Text("次の人から始める") }
                 }
             }
         }
     }
-    val pick: (AutomationPolicy.Target) -> Unit = { t -> if (t.included) startFromId = t.contactId }
+    val pick: (AutomationPolicy.Target) -> Unit = { t -> if (t.included) { startFromId = t.contactId; pickTick++ } }
     built.take(PREVIEW_ROWS).forEach { t ->
         TargetRow(t, isStart = t.included && t.contactId == targets.getOrNull(startIndex)?.contactId, onClick = pick, lastMark = lastLabel.takeIf { last?.contactId == t.contactId })
     }
@@ -326,6 +328,11 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
     }
     authError?.let { Text(it, color = WarnColor) }
     Spacer(Modifier.height(24.dp))
+    // 名前をタップしたとき：権限がそろっていれば、その人からの確認画面を出す（権限が足りないときは上の「権限を許可する」を先に）
+    val canStartNow = !(needCall || needSms) && runTargets.isNotEmpty()
+    LaunchedEffect(pickTick) {
+        if (pickTick > 0 && canStartNow) confirm = true
+    }
 
     if (confirm) {
         val line = lines.firstOrNull { it.id == lineId }
@@ -339,7 +346,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit) {
             title = if (settings.testMode) "テストモードで開始します" else "実際に発信を開始します",
             body = buildString {
                 appendLine("対象：$title（${runTargets.size} 件）")
-                if (startIndex > 0) appendLine("開始位置：${runTargets.first().name}（${startIndex + 1} 件目から）")
+                appendLine("最初にかける人：${runTargets.first().name}（${startIndex + 1} 件目から）")
                 runTargets.take(5).forEach { appendLine("・${it.name} ${it.number}") }
                 if (runTargets.size > 5) appendLine("…ほか ${runTargets.size - 5} 件")
                 appendLine("回線：${line?.label ?: "端末の既定"}")

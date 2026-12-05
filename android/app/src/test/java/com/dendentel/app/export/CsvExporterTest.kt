@@ -96,7 +96,7 @@ class CsvExporterTest {
         assertEquals("興味なし", CsvExporter.resultLabel(CallResult.NOT_INTERESTED))
         assertEquals("株やめた", CsvExporter.resultLabel(CallResult.QUIT_STOCK))
         val rows = CsvExporter.summaryCsv(listOf(s)).removePrefix(CsvExporter.BOM).split("\r\n")
-        assertTrue(rows[0].contains("興味なし") && rows[0].contains("株やめた"))
+        assertTrue(rows[0].contains("興味なし") && rows[0].contains("株やめた") && rows[0].contains("資金無し"))
         assertEquals(rows[0].split(",").size, rows[1].split(",").size)
     }
 }

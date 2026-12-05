@@ -45,7 +45,7 @@ object AppointmentList {
     /** 不在・再度電話の一覧（2026-12-03 ユーザー要望）。 */
     val CALLBACK_STATUSES = setOf(CallResult.NO_ANSWER, CallResult.CALLBACK)
 
-    /** 自動発信から除外する言葉（除外ユーザーのフォルダ：要注意・直留守・現使・番違・着拒・ガチャ切り・興味なし・株やめた）。 */
+    /** 自動発信から除外する言葉（除外ユーザーのフォルダ：要注意・直留守・現使・番違・着拒・ガチャ切り・興味なし・株やめた・資金無し）。 */
     val EXCLUDED_STATUSES: Set<String> = CallResult.CHOICES.filter { SheetStatus.bucket(it) == SheetStatus.Bucket.EXCLUDED }.toSet()
 
     fun keyOf(contactId: Long?, number: String): String =

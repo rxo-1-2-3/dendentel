@@ -118,6 +118,8 @@ object CallResult {
     const val NOT_INTERESTED = "NOT_INTERESTED"
     /** 株やめた（相手が株の取引をやめた。応答に含める・2026-12-03 ユーザー要望）。 */
     const val QUIT_STOCK = "QUIT_STOCK"
+    /** 資金無し（相手と話せたが投資の資金がない。応答に含める・2026-12-05 ユーザー要望 D-028）。 */
+    const val NO_FUNDS = "NO_FUNDS"
     /** ダイヤル画面を開いただけ（実際に発信したかはアプリでは分からない） */
     const val DIALER_OPENED = "DIALER_OPENED"
 
@@ -141,21 +143,22 @@ object CallResult {
      */
     val CHOICES = listOf(
         APPOINTMENT, CALLBACK, NO_ANSWER, VOICEMAIL_DIRECT, NOT_IN_SERVICE, WRONG_NUMBER, REJECTED, HUNG_UP, NOT_INTERESTED, CAUTION, CONTRACTED,
-        ANSWERED, QUIT_STOCK, BUSY, FAILED, UNKNOWN,
+        ANSWERED, QUIT_STOCK, NO_FUNDS, BUSY, FAILED, UNKNOWN,
     )
 
     /** 「応答あり」に数える結果（相手と話せたもの）。 */
-    val ANSWERED_RESULTS = setOf(ANSWERED, APPOINTMENT, NOT_INTERESTED, QUIT_STOCK, CALLBACK, WRONG_NUMBER, HUNG_UP, CAUTION, CONTRACTED)
+    val ANSWERED_RESULTS = setOf(ANSWERED, APPOINTMENT, NOT_INTERESTED, QUIT_STOCK, NO_FUNDS, CALLBACK, WRONG_NUMBER, HUNG_UP, CAUTION, CONTRACTED)
 
     /**
      * 最後の結果がこれらの番号は、次回から自動発信の対象外（値は除外理由の表示）。履歴で結果を直せば対象に戻る。
-     * 現使：2026-12-02 ユーザー指示。興味なし・株やめた：D-023。要注意・直留守・番違・着拒・ガチャ切り：シートの「別フォルダ」（D-024）。
+     * 現使：2026-12-02 ユーザー指示。興味なし・株やめた：D-023。資金無し：D-028（設計案・興味なしと同じ扱い）。要注意・直留守・番違・着拒・ガチャ切り：シートの「別フォルダ」（D-024）。
      * アポ成立・契約者：重要顧客は自動発信しない（D-024 設計案）。
      */
     val EXCLUDE_NEXT = linkedMapOf(
         NOT_IN_SERVICE to "現使（現在使われておりません）",
         NOT_INTERESTED to "興味なし",
         QUIT_STOCK to "株やめた",
+        NO_FUNDS to "資金無し",
         CAUTION to "要注意",
         VOICEMAIL_DIRECT to "直留守",
         WRONG_NUMBER to "番違",
@@ -186,6 +189,7 @@ object SheetStatus {
         CallResult.CONTRACTED -> "契約者"
         CallResult.ANSWERED -> "応答"
         CallResult.QUIT_STOCK -> "株やめた"
+        CallResult.NO_FUNDS -> "資金無し"
         CallResult.BUSY -> "話中"
         CallResult.FAILED -> "失敗"
         CallResult.UNKNOWN -> "不明"
@@ -218,6 +222,7 @@ object SheetStatus {
             t.startsWith("要注意") -> CallResult.CAUTION
             t.startsWith("契約") -> CallResult.CONTRACTED
             t.startsWith("株やめた") -> CallResult.QUIT_STOCK
+            t.startsWith("資金無し") || t.startsWith("資金なし") -> CallResult.NO_FUNDS
             t == "応答" -> CallResult.ANSWERED
             t == "話中" -> CallResult.BUSY
             else -> null
@@ -231,7 +236,7 @@ object SheetStatus {
 
     fun bucket(code: String?): Bucket? = when (code) {
         CallResult.CAUTION, CallResult.VOICEMAIL_DIRECT, CallResult.NOT_IN_SERVICE, CallResult.WRONG_NUMBER,
-        CallResult.REJECTED, CallResult.HUNG_UP, CallResult.NOT_INTERESTED, CallResult.QUIT_STOCK -> Bucket.EXCLUDED
+        CallResult.REJECTED, CallResult.HUNG_UP, CallResult.NOT_INTERESTED, CallResult.QUIT_STOCK, CallResult.NO_FUNDS -> Bucket.EXCLUDED
         CallResult.NO_ANSWER -> Bucket.UNUSED
         CallResult.CALLBACK -> Bucket.PROSPECT
         CallResult.APPOINTMENT, CallResult.CONTRACTED -> Bucket.IMPORTANT

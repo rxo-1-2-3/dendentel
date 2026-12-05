@@ -26,7 +26,7 @@ object CsvExporter {
 
     val SUMMARY_HEADER = listOf(
         "日付", "発信数（直接発信）", "発信数（ダイヤル画面）", "テスト（未発信）",
-        "応答", "不在(留守)", "話中", "着拒", "失敗", "不明", "現使（現在使われておりません）", "興味なし", "株やめた", "着信数（端末の通話履歴）",
+        "応答", "不在(留守)", "話中", "着拒", "失敗", "不明", "現使（現在使われておりません）", "興味なし", "株やめた", "資金無し", "着信数（端末の通話履歴）",
     )
 
     private val dateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -98,6 +98,7 @@ object CsvExporter {
         val notInService: Int = 0,
         val notInterested: Int = 0,
         val quitStock: Int = 0,
+        val noFunds: Int = 0,
         /** 端末の通話履歴から取得した着信数。取得不可は null（空欄で出力）。 */
         val incoming: Int?,
     )
@@ -112,7 +113,7 @@ object CsvExporter {
             directCalls = day.count { it.method == CallMethod.CALL },
             dialCalls = day.count { it.method == CallMethod.DIAL },
             testCalls = day.count { it.method == CallMethod.TEST },
-            answered = day.count { it.result in CallResult.ANSWERED_RESULTS }, // アポイント・興味なし・株やめたも応答あり
+            answered = day.count { it.result in CallResult.ANSWERED_RESULTS }, // アポイント・興味なし・株やめた・資金無しも応答あり
             noAnswer = count(CallResult.NO_ANSWER),
             busy = count(CallResult.BUSY),
             rejected = count(CallResult.REJECTED),
@@ -121,6 +122,7 @@ object CsvExporter {
             notInService = count(CallResult.NOT_IN_SERVICE),
             notInterested = count(CallResult.NOT_INTERESTED),
             quitStock = count(CallResult.QUIT_STOCK),
+            noFunds = count(CallResult.NO_FUNDS),
             incoming = incoming,
         )
     }
@@ -142,6 +144,7 @@ object CsvExporter {
                 r.notInService.toString(),
                 r.notInterested.toString(),
                 r.quitStock.toString(),
+                r.noFunds.toString(),
                 r.incoming?.toString() ?: "",
             )
         }
