@@ -49,6 +49,7 @@ class ContactImporter(
     private val audit: AuditLogger,
 ) {
     private val resolver: ContentResolver get() = context.contentResolver
+    private val customerIds = com.dendentel.app.customers.CustomerIdStore(db)
 
     fun hasPermission() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -114,6 +115,8 @@ class ContactImporter(
         val error: String? = null,
         val notLocal: Int = 0,
         val groups: Int = 0,
+        /** 新しく顧客ID を振った電話番号の数（D-030）。 */
+        val newCustomerIds: Int = 0,
     )
 
     /** 端末内（ローカル）の保存先。Android 11 以降は機種ごとの「端末内」アカウント（多くは null）を使う。 */
@@ -497,6 +500,17 @@ class ContactImporter(
             lastError = e
             error = "登録の途中でエラーが起きたため中断しました（${describe(e)}）。登録できた分は「これまでの一括登録」から取り消せます。"
         }
+        // 顧客ID（D-030）：電話番号ごとに振る。前のリストと同じ番号なら同じ顧客ID。失敗しても登録自体は成功扱い。
+        var newCustomerIds = 0
+        if (created > 0) {
+            newCustomerIds = try {
+                customerIds.ensure(rows.map { it.contact.phones })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                0
+            }
+        }
         // 4) 登録できた分を、登録した順に 100 件ずつのグループに分ける（D-015）。失敗しても登録自体は成功扱い。
         var groups = 0
         if (created > 0) {
@@ -521,7 +535,7 @@ class ContactImporter(
                 (if (notLocal > 0) "・端末内以外 $notLocal 件" else "") +
                 (lastError?.let { "・エラー種別 ${it.javaClass.simpleName}" } ?: ""),
         )
-        Result(batchId, created, failed, error, notLocal, groups)
+        Result(batchId, created, failed, error, notLocal, groups, newCustomerIds)
     }
 
     /** 複数の連絡先を 1 回の applyBatch で端末内に登録し、それぞれの raw contact ID を返す。 */

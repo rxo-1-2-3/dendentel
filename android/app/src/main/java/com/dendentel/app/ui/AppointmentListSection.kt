@@ -152,6 +152,10 @@ private fun CustomerDetail(container: AppContainer, e: AppointmentList.Entry, on
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Badge(SheetStatus.label(e.status), SmsColor)
             Text(e.name, style = MaterialTheme.typography.headlineSmall)
+            val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
+            com.dendentel.app.customers.CustomerIds.label(customerMap, e.numbers)?.let {
+                Text("顧客ID：$it", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("appointment_customer_id"))
+            }
         }
         if (e.company.isNotBlank()) Text(e.company)
         LabeledLine("電話番号", e.numbers.joinToString("  ").ifBlank { "なし" })

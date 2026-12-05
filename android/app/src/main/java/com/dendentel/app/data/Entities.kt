@@ -472,3 +472,14 @@ object ScheduledStatus {
         else -> s
     }
 }
+
+/**
+ * 顧客ID（2026-12-05 ユーザー要望 D-030）。電話番号（ハイフン・+81 の違いは同じ）ごとに 1 つの番号を持つ。
+ * リストを消しても残るので、新しいリストに同じ番号の人がいれば同じ顧客IDになる。
+ */
+@Entity(tableName = "customer_ids")
+data class CustomerIdEntry(
+    @PrimaryKey val numberKey: String,
+    val customerNo: Int,
+    val createdAt: Long = System.currentTimeMillis(),
+)

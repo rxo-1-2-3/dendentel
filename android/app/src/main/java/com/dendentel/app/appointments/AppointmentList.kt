@@ -121,18 +121,26 @@ object AppointmentList {
     private val time = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")
 
     /** 書き出し用の表。callCount はその人への発信回数。 */
-    fun table(entries: List<Entry>, profiles: Map<String, CustomerProfile>, zone: ZoneId = DayRange.JST, callCount: (Entry) -> Int): TableFormats.Table =
+    fun table(entries: List<Entry>, profiles: Map<String, CustomerProfile>, zone: ZoneId = DayRange.JST, customerIds: Map<String, Int>? = null, callCount: (Entry) -> Int): TableFormats.Table =
         TableFormats.Table.ofText(
             "アポイント一覧",
-            listOf(HEADERS) + entries.map { e ->
+            withCustomerId(listOf(HEADERS) + entries.map { e ->
                 val p = profileFor(e, profiles) ?: initialProfile(e)
                 listOf(
                     e.name, e.company, e.numbers.joinToString(" / "), e.emails.joinToString(" / "), SheetStatus.label(e.status),
                     e.lastAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(time) }.orEmpty(), callCount(e).toString(),
                     p.salesRep, p.otherCompany, p.marginTrading, p.holdings, p.budget, p.line,
                 )
-            },
+            }, entries, customerIds),
         )
+
+    /** 顧客ID（電話番号ごと・D-030）の列を先頭に足す。customerIds が null なら足さない。 */
+    private fun withCustomerId(rows: List<List<String>>, entries: List<Entry>, customerIds: Map<String, Int>?): List<List<String>> {
+        if (customerIds == null) return rows
+        return listOf(listOf("顧客ID") + rows.first()) + rows.drop(1).mapIndexed { i, r ->
+            listOf(com.dendentel.app.customers.CustomerIds.label(customerIds, entries[i].numbers).orEmpty()) + r
+        }
+    }
 
     /** 発信回数を数える関数（実際に発信した記録を、連絡先 ID か電話番号で数える）。calls は発信の記録。 */
     fun callCounter(calls: List<CallEvent>): (Entry) -> Int {
@@ -151,15 +159,15 @@ object AppointmentList {
     val STATUS_HEADERS = listOf("名前", "会社", "電話番号", "メールアドレス", "状態", "最後に記録した日時", "架電回数", "最後のメモ")
 
     /** 不在・再度電話や除外の一覧の表。 */
-    fun statusTable(title: String, entries: List<Entry>, zone: ZoneId = DayRange.JST, callCount: (Entry) -> Int): TableFormats.Table =
+    fun statusTable(title: String, entries: List<Entry>, zone: ZoneId = DayRange.JST, customerIds: Map<String, Int>? = null, callCount: (Entry) -> Int): TableFormats.Table =
         TableFormats.Table.ofText(
             title,
-            listOf(STATUS_HEADERS) + entries.map { e ->
+            withCustomerId(listOf(STATUS_HEADERS) + entries.map { e ->
                 listOf(
                     e.name, e.company, e.numbers.joinToString(" / "), e.emails.joinToString(" / "), SheetStatus.label(e.status),
                     e.lastAt?.let { Instant.ofEpochMilli(it).atZone(zone).format(time) } ?: "（取り込んだステータス）",
                     callCount(e).toString(), e.lastMemo,
                 )
-            },
+            }, entries, customerIds),
         )
 }

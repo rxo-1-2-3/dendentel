@@ -313,3 +313,15 @@ interface ScheduledMessageDao {
     @Query("DELETE FROM scheduled_messages WHERE status NOT IN ('PENDING', 'SENDING')")
     suspend fun clearFinished(): Int
 }
+
+@Dao
+interface CustomerIdDao {
+    @Query("SELECT * FROM customer_ids")
+    fun observeAll(): Flow<List<CustomerIdEntry>>
+
+    @Query("SELECT * FROM customer_ids")
+    suspend fun all(): List<CustomerIdEntry>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(items: List<CustomerIdEntry>)
+}

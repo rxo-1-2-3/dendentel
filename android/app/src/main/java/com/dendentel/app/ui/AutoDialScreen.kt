@@ -101,7 +101,8 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
     val settings by container.settings.state.collectAsState()
     val groupsOrNull by remember { container.db.groups().observeAll() }.collectAsState(initial = null)
     val groups = groupsOrNull.orEmpty()
-    val members by remember { container.db.groups().observeMembers() }.collectAsState(initial = emptyList())
+    val membersOrNull by remember { container.db.groups().observeMembers() }.collectAsState(initial = null)
+    val members = membersOrNull.orEmpty()
     val metas by remember { container.db.contactMeta().observeAll() }.collectAsState(initial = emptyList())
     val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
     val contactsState by container.contacts.state.collectAsState()
@@ -111,6 +112,16 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
         if (switchTo != null && switchTo != source) {
             source = switchTo
             container.settings.update { it.copy(lastAutoSource = switchTo) }
+        }
+    }
+    // 履歴の「次の人から自動発信」（2026-12-05 ユーザー要望 D-030）：まずそのグループに切り替える
+    val historyStart by container.autoDialStart.collectAsState()
+    var historyNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(historyStart) {
+        val r = historyStart ?: return@LaunchedEffect
+        if (r.groupId != source) {
+            source = r.groupId
+            container.settings.update { it.copy(lastAutoSource = r.groupId) }
         }
     }
     LaunchedEffect(groupsOrNull) {
@@ -222,6 +233,39 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
     // 発信の時間帯・1 日の上限は設けない（D-014）
     val targets = included
 
+    // 履歴の人の次にいる人を開始位置にして、確認画面を出す（発信は確認画面で「開始」を押したときだけ）
+    val ready = groupsOrNull != null && membersOrNull != null && contactsState is com.dendentel.app.contacts.ContactsStore.State.Loaded
+    LaunchedEffect(historyStart, source, built, ready) {
+        val r = historyStart ?: return@LaunchedEffect
+        if (source != r.groupId || !ready) return@LaunchedEffect
+        container.autoDialStart.value = null
+        val group = groups.firstOrNull { it.id == source }
+        val gName = group?.name.orEmpty()
+        val res = com.dendentel.app.automation.StartFromHistory.nextAfter(built, r.afterContactId, r.numberKey)
+        val next = res.next
+        when {
+            next != null -> {
+                startFromId = next.contactId
+                pickTick++
+                historyNote = if (r.afterContactId == null && r.numberKey.isEmpty()) {
+                    "前のグループの最後の人の次なので、「$gName」の最初の人（${next.name}）から始めます。"
+                } else {
+                    "履歴の「${r.fromHistoryName}」の次の人（${next.name}）から始めます（「$gName」）。"
+                }
+            }
+            res.anchorFound -> {
+                val ng = group?.let { com.dendentel.app.importer.ImportGrouping.nextBatchGroup(it, groups) }
+                if (ng != null) {
+                    historyNote = "「${r.fromHistoryName}」は「$gName」の最後の人でした。次のグループ「${ng.name}」に切り替えます。"
+                    container.autoDialStart.value = com.dendentel.app.automation.StartFromHistory.Request(ng.id, null, "")
+                } else {
+                    historyNote = "「${r.fromHistoryName}」は「$gName」の最後の人でした（このリストに、次に電話できる人はいません）。"
+                }
+            }
+            else -> historyNote = "「$gName」の一覧に「${r.fromHistoryName}」が見つかりませんでした（連絡許可がない・電話番号がない など）。始める人を一覧から選んでください。"
+        }
+    }
+
     val startIndex = startFromId?.let { id -> targets.indexOfFirst { it.contactId == id } }?.takeIf { it >= 0 } ?: 0
     val runTargets = targets.drop(startIndex)
     // 前回どこまでかけたか（最後に発信した人に「ここまで」と前回の架電日時を出す・v0.7.4）
@@ -237,6 +281,14 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
         modifier = Modifier.testTag("auto_recent_note"),
     )
     Text("名前をタップすると、その人から自動発信を始めます（開始前に確認画面が出ます）。", style = MaterialTheme.typography.bodySmall)
+    historyNote?.let { note ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("auto_history_note")) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                TextButton(onClick = { historyNote = null }) { Text("閉じる") }
+            }
+        }
+    }
     if (startIndex > 0) {
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("auto_start_from")) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -435,6 +487,11 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 Text("現在の相手", style = MaterialTheme.typography.labelMedium)
                 Text(s.current?.name ?: "-", style = MaterialTheme.typography.headlineSmall)
                 Text(s.current?.number ?: "", style = MaterialTheme.typography.titleMedium)
+                // 顧客ID（電話番号ごと・D-030）
+                val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
+                s.current?.number?.let { com.dendentel.app.customers.CustomerIds.label(customerMap, listOf(it)) }?.let {
+                    Text("顧客ID：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_customer_id"))
+                }
                 s.current?.email?.takeIf { it.isNotBlank() }?.let {
                     Text("メール：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_email"))
                 }
@@ -462,6 +519,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                     onValueChange = { editMemo(it) },
                     label = "通話中メモ（通話後の結果入力に引き継ぎます）",
                     minLines = 3,
+                    maxLines = 6,
                     modifier = Modifier.fillMaxWidth().testTag("call_memo"),
                 )
                 Text(
@@ -484,7 +542,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                         FilterChip(selected = picked == r, onClick = { picked = r }, label = { Text(label) }, modifier = Modifier.testTag("result_$r"))
                     }
                 }
-                MemoField(value = memo, onValueChange = { editMemo(it) }, label = "メモ（任意・通話中メモも入っています）", minLines = 2, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
+                MemoField(value = memo, onValueChange = { editMemo(it) }, label = "メモ（任意・通話中メモも入っています）", minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
                 Spacer(Modifier.height(8.dp))
                 val r = picked
                 val hasNext = s.next != null

@@ -418,7 +418,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             info = cmdText + (if (filled > 0) "登録済みの $filled 人に空欄のメールを追加しました。\n" else "") +
                                 "${r.created} 件をこのアプリの中に登録しました。" +
                                 (if (r.failed > 0) "（${r.failed} 件は登録できませんでした）" else "") +
-                                (if (r.groups > 0) "\n登録した順に 100 件ずつ ${r.groups} 個のグループに分けました（自動発信・管理タブで選べます）。" else "")
+                                (if (r.groups > 0) "\n登録した順に 100 件ずつ ${r.groups} 個のグループに分けました（自動発信・管理タブで選べます）。" else "") +
+                                "\n顧客ID：電話番号ごとに振りました（新しい番号 ${r.newCustomerIds} 件。前のリストと同じ番号の人は同じ顧客ID）。"
                             error = r.error
                             container.contacts.refresh()
                         } catch (e: kotlinx.coroutines.CancellationException) {

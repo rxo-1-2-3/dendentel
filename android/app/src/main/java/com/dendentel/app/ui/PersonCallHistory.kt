@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,12 +56,31 @@ fun PersonCallHistory(
     }.collectAsState(initial = emptyList())
     val contact = person.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id } }
     val s = PersonHistory.summarize(events)
+    // 顧客ID（電話番号ごと・D-030）
+    val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
+    val phones = contact?.phoneNumbers?.takeIf { it.isNotEmpty() } ?: listOf(person.number)
+    val customerId = com.dendentel.app.customers.CustomerIds.label(customerMap, phones + person.number)
+    // この人が入っている 100 件のリスト（グループ）。前のリストを消していても、同じ電話番号の人を探す（D-030）
+    val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
+    val members by remember { container.db.groups().observeMembers() }.collectAsState(initial = emptyList())
+    val session by container.autoDial.session.collectAsState()
+    val numberKey = com.dendentel.app.automation.CallHistoryIndex.key(person.number)
+    val allContacts = container.contacts.contacts
+    val matching = remember(person.contactId, numberKey, allContacts) {
+        buildList {
+            person.contactId?.let { add(it) }
+            allContacts.filter { c -> c.phoneNumbers.any { com.dendentel.app.automation.CallHistoryIndex.key(it) == numberKey } }
+                .forEach { if (it.id !in this) add(it.id) }
+        }
+    }
+    val choice = com.dendentel.app.automation.StartFromHistory.chooseGroup(matching, members, groups, person.groupId)
 
     LazyColumn(Modifier.fillMaxSize().testTag("person_history")) {
         item(key = "header") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 TextButton(onClick = onBack, modifier = Modifier.testTag("person_back")) { Text("← 履歴に戻る") }
                 Text(contact?.displayName ?: person.contactName, style = MaterialTheme.typography.headlineSmall)
+                customerId?.let { Text("顧客ID：$it", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("person_customer_id")) }
                 contact?.company?.takeIf { it.isNotBlank() }?.let { Text(it) }
                 Text((contact?.phoneNumbers?.takeIf { it.isNotEmpty() } ?: listOf(person.number)).joinToString("  "), style = MaterialTheme.typography.titleMedium)
                 contact?.emails?.takeIf { it.isNotEmpty() }?.let { Text(it.joinToString("  "), style = MaterialTheme.typography.bodyMedium) }
@@ -71,6 +91,28 @@ fun PersonCallHistory(
                     modifier = Modifier.padding(top = 6.dp).testTag("person_summary"),
                 )
                 s.lastAt?.let { Text("最後にかけた日時：${fullTime(it)}", style = MaterialTheme.typography.bodySmall) }
+                // その人が入っている 100 件のリストの、次の人から自動発信（2026-12-05 ユーザー要望 D-030）。開始前に確認画面が出る
+                if (choice != null) {
+                    val running = session?.active == true
+                    OutlinedButton(
+                        onClick = {
+                            container.autoDialStart.value = com.dendentel.app.automation.StartFromHistory.Request(
+                                groupId = choice.group.id,
+                                afterContactId = choice.contactId,
+                                numberKey = numberKey,
+                                fromHistoryName = contact?.displayName ?: person.contactName,
+                            )
+                        },
+                        enabled = !running,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("person_start_next"),
+                    ) { Text("「${choice.group.name}」の次の人から自動発信") }
+                    Text(
+                        if (running) "自動発信の実行中は使えません。" else "自動発信の画面に移り、開始前の確認画面を出します（すぐには発信しません）。",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    Text("この人はどのリスト（グループ）にも入っていないため、「次の人から自動発信」は使えません。", style = MaterialTheme.typography.bodySmall)
+                }
                 Text("各回をタップすると、結果とメモを直せます。", style = MaterialTheme.typography.bodySmall)
                 if (events.isEmpty()) Text("記録はまだありません。", Modifier.padding(vertical = 12.dp))
                 HorizontalDivider(Modifier.padding(top = 8.dp))

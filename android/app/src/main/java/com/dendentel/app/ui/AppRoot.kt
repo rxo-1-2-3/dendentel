@@ -7,8 +7,11 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +38,14 @@ fun AppRoot(container: AppContainer) {
     val settings by container.settings.state.collectAsState()
     // ダイヤル（番号入力）画面（2026-12-02 ユーザー要望 v0.7.5）
     var showDial by rememberSaveable { mutableStateOf(false) }
+    // 履歴の「次の人から自動発信」を押したら自動発信のタブへ（確認画面はそちらで出す・2026-12-05 ユーザー要望 D-030）
+    val historyStart by container.autoDialStart.collectAsState()
+    LaunchedEffect(historyStart) {
+        if (historyStart != null) {
+            showDial = false
+            tabIndex = AppTab.AUTO.ordinal
+        }
+    }
 
     Scaffold(
         floatingActionButton = {
@@ -61,7 +72,8 @@ fun AppRoot(container: AppContainer) {
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        // キーボードが出たら画面をその上までに縮める（入力中も文字が見え、スクロールできる・2026-12-05 ユーザー要望 D-030）
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             ModeBanner(settings.testMode)
             when (tab) {
                 AppTab.HOME -> DashboardScreen(container, onOpenAuto = { tabIndex = AppTab.AUTO.ordinal })

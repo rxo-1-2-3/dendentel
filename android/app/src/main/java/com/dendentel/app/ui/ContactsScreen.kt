@@ -98,6 +98,8 @@ fun ContactsScreen(container: AppContainer) {
     // 名前の横に前回の架電日と結果（前のリストの記録も電話番号で照合・2026-12-05 ユーザー要望 D-029）
     val latestResults by remember { container.db.calls().observeLatestResults() }.collectAsState(initial = emptyList())
     val lastByNumber = remember(latestResults) { com.dendentel.app.automation.CallHistoryIndex.lastByNumber(latestResults) }
+    // 顧客ID（電話番号ごと・2026-12-05 ユーザー要望 D-030）
+    val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
 
     val sel = selectedId
     val contact = (state as? ContactsStore.State.Loaded)?.contacts?.firstOrNull { it.id == sel }
@@ -120,7 +122,10 @@ fun ContactsScreen(container: AppContainer) {
         is ContactsStore.State.Loaded -> {
             val inGroup = groupFilter?.let { g -> members.filter { it.groupId == g }.map { it.contactId }.toSet() }
             val ordered = remember(st.contacts, sortByName) { com.dendentel.app.contacts.ContactOrder.sort(st.contacts, sortByName) }
-            val shown = ContactMerger.filter(ordered, query)
+            // 「C000123」「c123」のように入れたら顧客ID で探す
+            val idQuery = Regex("^[CcＣｃ]0*(\\d+)$").find(query.trim())?.groupValues?.get(1)?.toIntOrNull()
+            val matched = if (idQuery != null) ordered.filter { com.dendentel.app.customers.CustomerIds.lookup(customerMap, it.phoneNumbers) == idQuery } else ContactMerger.filter(ordered, query)
+            val shown = matched
                 .filter { inGroup == null || it.id in inGroup }
                 .filter { !favoritesOnly || metaMap[it.id]?.favorite == true }
                 .sortedByDescending { metaMap[it.id]?.favorite == true }
@@ -128,7 +133,7 @@ fun ContactsScreen(container: AppContainer) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("名前・会社・番号で検索") },
+                    label = { Text("名前・会社・番号・顧客ID で検索") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("contact_search"),
                 )
@@ -186,6 +191,9 @@ fun ContactsScreen(container: AppContainer) {
                                 Text(c.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                 ConsentBadge(meta?.consent ?: Consent.UNKNOWN)
                             }
+                            com.dendentel.app.customers.CustomerIds.label(customerMap, c.phoneNumbers)?.let {
+                                Text("顧客ID $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("contact_customer_id"))
+                            }
                             if (c.company.isNotBlank()) Text(c.company, style = MaterialTheme.typography.bodySmall)
                             Text(
                                 if (c.phoneNumbers.isEmpty()) "（電話番号なし）" else c.phoneNumbers.joinToString("  "),
@@ -238,6 +246,10 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         TextButton(onClick = onBack) { Text("← 一覧に戻る") }
         Text(contact.displayName, style = MaterialTheme.typography.headlineSmall)
+        val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
+        com.dendentel.app.customers.CustomerIds.label(customerMap, contact.phoneNumbers)?.let {
+            Text("顧客ID：$it", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("detail_customer_id"))
+        }
         if (contact.company.isNotBlank()) Text(contact.company)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
