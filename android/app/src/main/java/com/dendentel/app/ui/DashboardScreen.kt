@@ -41,6 +41,7 @@ import com.dendentel.app.data.CallResult
 import com.dendentel.app.data.Direction
 import com.dendentel.app.data.MessageMethod
 import com.dendentel.app.stats.DayRange
+import com.dendentel.app.stats.TodayTagCounts
 import com.dendentel.app.telephony.CallLogReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
@@ -83,10 +84,15 @@ fun DashboardScreen(container: AppContainer, onOpenAuto: () -> Unit) {
                 LabeledRow("発信（直接発信）", out.count { it.method == CallMethod.CALL }.toString())
                 LabeledRow("発信（ダイヤル画面）", out.count { it.method == CallMethod.DIAL }.toString())
                 LabeledRow("テスト（未発信）", out.count { it.method == CallMethod.TEST }.toString())
-                LabeledRow("応答 / 不在 / 不明", "${out.count { it.result in CallResult.ANSWERED_RESULTS }} / ${out.count { it.result == CallResult.NO_ANSWER }} / ${out.count { it.result == CallResult.UNKNOWN }}")
-                LabeledRow("アポ成立", out.count { it.result == CallResult.APPOINTMENT }.toString())
-                LabeledRow("現使（現在使われておりません）", out.count { it.result == CallResult.NOT_IN_SERVICE }.toString())
-                LabeledRow("興味なし / 株やめた", "${out.count { it.result == CallResult.NOT_INTERESTED }} / ${out.count { it.result == CallResult.QUIT_STOCK }}")
+                LabeledRow("応答あり（話せた合計）", out.count { it.result in CallResult.ANSWERED_RESULTS }.toString())
+                Spacer(Modifier.height(8.dp))
+                // 結果タグごとの件数（通話後に選べるタグを全部・画面と同じ並び・2026-12-05 ユーザー要望 D-028）
+                Text("結果タグごと", style = MaterialTheme.typography.titleSmall)
+                TodayTagCounts.of(out).forEach { (code, n) ->
+                    LabeledRow(com.dendentel.app.data.SheetStatus.label(code), n.toString(), modifier = Modifier.testTag("today_tag_$code"))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("メッセージ", style = MaterialTheme.typography.titleSmall)
                 LabeledRow("SMS 送信 / テスト", "${msgsToday.count { it.actualMethod == MessageMethod.SMS }} / ${msgsToday.count { it.actualMethod == MessageMethod.TEST && it.plannedMethod != MessageMethod.EMAIL }}")
                 Spacer(Modifier.height(8.dp))
                 Text("端末の通話履歴", style = MaterialTheme.typography.titleSmall)

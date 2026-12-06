@@ -40,8 +40,16 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     /** SMS の送信予約（D-027）。起動のたびに、止まった予約の表示と次のアラームを合わせる（送信はしない）。 */
     val scheduler = com.dendentel.app.messaging.SmsScheduler(appContext, db, settings, messages, lines, audit)
 
+    /** 履歴の「次の人から自動発信」の頼み（D-030）。自動発信の画面が受け取って確認画面を出す（発信はしない）。 */
+    val autoDialStart = kotlinx.coroutines.flow.MutableStateFlow<com.dendentel.app.automation.StartFromHistory.Request?>(null)
+
+    /** 顧客ID（電話番号ごと・D-030）。 */
+    val customerIds = com.dendentel.app.customers.CustomerIdStore(db)
+
     init {
         scope.launch(Dispatchers.IO) { runCatching { scheduler.refresh() } }
+        // 前から入っているリスト・電話した記録の番号にも顧客ID を振る（すでにある番号は変えない）
+        scope.launch(Dispatchers.IO) { runCatching { customerIds.backfill() } }
     }
 }
 

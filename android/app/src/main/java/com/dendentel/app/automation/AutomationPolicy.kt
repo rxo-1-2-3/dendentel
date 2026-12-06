@@ -121,7 +121,14 @@ object AutomationPolicy {
      * excluded：アプリの記録で次回の対象外になった番号（[excludedKeys]）。
      * historyKeys：アプリで結果を記録したことがある番号。記録がない番号だけ、取り込んだシートのステータス（除外・重要顧客）で対象外にする（D-024）。
      */
-    fun buildTargets(candidates: List<Candidate>, excluded: Map<String, String> = emptyMap(), historyKeys: Set<String> = emptySet()): List<Target> {
+    fun buildTargets(
+        candidates: List<Candidate>,
+        excluded: Map<String, String> = emptyMap(),
+        historyKeys: Set<String> = emptySet(),
+        /** 直近に連絡した番号（番号 → 最後に連絡した日時・[CallHistoryIndex.recentlyContacted]）。D-029 */
+        recent: Map<String, Long> = emptyMap(),
+        recentLabel: (Long) -> String = { "直近に連絡済み" },
+    ): List<Target> {
         val seen = mutableSetOf<String>()
         return candidates.map { c ->
             val check = checkNumber(c.number)
@@ -131,6 +138,7 @@ object AutomationPolicy {
                 c.consent != com.dendentel.app.data.Consent.ALLOWED -> "連絡許可が未確認のため除外"
                 check != NumberCheck.OK -> reasonLabel(check)
                 key in excluded -> "${com.dendentel.app.data.CallResult.EXCLUDE_NEXT[excluded[key]] ?: "前回の結果"}のため除外"
+                key in recent -> "${recentLabel(recent.getValue(key))}のため除外"
                 key !in historyKeys && c.sheetStatus in com.dendentel.app.data.CallResult.EXCLUDE_NEXT ->
                     "${com.dendentel.app.data.CallResult.EXCLUDE_NEXT[c.sheetStatus]}（取り込んだステータス）のため除外"
                 !seen.add(key) -> "重複番号のため除外"

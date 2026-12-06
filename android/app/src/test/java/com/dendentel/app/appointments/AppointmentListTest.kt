@@ -111,4 +111,17 @@ class AppointmentListTest {
         val e = AppointmentList.build(contacts, listOf(ev(5, "09000000001", CallResult.APPOINTMENT))).first { it.name == "山田テスト" }
         assertEquals(2, AppointmentList.callCounter(calls)(e))
     }
+
+    @Test
+    fun profileCarriesOverBySameNumberFromPreviousList() {
+        val e = AppointmentList.Entry("c:200", 200, "山田", "", listOf("090-1111-2222"), emptyList(), CallResult.APPOINTMENT, null)
+        val old = CustomerProfile(key = "c:100", contactId = 100, number = "09011112222", salesRep = "佐藤", updatedAt = 5)
+        val other = CustomerProfile(key = "c:300", contactId = 300, number = "09099998888", salesRep = "鈴木", updatedAt = 9)
+        val p = AppointmentList.profileFor(e, listOf(old, other).associateBy { it.key })
+        assertEquals("佐藤", p?.salesRep)
+        assertEquals("c:200", p?.key)
+        val own = CustomerProfile(key = "c:200", contactId = 200, number = "09011112222", salesRep = "高橋", updatedAt = 1)
+        assertEquals("高橋", AppointmentList.profileFor(e, listOf(old, own).associateBy { it.key })?.salesRep)
+        assertNull(AppointmentList.profileFor(e.copy(numbers = listOf("08000000000")), mapOf(old.key to old)))
+    }
 }

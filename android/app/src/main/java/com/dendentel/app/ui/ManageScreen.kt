@@ -375,6 +375,9 @@ private fun SettingsSection(container: AppContainer) {
     SectionTitle("自動発信の条件（暫定値・未承認 AP-06）")
     NumberField("発信間隔（秒）", settings.intervalSec) { v -> container.settings.update { it.copy(intervalSec = v) } }
     NumberField("SMS の日次上限（件）", settings.dailySmsLimit) { v -> container.settings.update { it.copy(dailySmsLimit = v) } }
+    // 前のリストも含めて、直近に連絡した番号を飛ばす（2026-12-05 ユーザー要望 D-029）
+    NumberField("直近この日数に連絡した人を飛ばす（日・0 で飛ばさない）", settings.skipRecentDays) { v -> container.settings.update { it.copy(skipRecentDays = v) } }
+    Text("前に一括登録したリストで電話した人も、電話番号で照合して飛ばします（テストモードの記録は数えません）。", style = MaterialTheme.typography.bodySmall)
     Text("発信の時間帯と 1 日の発信上限はありません（D-014）。止めたいときは自動発信の「停止」を押してください。SMS の上限 0 は「送らない」になります。再発信は行いません。", style = MaterialTheme.typography.bodySmall)
 
     PermissionsSection(container, refreshKey, refresh, request)

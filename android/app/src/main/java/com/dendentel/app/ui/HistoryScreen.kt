@@ -42,6 +42,7 @@ import com.dendentel.app.data.CallEvent
 import com.dendentel.app.data.ensureAppointment
 import com.dendentel.app.data.CallMethod
 import com.dendentel.app.data.CallResult
+import com.dendentel.app.data.MessageEvent
 import com.dendentel.app.data.MessageMethod
 import com.dendentel.app.data.MessageStatus
 import com.dendentel.app.export.CsvExporter
@@ -78,6 +79,8 @@ fun HistoryScreen(container: AppContainer) {
     var editing by remember { mutableStateOf<CallEvent?>(null) }
     // 履歴で人をタップしたとき、その人の架電履歴を開く（2026-12-02 ユーザー要望）
     var person by remember { mutableStateOf<CallEvent?>(null) }
+    // 履歴のメッセージで人をタップしたとき、その人に送ったメッセージを 1 回ずつ出す（2026-12-05 ユーザー要望 D-028）
+    var messagePerson by remember { mutableStateOf<MessageEvent?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     // 履歴に出すグループ名：自動発信で選んだグループ（今の名前。削除済みなら発信時の名前）。
     // それ以外の発信は、その連絡先が入っているグループ。
@@ -93,8 +96,11 @@ fun HistoryScreen(container: AppContainer) {
             ?: e.contactId?.let { contactGroups[it] }?.takeIf { it.isNotEmpty() }?.joinToString("・")
 
     val p = person
+    val mp = messagePerson
     if (p != null) {
         PersonCallHistory(container, p, ::groupLabel, onEdit = { editing = it }, onBack = { person = null })
+    } else if (mp != null) {
+        PersonMessageHistory(container, mp, onBack = { messagePerson = null })
     } else Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             SectionTitle("書き出し（日本時間）")
@@ -179,36 +185,13 @@ fun HistoryScreen(container: AppContainer) {
             if (msgs.isEmpty()) Text("記録はまだありません。", Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxSize()) {
                 items(msgs, key = { it.id }) { m ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { messagePerson = m }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("msg_row_${m.id}")) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            when (m.actualMethod) {
-                                MessageMethod.SMS -> Badge("SMS", SmsColor)
-                                MessageMethod.TEST -> Badge(
-                                    when (m.plannedMethod) {
-                                        MessageMethod.EMAIL -> "メール（テスト）"
-                                        MessageMethod.MMS -> "MMS（テスト）"
-                                        else -> "テスト"
-                                    },
-                                    TestColor,
-                                )
-                                MessageMethod.EMAIL -> Badge("メール", SmsColor)
-                                MessageMethod.MMS -> Badge("MMS", SmsColor)
-                                else -> Badge("不明", UnknownColor)
-                            }
-                            Text(fmt(m.createdAt), style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                when (m.status) {
-                                    MessageStatus.SENT -> "送信成功（配信・既読は未確認）"
-                                    MessageStatus.FAILED -> "送信失敗 ${m.errorCode ?: ""}"
-                                    MessageStatus.TEST -> "未送信（テスト）"
-                                    MessageStatus.OPENED -> if (m.actualMethod == MessageMethod.MMS) "メッセージアプリで作成（送信はメッセージアプリで・送信の成否は不明）" else "メールアプリで作成（送信はメールアプリで・送信の成否は不明）"
-                                    else -> "結果不明"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            MessageBadgeAndStatus(m)
                         }
                         Text("${m.contactName}  ${m.number}", style = MaterialTheme.typography.bodyMedium)
                         Text(m.body, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                        Text("タップでこの人に送ったメッセージの一覧", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     HorizontalDivider()
                 }
@@ -350,5 +333,37 @@ private suspend fun writeText(context: Context, uri: Uri, content: String): Bool
         context.contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray(Charsets.UTF_8)) } != null
     } catch (e: Exception) {
         false
+    }
+}
+
+/** メッセージの種類のバッジ・日時・送信の結果（履歴の一覧と、相手ごとのメッセージ履歴で共通）。 */
+@Composable
+internal fun MessageBadgeAndStatus(m: MessageEvent, time: String = fmt(m.createdAt)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (m.actualMethod) {
+            MessageMethod.SMS -> Badge("SMS", SmsColor)
+            MessageMethod.TEST -> Badge(
+                when (m.plannedMethod) {
+                    MessageMethod.EMAIL -> "メール（テスト）"
+                    MessageMethod.MMS -> "MMS（テスト）"
+                    else -> "テスト"
+                },
+                TestColor,
+            )
+            MessageMethod.EMAIL -> Badge("メール", SmsColor)
+            MessageMethod.MMS -> Badge("MMS", SmsColor)
+            else -> Badge("不明", UnknownColor)
+        }
+        Text(time, style = MaterialTheme.typography.bodySmall)
+        Text(
+            when (m.status) {
+                MessageStatus.SENT -> "送信成功（配信・既読は未確認）"
+                MessageStatus.FAILED -> "送信失敗 ${m.errorCode ?: ""}"
+                MessageStatus.TEST -> "未送信（テスト）"
+                MessageStatus.OPENED -> if (m.actualMethod == MessageMethod.MMS) "メッセージアプリで作成（送信はメッセージアプリで・送信の成否は不明）" else "メールアプリで作成（送信はメールアプリで・送信の成否は不明）"
+                else -> "結果不明"
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }

@@ -55,6 +55,11 @@ object SheetExporter {
         /** その人への記録（順不同）。 */
         val events: List<CallEvent>,
         val smsSent: Boolean = false,
+        /**
+         * events のうち、前のリスト（別の連絡先・消した一括登録）で同じ番号に電話した記録の id（D-029）。
+         * 架電回数：シートに数が入っていれば、前のリストの分はもう数えてあるとみなして足さない（二重に数えない）。空欄なら全部数える。
+         */
+        val previousIds: Set<Long> = emptySet(),
     )
 
     /** 出力のセル。bool が null でなければ TRUE/FALSE（チェックボックス）として書く。 */
@@ -143,8 +148,8 @@ object SheetExporter {
                     out[i] = OutCell(fmt(latest.startedAt, if (withTime) dateTime else dateOnly))
                 }
                 Field.CALL_COUNT -> if (dialed.isNotEmpty()) {
-                    val base = orig.trim().toIntOrNull() ?: 0
-                    out[i] = OutCell((base + dialed.size).toString())
+                    val base = orig.trim().toIntOrNull()
+                    out[i] = OutCell(if (base == null) dialed.size.toString() else (base + dialed.count { it.id !in p.previousIds }).toString())
                 }
                 Field.MEMO -> {
                     val adds = real.filter { it.memo.isNotBlank() }

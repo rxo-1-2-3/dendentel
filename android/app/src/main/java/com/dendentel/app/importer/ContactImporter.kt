@@ -49,6 +49,7 @@ class ContactImporter(
     private val audit: AuditLogger,
 ) {
     private val resolver: ContentResolver get() = context.contentResolver
+    private val customerIds = com.dendentel.app.customers.CustomerIdStore(db)
 
     fun hasPermission() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -114,6 +115,8 @@ class ContactImporter(
         val error: String? = null,
         val notLocal: Int = 0,
         val groups: Int = 0,
+        /** 新しく顧客ID を振った電話番号の数（D-030）。 */
+        val newCustomerIds: Int = 0,
     )
 
     /** 端末内（ローカル）の保存先。Android 11 以降は機種ごとの「端末内」アカウント（多くは null）を使う。 */
@@ -190,9 +193,16 @@ class ContactImporter(
         }
         val target = com.dendentel.app.export.SheetExporter.majority(people.map { layouts[it.layoutId] })
         val ids = people.map { AppContacts.contactId(it.id) }
-        val events = ids.chunked(500).flatMap { db.calls().byContacts(it) }.groupBy { it.contactId }
+        val ownEvents = ids.chunked(500).flatMap { db.calls().byContacts(it) }.groupBy { it.contactId }
+        // 前のリスト（消した一括登録を含む）で同じ番号に電話した記録もつなぐ：最終架電・架電回数・ステータスに反映（2026-12-05 ユーザー要望 D-029）
+        val byNumber = db.calls().allOutgoing().groupBy { com.dendentel.app.automation.CallHistoryIndex.key(it.number) }
         val sms = ids.chunked(500).flatMap { db.messages().smsSentContacts(it) }.toSet()
         val phones = people.map { a -> a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() } }
+        val events = people.indices.associate { n ->
+            val id = ids[n]
+            id to (ownEvents[id].orEmpty() + phones[n].flatMap { byNumber[com.dendentel.app.automation.CallHistoryIndex.key(it)].orEmpty() })
+                .distinctBy { it.id }.sortedBy { it.startedAt }
+        }
         val list = people.mapIndexed { n, a ->
             val id = AppContacts.contactId(a.id)
             val own = layouts[a.layoutId]
@@ -206,7 +216,9 @@ class ContactImporter(
                     statusCode = a.sheetStatus, extras = com.dendentel.app.data.Packed.unpairs(a.extras),
                 ),
             )
-            com.dendentel.app.export.SheetExporter.Person(layout, row, events[id].orEmpty(), smsSent = id in sms)
+            val evs = events[id].orEmpty()
+            val ownIds = ownEvents[id].orEmpty().map { it.id }.toSet()
+            com.dendentel.app.export.SheetExporter.Person(layout, row, evs, smsSent = id in sms, previousIds = evs.map { it.id }.filter { it !in ownIds }.toSet())
         }
         return BatchSheet(target, list, phones)
     }
@@ -488,6 +500,17 @@ class ContactImporter(
             lastError = e
             error = "登録の途中でエラーが起きたため中断しました（${describe(e)}）。登録できた分は「これまでの一括登録」から取り消せます。"
         }
+        // 顧客ID（D-030）：電話番号ごとに振る。前のリストと同じ番号なら同じ顧客ID。失敗しても登録自体は成功扱い。
+        var newCustomerIds = 0
+        if (created > 0) {
+            newCustomerIds = try {
+                customerIds.ensure(rows.map { it.contact.phones })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                0
+            }
+        }
         // 4) 登録できた分を、登録した順に 100 件ずつのグループに分ける（D-015）。失敗しても登録自体は成功扱い。
         var groups = 0
         if (created > 0) {
@@ -512,7 +535,7 @@ class ContactImporter(
                 (if (notLocal > 0) "・端末内以外 $notLocal 件" else "") +
                 (lastError?.let { "・エラー種別 ${it.javaClass.simpleName}" } ?: ""),
         )
-        Result(batchId, created, failed, error, notLocal, groups)
+        Result(batchId, created, failed, error, notLocal, groups, newCustomerIds)
     }
 
     /** 複数の連絡先を 1 回の applyBatch で端末内に登録し、それぞれの raw contact ID を返す。 */

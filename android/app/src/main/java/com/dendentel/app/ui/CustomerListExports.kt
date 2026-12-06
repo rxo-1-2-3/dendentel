@@ -22,12 +22,13 @@ suspend fun customerListTable(container: AppContainer, kind: CustomerList): Tabl
     val contacts = (container.contacts.state.value as? ContactsStore.State.Loaded)?.contacts.orEmpty()
     val latest = container.db.calls().observeLatestResults().first()
     val calls = container.db.calls().allRealCalls()
+    val customerIds = container.db.customerIds().all().associate { it.numberKey to it.customerNo }
     val profiles = if (kind == CustomerList.APPOINTMENT) container.db.customerProfiles().all().associateBy { it.key } else emptyMap()
     return withContext(Dispatchers.Default) {
         val ordered = ContactOrder.sort(contacts, container.settings.current.sortByName)
         val entries = AppointmentList.build(ordered, latest, kind.statuses)
         val counter = AppointmentList.callCounter(calls)
-        if (kind == CustomerList.APPOINTMENT) AppointmentList.table(entries, profiles, callCount = counter)
-        else AppointmentList.statusTable(kind.label, entries, callCount = counter)
+        if (kind == CustomerList.APPOINTMENT) AppointmentList.table(entries, profiles, customerIds = customerIds, callCount = counter)
+        else AppointmentList.statusTable(kind.label, entries, customerIds = customerIds, callCount = counter)
     }
 }

@@ -18,6 +18,7 @@ object PersonHistory {
         val notInService: Int = 0,
         val notInterested: Int = 0,
         val quitStock: Int = 0,
+        val noFunds: Int = 0,
         val lastAt: Long?,
     )
 
@@ -30,6 +31,7 @@ object PersonHistory {
         notInService = events.count { it.result == CallResult.NOT_IN_SERVICE },
         notInterested = events.count { it.result == CallResult.NOT_INTERESTED },
         quitStock = events.count { it.result == CallResult.QUIT_STOCK },
+        noFunds = events.count { it.result == CallResult.NO_FUNDS },
         lastAt = events.maxOfOrNull { it.startedAt },
     )
 

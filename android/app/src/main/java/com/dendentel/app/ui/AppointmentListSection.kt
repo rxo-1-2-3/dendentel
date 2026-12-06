@@ -93,7 +93,7 @@ fun AppointmentListSection(container: AppContainer) {
         Text("まだいません。通話の結果で「アポ成立」を選ぶと、ここに載ります。", Modifier.padding(vertical = 12.dp))
     }
     entries.forEach { e ->
-        val p = profileMap[e.key]
+        val p = AppointmentList.profileFor(e, profileMap)
         Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selected = e.key }.testTag("appt_entry")) {
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -126,6 +126,7 @@ private fun CustomerDetail(container: AppContainer, e: AppointmentList.Entry, on
     var info by remember(e.key) { mutableStateOf<String?>(null) }
     LaunchedEffect(e.key) {
         val stored = container.db.customerProfiles().get(e.key)
+            ?: AppointmentList.profileFor(e, container.db.customerProfiles().all().associateBy { it.key }) // 同じ番号の前の詳細を引き継ぐ（D-029）
         // 初めて開いたときは、取り込んだシートの項目（担当営業・他社利用・余力 など）を最初の値にする
         p = stored ?: AppointmentList.initialProfile(e)
         saved = p
@@ -151,6 +152,10 @@ private fun CustomerDetail(container: AppContainer, e: AppointmentList.Entry, on
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Badge(SheetStatus.label(e.status), SmsColor)
             Text(e.name, style = MaterialTheme.typography.headlineSmall)
+            val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
+            com.dendentel.app.customers.CustomerIds.label(customerMap, e.numbers)?.let {
+                Text("顧客ID：$it", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("appointment_customer_id"))
+            }
         }
         if (e.company.isNotBlank()) Text(e.company)
         LabeledLine("電話番号", e.numbers.joinToString("  ").ifBlank { "なし" })
