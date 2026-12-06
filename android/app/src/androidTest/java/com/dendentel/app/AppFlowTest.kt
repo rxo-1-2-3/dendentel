@@ -189,7 +189,7 @@ class AppFlowTest {
         screenshot("07_auto_result")
         compose.onNodeWithTag("result_APPOINTMENT").performScrollTo().performClick()
         compose.onNodeWithTag("auto_next").performScrollTo().performClick() // 対象 1 件なので「結果を記録して終了」
-        waitText("前回の自動発信は完了しました")
+        waitText("リストの最後まで電話しました", substring = true) // v0.9.2 で表示を変更（D-029）
         screenshot("08_auto_finished")
 
         // 5. 記録の確認：発信は全てテスト（未発信）
@@ -305,9 +305,10 @@ class AppFlowTest {
         waitTag("review_list")
         compose.onNodeWithTag("review_search").performTextInput("TestHanako")
         waitTag("review_select_all")
-        compose.onNodeWithTag("review_select_all").performClick()
+        // キーボードが出ると画面がその上までに縮む（D-030）ので、ボタンを見える位置までスクロールしてから押す
+        compose.onNodeWithTag("review_select_all").performScrollTo().performClick()
         screenshot("15_consent_review")
-        compose.onNodeWithTag("review_allow").performClick()
+        compose.onNodeWithTag("review_allow").performScrollTo().performClick()
         compose.onNodeWithText("連絡許可にする").performClick()
         waitText("件を連絡許可にしました", substring = true)
         runBlocking {
