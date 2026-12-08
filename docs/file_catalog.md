@@ -31,3 +31,16 @@
 | infra/compose.yaml | 開発環境のコンテナ構成 |
 | .github/workflows/ci.yml | 自動テスト・ビルド |
 ファイル一覧は上のツリーと対応。生成物、追加ライブラリ、テスト詳細、正式パッケージ名は実装後に確定。local.properties、実際の.env、署名鍵、トークンは公開・コミット禁止。
+
+## 番号スクリーニング（F23 第 1 段階・2026-12-09 D-032）
+
+| ファイル | 責務 |
+|---|---|
+| `android/app/src/main/java/com/dendentel/app/screening/NumberPlan.kt` | 国内番号計画による種別・桁数・構成の判定（Android 非依存） |
+| `android/app/src/main/java/com/dendentel/app/screening/BandMaster.kt` | 番号帯マスターの読み取りと検索（Android 非依存） |
+| `android/app/src/main/java/com/dendentel/app/screening/NumberBands.kt` | assets からのマスター読み込み（Android 依存・1 回だけ） |
+| `android/app/src/main/assets/number_bands.tsv` | 番号帯マスター（自動生成・総務省の公開データ・CC BY） |
+| `android/app/src/main/java/com/dendentel/app/ui/NumberScreeningSection.kt` | 管理 → 設定 →「電話番号の判定」 |
+| `tools/fetch_number_bands.sh` | 総務省の Excel をダウンロードする |
+| `tools/build_number_bands.py` | Excel から `number_bands.tsv` を作る |
+| `android/app/src/test/java/com/dendentel/app/screening/NumberScreenerTest.kt` | 単体テスト（架空の加入者番号のみ） |

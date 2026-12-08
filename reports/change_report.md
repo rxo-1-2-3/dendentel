@@ -1,8 +1,27 @@
 # change_report — 変更レポート
 
-更新：2026-11-29。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
+更新：2026-12-09。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
 
 ---
+
+## 2026-12-09 / ブランチ feature/number-screening-stage1（v0.9.4・D-031／D-032）
+
+**種別**：docs（調査台帳）＋ feat（番号スクリーニング 第 1 段階）
+**追加**：
+- docs/number_screening_ledger.md（HLR／MNP／NT・総務省データの調査台帳 v1.0）
+- android/app/src/main/java/com/dendentel/app/screening/（NumberPlan.kt・BandMaster.kt・NumberBands.kt）
+- android/app/src/main/java/com/dendentel/app/ui/NumberScreeningSection.kt
+- android/app/src/main/assets/number_bands.tsv（29,792 帯／29 事業者・総務省 CC BY・自動生成）
+- tools/fetch_number_bands.sh・tools/build_number_bands.py
+- android/app/src/test/java/com/dendentel/app/screening/NumberScreenerTest.kt（15 件）
+**変更**：CommunicationApp（起動時にマスター読み込み）／AutomationPolicy（screenReason を追加・既定の動作は不変）／
+ImportPlanner（番号計画との食い違いを警告）／SettingsRepository（skipMalformed・初期オフ）／
+ContactsScreen・AutoDialScreen・DialPadScreen・ImportScreen・ManageScreen（表示）／
+ImportPlannerTest（架空番号 090-0000-… に新しい警告が出るため期待値を更新）／
+docs（review_findings §F・implementation_status・feature_matrix F23・file_catalog・decision_log D-031/D-032）・reports/known_issues（AP-11〜AP-16）
+**権限・通信**：**新しい権限なし・外部通信なし**（AndroidManifest.xml は変更していない）
+**テスト**：単体テスト 168 件 PASS（ローカル JDK21／AGP 8.13／SDK 36）、デバッグ APK ビルド成功。**実機・エミュレーターは未実施**（CI のエミュレーターテストに委ねる）
+**確認**：秘密情報・個人情報・実在の電話番号を含まない（加入者番号は架空。番号帯の先頭は公開データ）。local.properties は .gitignore 済み。
 
 ## 2026-11-29 / コミット c92465c（push 済み）
 

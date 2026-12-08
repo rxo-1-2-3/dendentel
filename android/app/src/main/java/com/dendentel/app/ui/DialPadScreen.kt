@@ -108,6 +108,16 @@ fun DialPadScreen(container: AppContainer, onClose: () -> Unit) {
                     color = if (match != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("dial_match"),
                 )
+                // 番号の種別と番号帯の指定事業者（F23 第 1 段階・D-032）。端末の中だけで判定し、外部へは送らない。
+                if (number.length >= 6) {
+                    Text(
+                        com.dendentel.app.screening.NumberScreener
+                            .screen(number, com.dendentel.app.screening.NumberBands.current()).summary(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("dial_screening"),
+                    )
+                }
                 if (denied) Text("この連絡先は拒否・連絡停止に設定されています", color = WarnColor, style = MaterialTheme.typography.bodySmall)
                 info?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
                 TextButton(onClick = {

@@ -76,7 +76,10 @@ class ImportPlannerTest {
     fun stripsExportApostropheAndSplitsMultipleNumbers() {
         val (p, w) = ImportPlanner.cleanPhones(Cell("'+81 90 0000 0001 / 03-0000-0002"))
         assertEquals(listOf("09000000001", "0300000002"), p)  // 自動クレンジング（D-024）
-        assertTrue(w.isEmpty())
+        // 090-0000-… は番号計画では使われない構成（C コードが 0）。テスト・見本で使う架空の番号はこれを選んでいるため、
+        // 番号スクリーニング（F23 第 1 段階・D-032）はこの 1 件だけ注意を出す。
+        assertEquals(w.toString(), 1, w.size)
+        assertTrue(w.single().contains("使われない番号"))
     }
 
     @Test
