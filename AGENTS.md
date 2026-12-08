@@ -81,6 +81,7 @@ AI は格上げを提案はできるが、独断で実施しない。
 | error_catalog.md | 想定エラーコード（独自設計案） |
 | test_plan.md | POC・試験台帳（全未実施） |
 | fact_check.md / review_findings.md | 技術検証・矛盾/不足の分析と出典 |
+| number_screening_ledger.md | 電話番号スクリーニング（HLR/MNP/NT・総務省番号指定データ）の調査台帳。F23 候補・未承認 |
 | master_ledger.md | 機能×ファイル×権限×API×エラー×試験の一元台帳 |
 | tech_verification_plan.md | 技術検証ゲートと開発ロードマップ |
 | development_roadmap.md | 開発工程 |
