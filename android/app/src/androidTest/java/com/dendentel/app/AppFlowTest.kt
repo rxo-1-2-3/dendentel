@@ -125,8 +125,30 @@ class AppFlowTest {
     private fun scrollPersonToResult(name: String, text: String) {
         val n = runBlocking { container.db.calls().observeRecent(300).first().count { it.contactName == name } }
         waitText("架電履歴（$n 件）")
-        compose.onNodeWithTag("person_history").performScrollToNode(hasText(text))
+        scrollListTo("person_history", hasText(text))
         waitText(text)
+    }
+
+    /**
+     * 一覧（LazyColumn）の中の、まだ画面に出ていない項目までスクロールする。
+     * 一覧のデータを読み終わる前は項目が見つからないので、見つかるまで少し待ってやり直す（最大 30 秒）。
+     */
+    private fun scrollListTo(listTag: String, matcher: androidx.compose.ui.test.SemanticsMatcher) {
+        waitTag(listTag)
+        val deadline = System.currentTimeMillis() + 30_000
+        while (true) {
+            try {
+                compose.onNodeWithTag(listTag).performScrollToNode(matcher)
+                return
+            } catch (e: AssertionError) {
+                if (System.currentTimeMillis() > deadline) {
+                    runCatching { screenshot("fail_scroll_" + listTag) }
+                    throw AssertionError("一覧 $listTag の中に ${matcher.description} が見つからない", e)
+                }
+                Thread.sleep(300)
+                compose.waitForIdle()
+            }
+        }
     }
 
     /** 管理のタブは横にスクロールする並び（6 個）。画面の外のタブはタップが届かないため、見える位置まで送ってから押す。 */
@@ -219,12 +241,14 @@ class AppFlowTest {
 
         // 6. 履歴・未対応機能の表示
         compose.onNodeWithTag("tab_HISTORY").performClick()
+        // v0.9.12 から書き出し・ボックスも一覧と一緒にスクロールする。小さい画面では行が下に隠れるので、行までスクロールしてから確かめる（D-040）
+        scrollListTo("history_list", hasTestTag("call_row_TestTaro"))
         waitText("TestTaro", substring = true)
         screenshot("09_history")
         // 人（名前）をタップすると「この人に電話をかける」と架電履歴などのメニューが出る（D-039）。
         // メニューの「この人の架電履歴を見る」で、その人の架電履歴（日時・結果・メモ）が開く
         // v0.9.12 から書き出し・ボックスも一覧と一緒にスクロールするので、行を画面に出してから押す（D-040）
-        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("call_row_TestTaro"))
+        scrollListTo("history_list", hasTestTag("call_row_TestTaro"))
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("call_person_dialog")
         waitText("テスト記録（発信しません）")
@@ -239,7 +263,7 @@ class AppFlowTest {
         waitTag("history_appointments")
         // メニューの「この人に電話をかける」：テストモードなので発信せず、テストの記録が 1 件増えるだけ
         val before = runBlocking { container.db.calls().observeRecent(100).first().size }
-        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("call_row_TestTaro"))
+        scrollListTo("history_list", hasTestTag("call_row_TestTaro"))
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("call_person_call")
         compose.onNodeWithTag("call_person_call").performClick()
@@ -286,12 +310,12 @@ class AppFlowTest {
                 Regex("再度TEL（[1-9]").containsMatchIn(t)
             }
         }
-        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("history_callbacks"))
+        scrollListTo("history_list", hasTestTag("history_callbacks"))
         compose.onNodeWithTag("history_callbacks").performClick()
-        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("callback_row_TestHanako"))
+        scrollListTo("history_list", hasTestTag("callback_row_TestHanako"))
         waitText("メモ：夕方にかけ直す")
         screenshot("09f_callbacks")
-        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("callback_call_TestHanako"))
+        scrollListTo("history_list", hasTestTag("callback_call_TestHanako"))
         compose.onNodeWithTag("callback_call_TestHanako").performClick()
         waitTag("call_person_dialog")
         waitText("テスト記録（発信しません）")
