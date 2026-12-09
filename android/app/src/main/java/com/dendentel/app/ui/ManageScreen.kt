@@ -118,7 +118,7 @@ private fun GroupsSection(container: AppContainer) {
     }
     Text("メンバーは「電話帳」タブの連絡先詳細で設定します。", style = MaterialTheme.typography.bodySmall)
     // グループが多い（一括登録の 100 件ずつ等）ときは、各グループの操作を畳んでおく（2026-12-02 実機報告）
-    val memberCount = members.groupingBy { it.groupId }.eachCount()
+    val memberCount = remember(members) { members.groupingBy { it.groupId }.eachCount() }
     val collapseByDefault = groups.size > 10
     if (collapseByDefault) Text("グループ名をタップすると、連絡許可・テンプレートの設定が開きます。", style = MaterialTheme.typography.bodySmall)
     groups.forEach { g ->

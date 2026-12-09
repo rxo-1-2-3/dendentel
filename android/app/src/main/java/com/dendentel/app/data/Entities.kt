@@ -387,7 +387,15 @@ object Packed {
     private fun clean(s: String) = s.replace(ITEM.toString(), " ").replace(KV.toString(), " ")
     fun list(items: List<String>): String = items.joinToString(ITEM.toString()) { clean(it) }
     fun unlist(s: String): List<String> = if (s.isEmpty()) emptyList() else s.split(ITEM)
-    fun pairs(items: List<Pair<String, String>>): String = list(items.map { clean(it.first) + KV + clean(it.second) })
+    /**
+     * 見出しと値の組を 1 つの文字列にする。
+     * v0.7.7〜v0.9.9 は区切り（KV）まで [list] の掃除で空白に変えてしまい、読み戻せなかった（追加の項目が画面に出なかった）。
+     * 2026-12-09 に修正し、保存済みの分は元の行から作り直す（[com.dendentel.app.importer.ContactImporter.repairExtras]・D-038）。
+     */
+    fun pairs(items: List<Pair<String, String>>): String = items.joinToString(ITEM.toString()) { clean(it.first) + KV + clean(it.second) }
+
+    /** 組の区切りを含むか（含まない空でない文字列は、v0.9.9 までの読み戻せない形）。 */
+    fun hasPairSeparator(s: String): Boolean = s.indexOf(KV) >= 0
     fun unpairs(s: String): List<Pair<String, String>> = unlist(s).mapNotNull { e ->
         val i = e.indexOf(KV)
         if (i < 0) null else e.substring(0, i) to e.substring(i + 1)

@@ -28,11 +28,12 @@ class ImportBatcherTest {
     }
 
     @Test
-    fun over5000RowsIsReportedAsTruncated() {
+    fun over5000RowsIsNoLongerTruncated() {
+        // 2026-12-09 ユーザー指示で上限を 5,000 → 100,000 件に引き上げ（D-038）。上限を超えたときは LargeImportTest で確かめる
         val table = CsvReader.parse(bulkCsv(5001), ImportPlanner.MAX_ROWS + 2)
         val plan = ImportPlanner.plan(table, emptySet(), emptySet())
-        assertTrue(plan.truncated)
-        assertEquals(5000, plan.rows.size)
+        assertFalse(plan.truncated)
+        assertEquals(5001, plan.rows.size)
     }
 
     @Test

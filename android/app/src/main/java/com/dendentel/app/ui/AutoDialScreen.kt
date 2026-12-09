@@ -179,7 +179,7 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
     }
     // グループはドロップダウンで選ぶ（50 個などに増えても画面を占領しない・2026-12-02 実機報告）
     if (groups.isNotEmpty()) {
-        val memberCount = members.groupingBy { it.groupId }.eachCount()
+        val memberCount = remember(members) { members.groupingBy { it.groupId }.eachCount() }
         val picked = groups.firstOrNull { it.id == source }
         PickerDropdown(
             label = picked?.let { "${it.name}（${memberCount[it.id] ?: 0}）" } ?: "グループから選ぶ（${groups.size} 個）",
@@ -193,21 +193,24 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
 
     val loadedContacts = (contactsState as? com.dendentel.app.contacts.ContactsStore.State.Loaded)?.contacts.orEmpty()
     val allContacts = remember(loadedContacts, settings.sortByName) { com.dendentel.app.contacts.ContactOrder.sort(loadedContacts, settings.sortByName) }
-    val metaMap = metas.associateBy { it.contactId }
-    val sourceContacts = when (source) {
-        ALL_ALLOWED -> allContacts
-        FAVORITES -> allContacts.filter { metaMap[it.id]?.favorite == true }
-        else -> {
-            val ids = members.filter { it.groupId == source }.map { it.contactId }.toSet()
-            allContacts.filter { it.id in ids }
+    // 10 万件でも画面を更新するたびに作り直さないよう、元が変わったときだけ作る（D-038）
+    val metaMap = remember(metas) { metas.associateBy { it.contactId } }
+    val candidates = remember(allContacts, metaMap, members, source) {
+        val sourceContacts = when (source) {
+            ALL_ALLOWED -> allContacts
+            FAVORITES -> allContacts.filter { metaMap[it.id]?.favorite == true }
+            else -> {
+                val ids = members.filter { it.groupId == source }.map { it.contactId }.toSet()
+                allContacts.filter { it.id in ids }
+            }
         }
-    }
-    val candidates = sourceContacts.flatMap { c ->
-        c.phoneNumbers.take(1).map { n ->
-            AutomationPolicy.Candidate(
-                c.id, c.displayName, c.company, n, metaMap[c.id]?.consent ?: com.dendentel.app.data.Consent.UNKNOWN,
-                email = c.emails.firstOrNull().orEmpty(), sheetStatus = c.sheetStatus, info = com.dendentel.app.contacts.AppContacts.summary(c),
-            )
+        sourceContacts.flatMap { c ->
+            c.phoneNumbers.take(1).map { n ->
+                AutomationPolicy.Candidate(
+                    c.id, c.displayName, c.company, n, metaMap[c.id]?.consent ?: com.dendentel.app.data.Consent.UNKNOWN,
+                    email = c.emails.firstOrNull().orEmpty(), sheetStatus = c.sheetStatus, info = com.dendentel.app.contacts.AppContacts.summary(c),
+                )
+            }
         }
     }
     // 最後の結果が「現使」「興味なし」「株やめた」の番号は対象外（2026-12-02・12-03 ユーザー要望）
@@ -224,17 +227,19 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
     val lastByNumber = remember(latestResults) { com.dendentel.app.automation.CallHistoryIndex.lastByNumber(latestResults) }
     // 番号スクリーニング（F23 第 1 段階・D-032）。設定がオンのときだけ、桁数・構成が番号計画に合わない番号を対象外にする。
     val bands = remember { com.dendentel.app.screening.NumberBands.current() }
-    val built = AutomationPolicy.buildTargets(
-        candidates, excluded, historyKeys, recent,
-        recentLabel = { at -> "直近 ${settings.skipRecentDays} 日以内に連絡済み（${com.dendentel.app.automation.CallHistoryIndex.shortDate(at, DayRange.JST)}）" },
-        screenReason = if (settings.skipMalformed) {
-            { n -> com.dendentel.app.screening.NumberScreener.excludeReason(n, bands) }
-        } else null,
-    )
+    val built = remember(candidates, excluded, historyKeys, recent, settings.skipRecentDays, settings.skipMalformed, bands) {
+        AutomationPolicy.buildTargets(
+            candidates, excluded, historyKeys, recent,
+            recentLabel = { at -> "直近 ${settings.skipRecentDays} 日以内に連絡済み（${com.dendentel.app.automation.CallHistoryIndex.shortDate(at, DayRange.JST)}）" },
+            screenReason = if (settings.skipMalformed) {
+                { n -> com.dendentel.app.screening.NumberScreener.excludeReason(n, bands) }
+            } else null,
+        )
+    }
     val lastLabelOf: (AutomationPolicy.Target) -> String? = { t ->
         lastByNumber[com.dendentel.app.automation.CallHistoryIndex.key(t.number)]?.let { com.dendentel.app.automation.CallHistoryIndex.label(it, DayRange.JST) }
     }
-    val included = built.filter { it.included }
+    val included = remember(built) { built.filter { it.included } }
     // 発信の時間帯・1 日の上限は設けない（D-014）
     val targets = included
 

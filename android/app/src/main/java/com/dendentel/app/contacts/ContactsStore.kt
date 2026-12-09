@@ -20,7 +20,10 @@ class ContactsStore(
     sealed interface State {
         data object NotLoaded : State
         data object Loading : State
-        data class Loaded(val contacts: List<Contact>) : State
+        data class Loaded(val contacts: List<Contact>) : State {
+            /** ID → 連絡先（10 万件でも 1 件ずつ探さないよう、初めて使うときに 1 回だけ作る・D-038）。 */
+            val byId: Map<Long, Contact> by lazy { contacts.associateBy { it.id } }
+        }
         data object Failed : State
     }
 
@@ -30,6 +33,9 @@ class ContactsStore(
 
     val contacts: List<Contact>
         get() = (state.value as? State.Loaded)?.contacts.orEmpty()
+
+    /** ID で 1 件探す（読み込み済みのときだけ）。 */
+    fun find(id: Long?): Contact? = id?.let { (state.value as? State.Loaded)?.byId?.get(it) }
 
     /**
      * 連絡先を読み直す。

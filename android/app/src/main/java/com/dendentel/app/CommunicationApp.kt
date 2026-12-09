@@ -24,7 +24,8 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val db = AppDatabase.create(appContext, inMemoryDb)
     val settings = SettingsRepository(appContext)
     val contacts = ContactsStore(ContactsRepository(appContext.contentResolver)) {
-        db.appContacts().all().map(com.dendentel.app.contacts.AppContacts::toContact)
+        // 元の行（rawRow）は一覧に要らないので読まない（10 万件でもメモリを節約・D-038）
+        db.appContacts().allSlim().map(com.dendentel.app.contacts.AppContacts::toContact)
     }
     val lines = LineRepository(appContext, showNumbers = { settings.current.features.phoneNumbers })
     val callMonitor = CallStateMonitor(appContext)
@@ -58,6 +59,10 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
         scope.launch(Dispatchers.IO) { runCatching { scheduler.refresh() } }
         // 前から入っているリスト・電話した記録の番号にも顧客ID を振る（すでにある番号は変えない）
         scope.launch(Dispatchers.IO) { runCatching { customerIds.backfill() } }
+        // v0.9.9 までに保存した「追加の項目」を作り直す（読み戻せない形で保存されていた不具合の修復・D-038）。直したら一覧を読み直す
+        scope.launch(Dispatchers.IO) {
+            runCatching { if (importer.repairExtras() > 0 && contacts.state.value is ContactsStore.State.Loaded) contacts.refresh() }
+        }
     }
 }
 

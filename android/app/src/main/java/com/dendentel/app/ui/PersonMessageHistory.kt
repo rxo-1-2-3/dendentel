@@ -39,7 +39,7 @@ fun PersonMessageHistory(container: AppContainer, person: MessageEvent, onBack: 
     BackHandler { onBack() }
     val all by remember { container.db.messages().observeRecent(5000) }.collectAsState(initial = emptyList())
     val entries = remember(all, person) { PersonMessages.of(all, person) }
-    val contact = person.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id } }
+    val contact = container.contacts.find(person.contactId)
 
     LazyColumn(Modifier.fillMaxSize().testTag("person_messages")) {
         item(key = "header") {

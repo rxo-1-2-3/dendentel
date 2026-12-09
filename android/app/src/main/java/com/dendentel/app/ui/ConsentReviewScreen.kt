@@ -61,11 +61,12 @@ fun ConsentReviewScreen(container: AppContainer, onClose: () -> Unit) {
     LaunchedEffect(Unit) { if (state !is ContactsStore.State.Loaded) container.contacts.refresh() }
 
     val contacts = (state as? ContactsStore.State.Loaded)?.contacts.orEmpty()
-    val metaMap = metas.associateBy { it.contactId }
-    val inGroup = groupFilter?.let { g -> members.filter { it.groupId == g }.map { it.contactId }.toSet() }
-    val all = ConsentReview.candidates(contacts, metaMap)
-    val shown = ConsentReview.candidates(contacts, metaMap, query, inGroup)
-    val allIds = all.map { it.id }.toSet()
+    // 10 万件でも画面を更新するたびに作り直さないよう、元が変わったときだけ作る（D-038）
+    val metaMap = remember(metas) { metas.associateBy { it.contactId } }
+    val inGroup = remember(groupFilter, members) { groupFilter?.let { g -> members.filter { it.groupId == g }.map { it.contactId }.toSet() } }
+    val all = remember(contacts, metaMap) { ConsentReview.candidates(contacts, metaMap) }
+    val shown = remember(contacts, metaMap, query, inGroup) { ConsentReview.candidates(contacts, metaMap, query, inGroup) }
+    val allIds = remember(all) { all.map { it.id }.toSet() }
     val sel = selected intersect allIds // 許可済みになった分は選択から外す
 
     // 説明・絞り込み・ボタンも一覧と一緒にスクロールする（グループが多いと一覧が見えなくなり動かせなかった・2026-12-02 実機報告）

@@ -167,9 +167,11 @@ object SheetExporter {
     }
 
     /** CSV（UTF-8 BOM 付き・全項目をダブルクォートで囲む・改行は CRLF）。 */
-    fun csv(rows: List<List<OutCell>>): String {
-        val sb = StringBuilder(CsvExporter.BOM)
-        rows.forEach { r -> sb.append(CsvExporter.line(r.map { it.text })).append("\r\n") }
-        return sb.toString()
+    fun csv(rows: List<List<OutCell>>): String = java.io.StringWriter().also { writeCsv(rows, it) }.toString()
+
+    /** CSV を 1 行ずつ書く（10 万行でも文字列を全部作らない・D-038）。 */
+    fun writeCsv(rows: List<List<OutCell>>, w: java.io.Writer) {
+        w.write(CsvExporter.BOM)
+        rows.forEach { r -> w.write(CsvExporter.line(r.map { it.text })); w.write("\r\n") }
     }
 }
