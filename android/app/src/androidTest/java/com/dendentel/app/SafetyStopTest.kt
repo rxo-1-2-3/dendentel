@@ -82,11 +82,13 @@ class SafetyStopTest {
             val v = container.autoDial.session.value
             v?.phase == AutoDialController.Phase.AWAITING_RESULT && v.current?.name == "StopTestA"
         }
-        // 1 件目の結果を入れると、発信間隔（10 秒）を待って 2 件目に進む予定になる。待たずにすぐ停止する。
+        // 1 件目の結果を入れると、発信間隔（10 秒）を待つ状態になる。その待機中に停止する。
         container.autoDial.submitResult(com.dendentel.app.data.CallResult.NO_ANSWER, "")
+        compose.waitUntil(60_000) { container.autoDial.session.value?.phase == AutoDialController.Phase.WAITING }
         container.autoDial.stop("POC-005 の確認")
+        // 停止も別のコルーチンで動くので、止まったことを確かめてから数える
+        compose.waitUntil(30_000) { container.autoDial.session.value?.phase == AutoDialController.Phase.STOPPED }
         val afterStop = container.db.calls().observeRecent(500).first().size
-        assertEquals(AutoDialController.Phase.STOPPED, container.autoDial.session.value?.phase)
 
         // 発信間隔の 2.5 倍待っても記録が増えない＝新しい発信が起きていない
         Thread.sleep(25_000)
@@ -104,6 +106,7 @@ class SafetyStopTest {
         container.autoDial.start("停止テスト2", targets(), line = null, smsPlan = null)
         compose.waitUntil(60_000) { container.autoDial.session.value?.phase == AutoDialController.Phase.AWAITING_RESULT }
         container.autoDial.stop("POC-005 の確認")
+        compose.waitUntil(30_000) { container.autoDial.session.value?.phase == AutoDialController.Phase.STOPPED }
         val count = container.db.calls().observeRecent(500).first().size
         // 停止中に結果を入れても、次の発信は起きない
         container.autoDial.submitResult(com.dendentel.app.data.CallResult.NO_ANSWER, "")
