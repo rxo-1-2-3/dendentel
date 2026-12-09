@@ -222,9 +222,14 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
         com.dendentel.app.automation.CallHistoryIndex.recentlyContacted(lastReal, System.currentTimeMillis(), settings.skipRecentDays)
     }
     val lastByNumber = remember(latestResults) { com.dendentel.app.automation.CallHistoryIndex.lastByNumber(latestResults) }
+    // 番号スクリーニング（F23 第 1 段階・D-032）。設定がオンのときだけ、桁数・構成が番号計画に合わない番号を対象外にする。
+    val bands = remember { com.dendentel.app.screening.NumberBands.current() }
     val built = AutomationPolicy.buildTargets(
         candidates, excluded, historyKeys, recent,
         recentLabel = { at -> "直近 ${settings.skipRecentDays} 日以内に連絡済み（${com.dendentel.app.automation.CallHistoryIndex.shortDate(at, DayRange.JST)}）" },
+        screenReason = if (settings.skipMalformed) {
+            { n -> com.dendentel.app.screening.NumberScreener.excludeReason(n, bands) }
+        } else null,
     )
     val lastLabelOf: (AutomationPolicy.Target) -> String? = { t ->
         lastByNumber[com.dendentel.app.automation.CallHistoryIndex.key(t.number)]?.let { com.dendentel.app.automation.CallHistoryIndex.label(it, DayRange.JST) }
@@ -495,6 +500,14 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 s.current?.email?.takeIf { it.isNotBlank() }?.let {
                     Text("メール：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_email"))
                 }
+                // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。契約中の事業者ではない。
+                s.current?.number?.let {
+                    com.dendentel.app.screening.NumberScreener
+                        .screen(it, com.dendentel.app.screening.NumberBands.current()).summary()
+                }
+                    ?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("current_screening"))
+                    }
                 s.current?.company?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 // 取り込んだシートの項目（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など・D-024）
                 s.current?.info?.takeIf { it.isNotBlank() }?.let {

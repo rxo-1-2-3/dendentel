@@ -31,6 +31,11 @@ data class AppSettings(
     val sortByName: Boolean = false,
     /** 直近この日数以内に連絡した番号は自動発信で飛ばす（0＝飛ばさない・2026-12-05 ユーザー要望 D-029）。前のリストで電話した人も番号で照合する。 */
     val skipRecentDays: Int = 7,
+    /**
+     * 桁数・構成が国内の番号計画に合わない番号を自動発信の対象外にする（F23 第 1 段階・D-032）。
+     * 初期はオフ。判定の誤りで本当のお客さんを外さないよう、既定では画面に印を出すだけにする。
+     */
+    val skipMalformed: Boolean = false,
 )
 
 enum class ThemeMode(val label: String) {
@@ -104,6 +109,7 @@ class SettingsRepository(context: Context) {
             sheetTabs = prefs.getString("sheetTabs", null).orEmpty(),
             sortByName = prefs.getBoolean("sortByName", d.sortByName),
             skipRecentDays = prefs.getInt("skipRecentDays", d.skipRecentDays),
+            skipMalformed = prefs.getBoolean("skipMalformed", d.skipMalformed),
         )
     }
 
@@ -132,6 +138,7 @@ class SettingsRepository(context: Context) {
             .putString("sheetTabs", s.sheetTabs)
             .putBoolean("sortByName", s.sortByName)
             .putInt("skipRecentDays", s.skipRecentDays)
+            .putBoolean("skipMalformed", s.skipMalformed)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()

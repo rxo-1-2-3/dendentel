@@ -128,15 +128,22 @@ object AutomationPolicy {
         /** 直近に連絡した番号（番号 → 最後に連絡した日時・[CallHistoryIndex.recentlyContacted]）。D-029 */
         recent: Map<String, Long> = emptyMap(),
         recentLabel: (Long) -> String = { "直近に連絡済み" },
+        /**
+         * 番号スクリーニングによる除外理由（F23 第 1 段階・D-032）。
+         * 設定「桁数が合わない番号を対象外にする」がオンのときだけ渡す。既定（null）では何も変わらない。
+         */
+        screenReason: ((String) -> String?)? = null,
     ): List<Target> {
         val seen = mutableSetOf<String>()
         return candidates.map { c ->
             val check = checkNumber(c.number)
             val key = toDomestic(ContactMerger.normalize(c.number))
+            val screened = screenReason?.invoke(c.number)
             val reason = when {
                 c.consent == com.dendentel.app.data.Consent.DENIED -> "拒否リストのため除外"
                 c.consent != com.dendentel.app.data.Consent.ALLOWED -> "連絡許可が未確認のため除外"
                 check != NumberCheck.OK -> reasonLabel(check)
+                screened != null -> screened
                 key in excluded -> "${com.dendentel.app.data.CallResult.EXCLUDE_NEXT[excluded[key]] ?: "前回の結果"}のため除外"
                 key in recent -> "${recentLabel(recent.getValue(key))}のため除外"
                 key !in historyKeys && c.sheetStatus in com.dendentel.app.data.CallResult.EXCLUDE_NEXT ->

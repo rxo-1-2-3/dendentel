@@ -270,6 +270,13 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
         if (contact.phoneNumbers.isEmpty()) Text("電話番号が登録されていません。")
         contact.phoneNumbers.forEach { number ->
             Text(number, style = MaterialTheme.typography.titleMedium)
+            // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。総務省の公開データによる判定で、
+            // 契約中の事業者（MNP 後）や、番号が使われているかどうかは分からない。外部への通信はしない。
+            com.dendentel.app.screening.NumberScreener
+                .screen(number, com.dendentel.app.screening.NumberBands.current()).summary()
+                .takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("detail_screening"))
+                }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = {
                     // 手動発信：ダイヤル画面を開くだけ。発信ボタンは利用者が押す。

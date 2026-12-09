@@ -47,6 +47,8 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val customerIds = com.dendentel.app.customers.CustomerIdStore(db)
 
     init {
+        // 番号帯マスター（総務省の公開データ・F23 第 1 段階 D-032）。読めなくてもアプリは動く。外部通信はしない。
+        scope.launch(Dispatchers.IO) { runCatching { com.dendentel.app.screening.NumberBands.load(appContext) } }
         scope.launch(Dispatchers.IO) { runCatching { scheduler.refresh() } }
         // 前から入っているリスト・電話した記録の番号にも顧客ID を振る（すでにある番号は変えない）
         scope.launch(Dispatchers.IO) { runCatching { customerIds.backfill() } }

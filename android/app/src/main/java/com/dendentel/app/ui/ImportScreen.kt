@@ -103,7 +103,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 plan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val keys = existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.filter { it.isNotEmpty() }.toSet()
                     val names = existing.map { it.displayName.trim() }.toSet()
-                    ImportPlanner.plan(table, keys, names)
+                    ImportPlanner.plan(table, keys, names, com.dendentel.app.screening.NumberBands.load(context))
                 }
                 fills = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     ImportPlanner.emailFills(plan!!.rows, existing)
@@ -252,6 +252,19 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                                 }
                             LabeledRow("ファイル内で重複（登録しない）", "${p.count(Status.DUPLICATE_IN_FILE)} 件")
                             LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
+                            // 番号スクリーニング（F23 第 1 段階・D-032）。総務省の公開データで番号の種別と指定事業者を判定する。
+                            // 外部への通信はしない（番号を外に送らない）。使われている番号かどうかは分からない。
+                            remember(p) {
+                                com.dendentel.app.screening.NumberScreener.tally(
+                                    p.toImport.flatMap { it.contact.phones },
+                                    com.dendentel.app.screening.NumberBands.current(),
+                                )
+                            }.takeIf { it.total > 0 }?.let { t ->
+                                Text("番号の種別：" + t.typeLine(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import_screening_types"))
+                                if (t.issues.isNotEmpty()) {
+                                    Text("番号の確認：" + t.issueLine(), color = UnknownColor, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import_screening_issues"))
+                                }
+                            }
                             if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
                             if (p.truncated) Text("${ImportPlanner.MAX_ROWS} 行を超える分は読み込んでいません。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
                             OutlinedTextField(

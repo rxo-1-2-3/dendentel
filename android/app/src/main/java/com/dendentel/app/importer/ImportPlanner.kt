@@ -149,7 +149,7 @@ object ImportPlanner {
      * 全角数字→半角、ハイフン・空白・括弧などを除去、+81 → 0、Excel で消えた先頭の 0 を補う（例：9012345678 → 09012345678）。
      * 「*」「#」を含むものはそのまま（警告を付ける）。
      */
-    fun cleanPhones(cell: Cell): Pair<List<String>, List<String>> {
+    fun cleanPhones(cell: Cell, bands: com.dendentel.app.screening.BandMaster? = null): Pair<List<String>, List<String>> {
         val warnings = mutableListOf<String>()
         val text = java.text.Normalizer.normalize(cell.text, java.text.Normalizer.Form.NFKC)
         val parts = text.split('\n', '/', '、', ';', '|').map { it.trim().removePrefix("'").trim() }.filter { it.isNotEmpty() }
@@ -166,7 +166,21 @@ object ImportPlanner {
         }
         result.forEach { n ->
             when (AutomationPolicy.checkNumber(n)) {
-                AutomationPolicy.NumberCheck.OK -> Unit
+                AutomationPolicy.NumberCheck.OK -> {
+                    // 番号スクリーニング（F23 第 1 段階・D-032）。番号計画との食い違いを警告にする（登録は止めない）。
+                    val s = com.dendentel.app.screening.NumberScreener.screen(n, bands)
+                    s.issues.forEach { issue ->
+                        when (issue) {
+                            com.dendentel.app.screening.Issue.LENGTH ->
+                                warnings.add("「$n」は${s.type.label}の桁数と合いません")
+                            com.dendentel.app.screening.Issue.RESERVED_CODE ->
+                                warnings.add("「$n」は実際には使われない番号です（番号計画では ${s.type.label} の 4 桁目に 0 は使いません）")
+                            com.dendentel.app.screening.Issue.UNASSIGNED ->
+                                warnings.add("「$n」は指定されていない番号帯です（基準日 ${s.basis.ifEmpty { "不明" }}）")
+                            else -> Unit
+                        }
+                    }
+                }
                 AutomationPolicy.NumberCheck.INVALID -> warnings.add("「$n」は電話番号の形式か確認してください")
                 else -> warnings.add("「$n」は緊急・特殊番号です（自動発信の対象外）")
             }
@@ -202,6 +216,8 @@ object ImportPlanner {
         table: List<List<Cell>>,
         existingNumberKeys: Set<String>,
         existingNames: Set<String>,
+        /** 番号帯マスター（F23 第 1 段階・D-032）。null なら番号帯の判定をしない。 */
+        bands: com.dendentel.app.screening.BandMaster? = null,
     ): Plan {
         if (table.isEmpty()) return Plan(emptyList(), false, emptyList(), false)
         val header = table.first()
@@ -223,7 +239,7 @@ object ImportPlanner {
             fun text(f: Field) = values(f).joinToString(" ") { it.text.trim() }.trim()
             val warnings = mutableListOf<String>()
             val phones = mutableListOf<String>()
-            values(Field.PHONE).forEach { c -> val (p, w) = cleanPhones(c); phones += p; warnings += w }
+            values(Field.PHONE).forEach { c -> val (p, w) = cleanPhones(c, bands); phones += p; warnings += w }
             val distinctPhones = phones.distinctBy { numberKey(it) }
             var name = text(Field.NAME).ifEmpty { listOf(text(Field.LAST_NAME), text(Field.FIRST_NAME)).filter { it.isNotEmpty() }.joinToString(" ") }
             val company = text(Field.COMPANY)

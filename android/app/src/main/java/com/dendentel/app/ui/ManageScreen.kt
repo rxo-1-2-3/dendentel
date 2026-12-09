@@ -380,6 +380,8 @@ private fun SettingsSection(container: AppContainer) {
     Text("前に一括登録したリストで電話した人も、電話番号で照合して飛ばします（テストモードの記録は数えません）。", style = MaterialTheme.typography.bodySmall)
     Text("発信の時間帯と 1 日の発信上限はありません（D-014）。止めたいときは自動発信の「停止」を押してください。SMS の上限 0 は「送らない」になります。再発信は行いません。", style = MaterialTheme.typography.bodySmall)
 
+    NumberScreeningSection(container)
+
     PermissionsSection(container, refreshKey, refresh, request)
 
     if (confirmRealMode) {
