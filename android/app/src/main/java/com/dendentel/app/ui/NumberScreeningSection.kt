@@ -44,8 +44,9 @@ fun NumberScreeningSection(container: AppContainer) {
 
     SectionTitle("電話番号の判定（番号計画・F23 第 1 段階）")
     Text(
-        "総務省の公開データ（電気通信番号指定状況）で、番号の種別と番号帯の指定事業者を端末の中だけで判定します。" +
-            "外部への通信はしません。契約中の事業者（MNP 後）や、その番号が今使われているかどうかは分かりません。",
+        "総務省の公開データ（電気通信番号指定状況・市外局番の一覧）で、番号の種別・番号帯の指定事業者・" +
+            "固定電話の地域（都道府県）を端末の中だけで判定します。外部への通信はしません。" +
+            "契約中の事業者（MNP 後）や、その番号が今使われているかどうかは分かりません。",
         style = MaterialTheme.typography.bodySmall,
     )
     LabeledRow("番号帯マスター", info, modifier = Modifier.testTag("bands_info"))
@@ -63,7 +64,7 @@ fun NumberScreeningSection(container: AppContainer) {
         style = MaterialTheme.typography.bodySmall,
     )
     Text(
-        "出典：総務省「電気通信番号指定状況」（CC BY）。基準日は番号種別ごとに異なります。" +
+        "出典：総務省「電気通信番号指定状況」「市外局番の一覧」（CC BY）。基準日は番号種別ごとに異なります。" +
             "更新は tools/fetch_number_bands.sh と tools/build_number_bands.py で行います。",
         style = MaterialTheme.typography.bodySmall,
     )

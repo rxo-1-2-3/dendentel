@@ -112,7 +112,7 @@ fun DialPadScreen(container: AppContainer, onClose: () -> Unit) {
                 if (number.length >= 6) {
                     Text(
                         com.dendentel.app.screening.NumberScreener
-                            .screen(number, com.dendentel.app.screening.NumberBands.current()).summary(),
+                            .screen(number, com.dendentel.app.screening.NumberBands.current()).summary(withArea = true),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("dial_screening"),

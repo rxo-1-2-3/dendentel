@@ -4,6 +4,19 @@
 
 ---
 
+## 2026-12-09 / ブランチ feature/fixed-line-area（v0.9.5）
+
+**種別**：feat（固定電話の地域）＋ docs（進捗・フェーズ記述の実態合わせ）
+**追加**：総務省「市外局番の一覧」（WORD）を同梱データに取り込み、番号区画コードで固定電話の番号帯と突き合わせて
+都道府県・代表地名を判定。表示（電話帳の詳細・自動発信の現在の相手・ダイヤル画面）と、
+一括登録の確認画面に「固定電話の地域」の内訳（多い順）を追加。494 番号区画・基準日 2026-03-01。
+**変更**：tools/fetch_number_bands.sh（.doc のダウンロードと docx 変換）／tools/build_number_bands.py（read_shigai を追加）／
+screening/BandMaster.kt（Area・area 行の読み取り）／screening/NumberPlan.kt（Screening.area・summary(withArea)・Tally.prefectures）／
+UI 4 画面／NumberScreenerTest（17 件）／reports/progress_report.md（全面更新）／AGENTS.md §0・CLAUDE.md 現フェーズ（実装フェーズに更新。安全規約は変更なし）
+**権限・通信**：**新しい権限なし・外部通信なし**（AndroidManifest.xml は変更していない）
+**テスト**：単体テスト 170 件 PASS、デバッグ APK ビルド成功。**実機は未実施**
+**確認**：秘密情報・個人情報・実在の加入者番号を含まない。同梱データは総務省の公開データ（CC BY・出典をアプリ内と docs に記載）
+
 ## 2026-12-09 / ブランチ feature/number-screening-stage1（v0.9.4・D-031／D-032）
 
 **種別**：docs（調査台帳）＋ feat（番号スクリーニング 第 1 段階）

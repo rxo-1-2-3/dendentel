@@ -503,7 +503,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。契約中の事業者ではない。
                 s.current?.number?.let {
                     com.dendentel.app.screening.NumberScreener
-                        .screen(it, com.dendentel.app.screening.NumberBands.current()).summary()
+                        .screen(it, com.dendentel.app.screening.NumberBands.current()).summary(withArea = true)
                 }
                     ?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("current_screening"))

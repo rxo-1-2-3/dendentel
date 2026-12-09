@@ -26,10 +26,13 @@ class NumberScreenerTest {
         # service1xy	104,110,117,171
         # carrier	0	株式会社テスト通信
         # carrier	1	テストモバイル株式会社
+        # area	0	219	東京都	23区	1	3
+        # area	1	500	島根県	隠岐郡隠岐の島町	0	8512
         070100	0
         090100	1
         0501000	0
-        033100	0
+        033100	0	0
+        085120	0	1
         """.trimIndent().lineSequence()
     )
 
@@ -78,6 +81,32 @@ class NumberScreenerTest {
         assertEquals(NumberType.FIXED, f.type)
         assertTrue(f.ok)
         assertEquals("株式会社テスト通信", f.carrier)
+    }
+
+    @Test
+    fun showsTheAreaOfFixedLineNumbers() {
+        val tokyo = NumberScreener.screen("03-3100-0000", master)
+        assertEquals("東京都", tokyo.area?.prefecture)
+        assertEquals("219", tokyo.area?.code)
+        assertEquals("東京都 23区ほか", tokyo.areaLabel())
+        assertEquals("固定電話・東京都 23区ほか・株式会社テスト通信", tokyo.summary(withArea = true))
+        // 「ほか」が付かない区画
+        assertEquals("島根県 隠岐郡隠岐の島町", NumberScreener.screen("08512-0-0000", master).areaLabel())
+        // 携帯には地域がない（番号から地域は分からない）
+        assertEquals("", NumberScreener.screen("090-1000-0000", master).areaLabel())
+        // 既定（withArea=false）では地域を出さない
+        assertEquals("固定電話・株式会社テスト通信", tokyo.summary())
+    }
+
+    @Test
+    fun tallyCountsPrefectures() {
+        val t = NumberScreener.tally(
+            listOf("03-3100-0000", "03-3100-0001", "08512-0-0000", "090-1000-0000"),
+            master,
+        )
+        assertEquals(2, t.prefectures["東京都"])
+        assertEquals(1, t.prefectures["島根県"])
+        assertTrue(t.prefectureLine().startsWith("東京都 2 件"))
     }
 
     @Test
@@ -214,6 +243,13 @@ class NumberScreenerTest {
         // 固定電話も網羅している
         assertTrue(m.covers(NumberType.FIXED, "0331000000"))
         assertTrue(m.service1xy.contains("117"))
+        // 市外局番の一覧（番号区画）も同梱している
+        assertTrue("番号区画が少なすぎます：${m.areaCount}", m.areaCount > 400)
+        // 03-3101（指定状況では使用中の番号帯）。加入者番号は架空。
+        val tokyo = NumberScreener.screen("03-3101-0000", m)
+        assertEquals("東京都", tokyo.area?.prefecture)
+        assertEquals("3", tokyo.area?.areaCode)
+        assertEquals("219", tokyo.area?.code)
     }
 
     /**

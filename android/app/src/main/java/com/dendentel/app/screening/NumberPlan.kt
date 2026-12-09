@@ -77,6 +77,8 @@ data class Screening(
     val issues: List<Issue> = emptyList(),
     val carrier: String = "",
     val basis: String = "",
+    /** 番号区画（地域）。固定電話で番号帯マスターに当たったときだけ入る。 */
+    val area: Area? = null,
 ) {
     val ok: Boolean get() = issues.isEmpty()
 
@@ -91,12 +93,19 @@ data class Screening(
             else -> ""
         }
 
-    /** 1 行の表示（「携帯電話・株式会社NTTドコモ」「固定電話・桁数が番号計画と合わない」）。 */
-    fun summary(): String = buildList {
+    /**
+     * 1 行の表示（「携帯電話・株式会社NTTドコモ」「固定電話・桁数が番号計画と合わない」）。
+     * @param withArea true なら固定電話の地域（「東京都 23区ほか」）も入れる
+     */
+    fun summary(withArea: Boolean = false): String = buildList {
         add(type.label)
+        if (withArea) area?.let { add(it.label) }
         if (carrier.isNotEmpty()) add(carrier)
         issues.filter { it != Issue.NO_MASTER }.forEach { add(it.label) }
     }.joinToString("・")
+
+    /** 地域だけの表示（なければ空）。 */
+    fun areaLabel(): String = area?.label.orEmpty()
 }
 
 object NumberScreener {
@@ -177,6 +186,7 @@ object NumberScreener {
 
         var carrier = ""
         var basis = ""
+        var area: Area? = null
         if (bands == null) {
             issues.add(Issue.NO_MASTER)
         } else if (Issue.LENGTH !in issues && Issue.RESERVED_CODE !in issues) {
@@ -184,12 +194,13 @@ object NumberScreener {
             if (hit != null) {
                 carrier = hit.carrier
                 basis = hit.basis
+                area = hit.area
             } else if (bands.covers(type, fixed)) {
                 issues.add(Issue.UNASSIGNED)
                 basis = bands.basis(type, fixed)
             }
         }
-        return Screening(raw, fixed, type, issues, carrier, basis)
+        return Screening(raw, fixed, type, issues, carrier, basis, area)
     }
 
     /** 自動発信の対象外にする理由（桁数・構成が番号計画と合わない番号だけ）。対象にできるなら null。 */
@@ -202,23 +213,40 @@ object NumberScreener {
         }
     }
 
-    /** 種別ごとの件数（取込の確認画面などで使う）。 */
+    /** 種別・都道府県ごとの件数（取込の確認画面などで使う）。 */
     fun tally(numbers: List<String>, bands: BandMaster? = null): Tally {
         val byType = LinkedHashMap<NumberType, Int>()
         val byIssue = LinkedHashMap<Issue, Int>()
+        val byPref = LinkedHashMap<String, Int>()
         numbers.forEach { raw ->
             val s = screen(raw, bands)
             byType[s.type] = (byType[s.type] ?: 0) + 1
             s.issues.filter { it != Issue.NO_MASTER }.forEach { byIssue[it] = (byIssue[it] ?: 0) + 1 }
+            s.area?.prefecture?.let { byPref[it] = (byPref[it] ?: 0) + 1 }
         }
-        return Tally(numbers.size, byType, byIssue)
+        return Tally(numbers.size, byType, byIssue, byPref)
     }
 
-    data class Tally(val total: Int, val types: Map<NumberType, Int>, val issues: Map<Issue, Int>) {
+    data class Tally(
+        val total: Int,
+        val types: Map<NumberType, Int>,
+        val issues: Map<Issue, Int>,
+        /** 都道府県ごとの件数（固定電話だけ分かる）。 */
+        val prefectures: Map<String, Int> = emptyMap(),
+    ) {
         fun typeLine(): String = types.entries.sortedByDescending { it.value }
             .joinToString("・") { (t, n) -> "${t.label} $n 件" }
 
         fun issueLine(): String = issues.entries.sortedByDescending { it.value }
             .joinToString("・") { (i, n) -> "${i.label} $n 件" }
+
+        /** 都道府県の内訳（多い順・max 件まで。残りは「ほか n 県」）。 */
+        fun prefectureLine(max: Int = 6): String {
+            if (prefectures.isEmpty()) return ""
+            val sorted = prefectures.entries.sortedByDescending { it.value }
+            val head = sorted.take(max).joinToString("・") { (p, n) -> "$p $n 件" }
+            val rest = sorted.size - minOf(max, sorted.size)
+            return if (rest > 0) "$head・ほか $rest 都道府県" else head
+        }
     }
 }

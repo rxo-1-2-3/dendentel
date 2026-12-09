@@ -25,6 +25,18 @@ do
   echo "$name.xlsx"
 done
 
+# 市外局番の一覧（番号区画コード → 地域・WORD 版のみ）
+#   https://www.soumu.go.jp/main_sosiki/joho_tsusin/top/tel_number/shigai_list.html
+curl -fsS -o "$DIR/shigai.doc" "$BASE/001072458.doc"
+echo "shigai.doc"
+# .doc のままでは読めないため docx に変換する（LibreOffice が必要。無ければ地域データなしで生成される）
+if command -v soffice >/dev/null 2>&1; then
+  (cd "$DIR" && soffice --headless --convert-to docx --outdir . shigai.doc >/dev/null 2>&1) || true
+  [ -f "$DIR/shigai.docx" ] && echo "shigai.docx"
+else
+  echo "注意: soffice が無いため shigai.doc を変換できません（地域データなしで生成されます）" >&2
+fi
+
 # 固定電話（市外局番の先頭桁ごと・.xls）
 i=1
 for id in 000697543 000697544 000697545 000697546 000697548 000697549 000697550 000697551 001090880

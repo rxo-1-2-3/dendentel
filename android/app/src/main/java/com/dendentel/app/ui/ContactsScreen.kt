@@ -273,7 +273,7 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
             // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。総務省の公開データによる判定で、
             // 契約中の事業者（MNP 後）や、番号が使われているかどうかは分からない。外部への通信はしない。
             com.dendentel.app.screening.NumberScreener
-                .screen(number, com.dendentel.app.screening.NumberBands.current()).summary()
+                .screen(number, com.dendentel.app.screening.NumberBands.current()).summary(withArea = true)
                 .takeIf { it.isNotBlank() }?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("detail_screening"))
                 }
