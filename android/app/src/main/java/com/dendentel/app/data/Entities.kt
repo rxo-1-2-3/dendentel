@@ -8,6 +8,17 @@ import androidx.room.PrimaryKey
  * 電話番号は常に String で保持する（先頭ゼロ欠落防止）。
  */
 
+/**
+ * 記録（通話・メッセージ）に残っている番号と名前（番号検索で、電話帳にない番号も探すため・D-040）。
+ * テーブルではなく、集計の結果を受け取る入れ物。
+ */
+data class KnownNumber(
+    val number: String,
+    val name: String,
+    val contactId: Long?,
+    val lastAt: Long,
+)
+
 /** TBL-03 groups */
 @Entity(tableName = "groups")
 data class GroupEntity(

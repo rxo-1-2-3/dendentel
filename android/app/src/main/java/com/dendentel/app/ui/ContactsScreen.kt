@@ -102,11 +102,26 @@ fun ContactsScreen(container: AppContainer) {
     // 顧客ID（電話番号ごと・2026-12-05 ユーザー要望 D-030）
     val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
 
+    // 相手の詳細（今の状態・タグ・メモ・アポイント・メッセージ・架電履歴・2026-12-09 ユーザー要望 D-040）
+    var personDetail by remember { mutableStateOf<PersonRef?>(null) }
+    var editingCall by remember { mutableStateOf<CallEvent?>(null) }
+    val groupLabel = rememberGroupLabel(container)
+    editingCall?.let { e -> CallResultEditDialog(container, e, groupLabel, onDismiss = { editingCall = null }) }
+    personDetail?.let { ref ->
+        PersonCallHistory(container, ref, groupLabel, onEdit = { editingCall = it }, onBack = { personDetail = null }, backLabel = "← 連絡先に戻る")
+        return
+    }
+
     val sel = selectedId
     val contact = sel?.let { (state as? ContactsStore.State.Loaded)?.byId?.get(it) }
     if (sel != null && contact != null) {
         BackHandler { selectedId = null }
-        ContactDetail(container, contact, metaMap[contact.id] ?: ContactMeta(contact.id), onBack = { selectedId = null })
+        val last = contact.phoneNumbers.mapNotNull { lastByNumber[com.dendentel.app.automation.CallHistoryIndex.key(it)] }.maxByOrNull { it.at }
+        ContactDetail(
+            container, contact, metaMap[contact.id] ?: ContactMeta(contact.id), onBack = { selectedId = null },
+            lastLabel = last?.let { com.dendentel.app.automation.CallHistoryIndex.label(it, com.dendentel.app.stats.DayRange.JST) },
+            onOpenDetail = { personDetail = PersonRef.of(contact) },
+        )
         return
     }
 
@@ -130,7 +145,19 @@ fun ContactsScreen(container: AppContainer) {
             // 「C000123」「c123」のように入れたら顧客ID で探す
             val idQuery = Regex("^[CcＣｃ]0*(\\d+)$").find(query.trim())?.groupValues?.get(1)?.toIntOrNull()
             val shown = remember(ordered, query, idQuery, customerMap, inGroup, favoritesOnly, metaMap) {
-                val matched = if (idQuery != null) ordered.filter { com.dendentel.app.customers.CustomerIds.lookup(customerMap, it.phoneNumbers) == idQuery } else ContactMerger.filter(ordered, query)
+                val matched = when {
+                    idQuery != null -> ordered.filter { com.dendentel.app.customers.CustomerIds.lookup(customerMap, it.phoneNumbers) == idQuery }
+                    // 番号らしい入力は、番号の索引で探す（10 万件でも入力のたびに番号を変換しない・D-040）。名前・会社・メールに同じ数字がある人も出す
+                    com.dendentel.app.search.NumberSearch.isNumberQuery(query) -> {
+                        val ids = com.dendentel.app.search.NumberSearch.matchingContactIds(st.numberIndex, query)
+                        val q = query.trim()
+                        ordered.filter { c ->
+                            c.id in ids || c.displayName.contains(q, ignoreCase = true) || c.company.contains(q, ignoreCase = true) ||
+                                c.emails.any { it.contains(q, ignoreCase = true) }
+                        }
+                    }
+                    else -> ContactMerger.filter(ordered, query)
+                }
                 matched
                     .filter { inGroup == null || it.id in inGroup }
                     .filter { !favoritesOnly || metaMap[it.id]?.favorite == true }
@@ -234,7 +261,16 @@ fun ConsentBadge(consent: String) {
 }
 
 @Composable
-private fun ContactDetail(container: AppContainer, contact: Contact, meta: ContactMeta, onBack: () -> Unit) {
+private fun ContactDetail(
+    container: AppContainer,
+    contact: Contact,
+    meta: ContactMeta,
+    onBack: () -> Unit,
+    /** 前回の結果（例「前回 12/05 不在(留守)」）。記録がなければ null。 */
+    lastLabel: String? = null,
+    /** 相手の詳細（今の状態・架電履歴など）を開く（D-040）。 */
+    onOpenDetail: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by container.settings.state.collectAsState()
@@ -322,6 +358,11 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
             }) { Text("端末の連絡先で編集") }
         }
         if (contact.inApp) Text("アプリ内の連絡先（一括登録）：端末の電話帳には入っていません。", style = MaterialTheme.typography.bodySmall)
+        // 今の状態と架電履歴（2026-12-09 ユーザー要望 D-040）
+        Text(lastLabel ?: "架電の記録：まだありません", style = MaterialTheme.typography.bodyMedium, color = if (lastLabel != null) UnknownColor else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 6.dp))
+        OutlinedButton(onClick = onOpenDetail, modifier = Modifier.fillMaxWidth().testTag("contact_open_detail")) {
+            Text("今の状態・架電履歴・アポイント・メッセージを見る")
+        }
 
         SectionTitle("電話番号")
         if (contact.phoneNumbers.isEmpty()) Text("電話番号が登録されていません。")

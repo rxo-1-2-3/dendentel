@@ -62,6 +62,10 @@ interface ContactMetaDao {
     @Query("SELECT * FROM contact_meta WHERE contactId = :contactId")
     suspend fun get(contactId: Long): ContactMeta?
 
+    /** 1 人分（相手の詳細の画面でタグ・メモ・連絡許可を出す・D-040）。 */
+    @Query("SELECT * FROM contact_meta WHERE contactId = :contactId")
+    fun observe(contactId: Long): Flow<ContactMeta?>
+
     @Upsert
     suspend fun upsert(meta: ContactMeta)
 
@@ -136,6 +140,24 @@ interface CallEventDao {
     @Query("SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR number = :number ORDER BY startedAt DESC")
     suspend fun byPerson(contactId: Long?, number: String): List<CallEvent>
 
+    /**
+     * 相手の詳細（D-040）：同じ連絡先、または電話番号が同じ記録（新しい順）。
+     * 番号はハイフン・空白・括弧・点を除き、+81 を 0 にしてから比べる（keys は [com.dendentel.app.search.NumberSearch.digits] の形）。
+     */
+    @Query(
+        "SELECT * FROM call_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR " +
+            "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(number, '-', ''), ' ', ''), '(', ''), ')', ''), '.', ''), '+81', '0') IN (:keys) " +
+            "ORDER BY startedAt DESC"
+    )
+    fun observeByContactOrKeys(contactId: Long?, keys: List<String>): Flow<List<CallEvent>>
+
+    /** 記録に残っている番号（番号ごとに新しい記録の名前・番号検索で電話帳にない番号も探す・D-040）。 */
+    @Query(
+        "SELECT number, contactName AS name, contactId, MAX(startedAt) AS lastAt FROM call_events " +
+            "WHERE number != '' GROUP BY number"
+    )
+    fun observeKnownNumbers(): Flow<List<KnownNumber>>
+
     /** 実際に連絡した記録（テスト・取消・ダイヤル画面だけを除く）。直近に連絡した人を飛ばす・取り込み時の照合に使う（D-029）。 */
     @Query("SELECT * FROM call_events WHERE direction = 'OUTGOING' AND method != 'TEST' AND result NOT IN ('CANCELLED', 'DIALER_OPENED')")
     fun observeRealContacts(): Flow<List<CallEvent>>
@@ -181,6 +203,21 @@ interface MessageEventDao {
 
     @Query("SELECT COUNT(*) FROM message_events WHERE createdAt >= :from AND createdAt < :to AND actualMethod = :method")
     suspend fun countByActualMethod(from: Long, to: Long, method: String): Int
+
+    /** 相手の詳細（D-040）：同じ連絡先、または電話番号が同じメッセージ（新しい順・番号の比べ方は通話と同じ）。 */
+    @Query(
+        "SELECT * FROM message_events WHERE (:contactId IS NOT NULL AND contactId = :contactId) OR " +
+            "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(number, '-', ''), ' ', ''), '(', ''), ')', ''), '.', ''), '+81', '0') IN (:keys) " +
+            "ORDER BY createdAt DESC, id DESC"
+    )
+    fun observeByContactOrKeys(contactId: Long?, keys: List<String>): Flow<List<MessageEvent>>
+
+    /** メッセージを送った番号（メールアドレスは除く・D-040）。 */
+    @Query(
+        "SELECT number, contactName AS name, contactId, MAX(createdAt) AS lastAt FROM message_events " +
+            "WHERE number != '' AND instr(number, '@') = 0 GROUP BY number"
+    )
+    fun observeKnownNumbers(): Flow<List<KnownNumber>>
 
     /** SMS を実際に送った相手（書き出しの「LINE/SMS 連携状況」用・D-024）。 */
     @Query("SELECT DISTINCT contactId FROM message_events WHERE contactId IN (:contactIds) AND actualMethod = 'SMS' AND status = 'SENT'")

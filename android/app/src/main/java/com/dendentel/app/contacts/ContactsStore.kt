@@ -23,6 +23,9 @@ class ContactsStore(
         data class Loaded(val contacts: List<Contact>) : State {
             /** ID → 連絡先（10 万件でも 1 件ずつ探さないよう、初めて使うときに 1 回だけ作る・D-038）。 */
             val byId: Map<Long, Contact> by lazy { contacts.associateBy { it.id } }
+
+            /** 電話番号の索引（番号検索・D-040）。10 万件でも入力のたびに作り直さないよう、初めて使うときに 1 回だけ作る。 */
+            val numberIndex: com.dendentel.app.search.NumberSearch.Index by lazy { com.dendentel.app.search.NumberSearch.Index(contacts) }
         }
         data object Failed : State
     }

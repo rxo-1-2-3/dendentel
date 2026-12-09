@@ -3,6 +3,7 @@ package com.dendentel.app
 import android.Manifest
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -10,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -115,6 +118,39 @@ class AppFlowTest {
         }
     }
 
+    /**
+     * 相手の詳細で、架電履歴の行（画面の下のほう）までスクロールして text を確かめる。
+     * 記録を読み終わる前にスクロールしないよう、見出しの「架電履歴（N 件）」が DB の件数になるまで待つ。
+     */
+    private fun scrollPersonToResult(name: String, text: String) {
+        val n = runBlocking { container.db.calls().observeRecent(300).first().count { it.contactName == name } }
+        waitText("架電履歴（$n 件）")
+        scrollListTo("person_history", hasText(text))
+        waitText(text)
+    }
+
+    /**
+     * 一覧（LazyColumn）の中の、まだ画面に出ていない項目までスクロールする。
+     * 一覧のデータを読み終わる前は項目が見つからないので、見つかるまで少し待ってやり直す（最大 30 秒）。
+     */
+    private fun scrollListTo(listTag: String, matcher: androidx.compose.ui.test.SemanticsMatcher) {
+        waitTag(listTag)
+        val deadline = System.currentTimeMillis() + 30_000
+        while (true) {
+            try {
+                compose.onNodeWithTag(listTag).performScrollToNode(matcher)
+                return
+            } catch (e: AssertionError) {
+                if (System.currentTimeMillis() > deadline) {
+                    runCatching { screenshot("fail_scroll_" + listTag) }
+                    throw AssertionError("一覧 $listTag の中に ${matcher.description} が見つからない", e)
+                }
+                Thread.sleep(300)
+                compose.waitForIdle()
+            }
+        }
+    }
+
     /** 管理のタブは横にスクロールする並び（6 個）。画面の外のタブはタップが届かないため、見える位置まで送ってから押す。 */
     private fun clickManageTab(i: Int) {
         compose.onNodeWithTag("manage_$i").performScrollTo().performClick()
@@ -205,22 +241,29 @@ class AppFlowTest {
 
         // 6. 履歴・未対応機能の表示
         compose.onNodeWithTag("tab_HISTORY").performClick()
+        // v0.9.12 から書き出し・ボックスも一覧と一緒にスクロールする。小さい画面では行が下に隠れるので、行までスクロールしてから確かめる（D-040）
+        scrollListTo("history_list", hasTestTag("call_row_TestTaro"))
         waitText("TestTaro", substring = true)
         screenshot("09_history")
         // 人（名前）をタップすると「この人に電話をかける」と架電履歴などのメニューが出る（D-039）。
         // メニューの「この人の架電履歴を見る」で、その人の架電履歴（日時・結果・メモ）が開く
+        // v0.9.12 から書き出し・ボックスも一覧と一緒にスクロールするので、行を画面に出してから押す（D-040）
+        scrollListTo("history_list", hasTestTag("call_row_TestTaro"))
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("call_person_dialog")
         waitText("テスト記録（発信しません）")
         screenshot("09a_call_menu")
         compose.onNodeWithTag("call_person_action_0").performClick()
         waitTag("person_summary")
-        waitText("結果：アポ成立")
+        // v0.9.12 で相手の詳細（今の状態・タグ・メモ など）が上に増えたので、架電履歴の行は下までスクロールしてから確かめる（D-040）
+        scrollPersonToResult("TestTaro", "結果：アポ成立")
         screenshot("09b_person_history")
+        compose.onNodeWithTag("person_history").performScrollToIndex(0)
         compose.onNodeWithTag("person_back").performClick()
         waitTag("history_appointments")
         // メニューの「この人に電話をかける」：テストモードなので発信せず、テストの記録が 1 件増えるだけ
         val before = runBlocking { container.db.calls().observeRecent(100).first().size }
+        scrollListTo("history_list", hasTestTag("call_row_TestTaro"))
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("call_person_call")
         compose.onNodeWithTag("call_person_call").performClick()
@@ -233,6 +276,53 @@ class AppFlowTest {
             assertTrue("実発信の記録がない", calls.none { it.method == CallMethod.CALL })
         }
         screenshot("09c_history_test_call")
+
+        // 番号検索（D-040）：番号の一部で探し、相手の詳細（今の状態のタグ・架電履歴）を開く
+        compose.onNodeWithTag("number_search").performTextInput("000-0001")
+        waitTag("number_hit_TestTaro")
+        screenshot("09d_number_search")
+        compose.onNodeWithTag("number_hit_TestTaro").performClick()
+        waitTag("person_status_tag")
+        compose.onNodeWithTag("person_status_tag").assertTextEquals("アポ成立")
+        screenshot("09e_person_detail")
+        scrollPersonToResult("TestTaro", "結果：アポ成立")
+        compose.onNodeWithTag("person_history").performScrollToIndex(0)
+        compose.onNodeWithTag("person_back").performClick()
+        waitTag("number_search_results")
+        compose.onNodeWithTag("number_search_clear").performClick()
+        waitTag("history_callbacks")
+
+        // 再度TEL（D-040）：結果が「再度TEL」の人は、履歴の「再度TEL」に自動で並ぶ。「電話をかける」は確認の画面を出すだけ
+        runBlocking {
+            val hanako = container.contacts.contacts.first { it.displayName == "TestHanako" }
+            container.db.calls().insert(
+                com.dendentel.app.data.CallEvent(
+                    callId = java.util.UUID.randomUUID().toString(), startedAt = System.currentTimeMillis(),
+                    contactId = hanako.id, contactName = hanako.displayName, number = hanako.phoneNumbers.first(),
+                    method = CallMethod.TEST, result = com.dendentel.app.data.CallResult.CALLBACK, memo = "夕方にかけ直す",
+                )
+            )
+        }
+        // 再度TEL の人数が数え終わる（1 人以上になる）まで待ってから開く
+        waitOrFail("再度TEL の人数") {
+            compose.onAllNodes(hasText("再度TEL（", substring = true)).fetchSemanticsNodes().any { n ->
+                val t = n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString().orEmpty()
+                Regex("再度TEL（[1-9]").containsMatchIn(t)
+            }
+        }
+        scrollListTo("history_list", hasTestTag("history_callbacks"))
+        compose.onNodeWithTag("history_callbacks").performClick()
+        scrollListTo("history_list", hasTestTag("callback_row_TestHanako"))
+        waitText("メモ：夕方にかけ直す")
+        screenshot("09f_callbacks")
+        scrollListTo("history_list", hasTestTag("callback_call_TestHanako"))
+        compose.onNodeWithTag("callback_call_TestHanako").performClick()
+        waitTag("call_person_dialog")
+        waitText("テスト記録（発信しません）")
+        compose.onNodeWithTag("call_person_close").performClick()
+        runBlocking {
+            assertTrue("実発信の記録がない", container.db.calls().observeRecent(100).first().none { it.method == CallMethod.CALL })
+        }
         compose.onNodeWithTag("tab_MANAGE").performClick()
         clickManageTab(4)
         waitText("RCS の自動送信（F07）")
