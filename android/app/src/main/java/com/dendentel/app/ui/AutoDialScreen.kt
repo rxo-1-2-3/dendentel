@@ -545,6 +545,19 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
             AutoDialController.Phase.AWAITING_RESULT -> {
                 SectionTitle("通話結果")
                 Text("回線がつながっても、人が応答したとは限りません。実際の結果を選んでください。", style = MaterialTheme.typography.bodySmall)
+                // 通話の長さからの目安（D-033）。通話中の音声はアプリから取れないため、候補を出すだけで自動では決めない。
+                s.outcomeHint?.let { hint ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(hint.label, style = MaterialTheme.typography.bodySmall, color = UnknownColor, modifier = Modifier.testTag("outcome_hint"))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        hint.suggest.forEach { r ->
+                            OutlinedButton(
+                                onClick = { picked = r },
+                                modifier = Modifier.testTag("hint_$r"),
+                            ) { Text(com.dendentel.app.export.CsvExporter.resultLabel(r)) }
+                        }
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CallResult.CHOICES.map { r ->
                         r to when (r) {
