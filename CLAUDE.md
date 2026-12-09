@@ -22,19 +22,29 @@
 - 公式資料（developer.android.com 等）を参照し、**確認日と URL** を併記する。
 - 実装不可能と判断した機能は、理由＋代替案を `docs/review_findings.md` に記録する。
 
-## 現フェーズの作業範囲
+## 現フェーズの作業範囲（2026-12-09 更新）
 
-アプリ本体の実装は**開始しない**。許可されるのは：
+アプリ本体の実装フェーズに入っている（v0.9.4）。この節は 2026-11-29 時点の「実装を開始しない」から、
+D-009〜D-032 のユーザー指示に合わせて更新した。許可されるのは：
 - ドキュメント整備（docs/・AGENTS.md・CLAUDE.md・台帳類）
 - 技術検証計画の精緻化、公式資料のファクトチェック
+- **ユーザーが指示・承認した機能の実装**（ブランチで作業し、CI が緑になってからマージする）
 - 秘密情報除外・環境準備などの非破壊的なプロジェクト整備
 
-## 開発環境（2026-11-29 時点・この端末）
+変わらないこと：
+- **実発信・実送信は人間の明示承認が必要**（AI は実行しない）。
+- 未確定の仕様を独断で「確定」に上げない。既定の動作を黙って変えない（安全側の既定にして設定で選べるようにする）。
+- 外部 API への接続・課金・個人データの外部送信は、承認（AP-11〜AP-16 等）まで行わない。
+
+## 開発環境（2026-11-29 時点・ユーザーの端末）
 
 - OS: Windows 11 Pro / 空き約 842 GB
 - 導入済み: Node 22.16.0・npm 10.9.2・Python 3.13.17・Git 2.56.1
 - **未導入: JDK・Android Studio・Android SDK/ADB・Gradle・Docker**
-- → Android ビルド系は未構築。導入手順は `docs/tech_verification_plan.md` 参照。
+- → ユーザー端末の Android ビルド系は未構築。導入手順は `docs/tech_verification_plan.md` 参照。
+- ビルドと単体テストは **GitHub Actions の CI**（`.github/workflows/android-build.yml`）で行う。
+  クラウドのセッションで作業する場合は JDK・Android SDK（cmdline-tools・platform 36・build-tools 36）を
+  入れればローカルでも `./gradlew testDebugUnitTest assembleDebug` が通る（`local.properties` はコミットしない）。
 
 ## コミット
 

@@ -39,8 +39,8 @@
 | `android/app/src/main/java/com/dendentel/app/screening/NumberPlan.kt` | 国内番号計画による種別・桁数・構成の判定（Android 非依存） |
 | `android/app/src/main/java/com/dendentel/app/screening/BandMaster.kt` | 番号帯マスターの読み取りと検索（Android 非依存） |
 | `android/app/src/main/java/com/dendentel/app/screening/NumberBands.kt` | assets からのマスター読み込み（Android 依存・1 回だけ） |
-| `android/app/src/main/assets/number_bands.tsv` | 番号帯マスター（自動生成・総務省の公開データ・CC BY） |
+| `android/app/src/main/assets/number_bands.tsv` | 番号帯マスター＋番号区画（地域）（自動生成・総務省の公開データ・CC BY） |
 | `android/app/src/main/java/com/dendentel/app/ui/NumberScreeningSection.kt` | 管理 → 設定 →「電話番号の判定」 |
-| `tools/fetch_number_bands.sh` | 総務省の Excel をダウンロードする |
+| `tools/fetch_number_bands.sh` | 総務省の Excel と市外局番の一覧（WORD）をダウンロードし、docx に変換する |
 | `tools/build_number_bands.py` | Excel から `number_bands.tsv` を作る |
 | `android/app/src/test/java/com/dendentel/app/screening/NumberScreenerTest.kt` | 単体テスト（架空の加入者番号のみ） |

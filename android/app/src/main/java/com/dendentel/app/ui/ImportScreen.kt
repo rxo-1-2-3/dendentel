@@ -261,6 +261,9 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                                 )
                             }.takeIf { it.total > 0 }?.let { t ->
                                 Text("番号の種別：" + t.typeLine(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import_screening_types"))
+                                if (t.prefectures.isNotEmpty()) {
+                                    Text("固定電話の地域：" + t.prefectureLine(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import_screening_areas"))
+                                }
                                 if (t.issues.isNotEmpty()) {
                                     Text("番号の確認：" + t.issueLine(), color = UnknownColor, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import_screening_issues"))
                                 }

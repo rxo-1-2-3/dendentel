@@ -476,6 +476,8 @@ known_issues.md に転記する。
 | 区分 | 出典 | 確認日 |
 |---|---|---|
 | 一次資料 | 総務省 電気通信番号指定状況 <https://www.soumu.go.jp/main_sosiki/joho_tsusin/top/tel_number/number_shitei.html> | 2026-12-09 |
+| 一次資料 | 総務省 市外局番の一覧（番号区画コード → 地域・基準日 令和 8 年 3 月 1 日） <https://www.soumu.go.jp/main_sosiki/joho_tsusin/top/tel_number/shigai_list.html> | 2026-12-09 |
+| 一次資料 | 総務省 電気通信番号制度（番号の種別と構成） <https://www.soumu.go.jp/main_sosiki/joho_tsusin/top/tel_number/index.html> | 2026-12-09 |
 | 一次資料 | 電気通信事業における個人情報等の保護に関するガイドラインの解説 <https://www.ppc.go.jp/files/pdf/260614_telecom_GLs_description.pdf> | 2026-12-09 |
 | 一次資料 | 個人情報保護委員会 個人情報保護法相談ダイヤル <https://www.ppc.go.jp/personalinfo/pipldial/> | 2026-12-09 |
 | 参考（他社） | Clean Dial HLR Coverage（日本の掲載事業者） <https://daeda.tech/docs/clean-dial/guides/hlr-coverage/> | 2026-12-09 |

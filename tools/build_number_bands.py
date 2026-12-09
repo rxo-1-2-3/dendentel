@@ -7,6 +7,8 @@
 #
 # 出典：総務省 電気通信番号指定状況
 #   https://www.soumu.go.jp/main_sosiki/joho_tsusin/top/tel_number/number_shitei.html
+#   総務省 市外局番の一覧（番号区画コード → 地域）
+#   https://www.soumu.go.jp/main_sosiki/joho_tsusin/top/tel_number/shigai_list.html
 # ライセンス：CC BY（e-Gov データポータルの表示に従う）。出典表示をアプリ内と docs に記載する。
 #
 # 注意（AGENTS.md §3）：
@@ -39,6 +41,16 @@ FIXED = [f"fix{i}.xls" for i in range(1, 10)]
 
 # 付加的役務識別番号（1XY）。番号 / 事業者 の一覧。
 SERVICE_1XY = "1XY.xlsx"
+
+# 市外局番の一覧（番号区画コード / 番号区画 / 市外局番 / 市内局番）。WORD のみ公開のため docx に変換して読む。
+SHIGAI = "shigai.docx"
+
+PREFECTURES = (
+    "北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 "
+    "新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 "
+    "奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 "
+    "熊本県 大分県 宮崎県 鹿児島県 沖縄県"
+).split()
 
 ERA_RE = re.compile(r"(令和|平成)\s*([0-9０-９元]+)\s*年\s*([0-9０-９]+)\s*月\s*([0-9０-９]+)\s*日")
 
@@ -88,7 +100,7 @@ def read_matrix(path: Path, row_digits: int):
 
 
 def read_fixed(path: Path):
-    """固定電話の表を読む。使用中（事業者あり）の行だけを返す。"""
+    """固定電話の表を読む。使用中（事業者あり）の行だけを (番号, 事業者, 番号区画コード) で返す。"""
     import xlrd
 
     sh = xlrd.open_workbook(path).sheets()[0]
@@ -103,8 +115,47 @@ def read_fixed(path: Path):
             continue
         num = vals[head["番号"]]
         name = vals[head["事業者"]]
+        area = vals[head["番号区画コード"]] if "番号区画コード" in head else ""
         if re.fullmatch(r"\d{6}", num) and name:
-            out.append((num, name))
+            out.append((num, name, area))
+    if head is None:
+        raise SystemExit(f"{path.name}: 見出し行が見つかりません")
+    return out, date
+
+
+def read_shigai(path: Path):
+    """
+    市外局番の一覧（docx）を読む。戻り値：番号区画コード → (都道府県, 代表地名, ほかの地域があるか, 市外局番)。
+
+    「番号区画」の欄は官報の表記をそのまま載せており、除外地名まで書かれていて最長 700 文字を超える。
+    アプリで表示できる長さにするため、都道府県（47 のいずれかで必ず始まる）と、その次に書かれている
+    最初の地名（「、」「（」の前まで）だけを取り出し、ほかの地域が続く場合は印を付ける。値の補完・推測はしない。
+    """
+    import docx
+
+    doc = docx.Document(path)
+    date = base_date([p.text for p in doc.paragraphs[:10]])
+    table = doc.tables[0]
+    rows = [[c.text.strip().replace("\n", "") for c in r.cells] for r in table.rows]
+    head = None
+    out = {}
+    for vals in rows:
+        if head is None:
+            if any("番号区画コード" in v for v in vals):
+                head = {re.sub(r"\s+", "", v): i for i, v in enumerate(vals)}
+            continue
+        code = z2h(vals[head["番号区画コード"]])
+        name = vals[head["番号区画"]].strip()
+        ac = z2h(vals[head["市外局番"]])
+        if not code or not name:
+            continue
+        pref = next((p for p in PREFECTURES if name.startswith(p)), "")
+        if not pref:
+            print(f"注意: 都道府県が読めない行（{code}: {name[:20]}）", file=sys.stderr)
+            continue
+        rest = name[len(pref):]
+        first = re.split(r"[、（(]", rest, maxsplit=1)[0].strip()
+        out[code] = (pref, first, len(rest) > len(first), ac)
     if head is None:
         raise SystemExit(f"{path.name}: 見出し行が見つかりません")
     return out, date
@@ -134,13 +185,23 @@ def main() -> None:
     src, out_path = Path(sys.argv[1]), Path(sys.argv[2])
 
     carriers: dict[str, int] = {}
-    bands: list[tuple[str, int]] = []
+    bands: list[tuple[str, int, str]] = []
     dates: list[tuple[str, str]] = []
     covered: list[str] = []
 
-    def add(prefix: str, name: str) -> None:
+    # 市外局番の一覧（番号区画コード → 地域）。無くても番号帯マスターは作れる。
+    shigai = {}
+    sp = src / SHIGAI
+    if sp.exists():
+        shigai, shigai_date = read_shigai(sp)
+        dates.append(("市外局番", shigai_date))
+        print(f"{SHIGAI}: {len(shigai)} 区画 基準日 {shigai_date or '不明'}", file=sys.stderr)
+    else:
+        print(f"skip（未変換）: {SHIGAI} … 地域の情報なしで生成します", file=sys.stderr)
+
+    def add(prefix: str, name: str, area: str = "") -> None:
         idx = carriers.setdefault(name, len(carriers))
-        bands.append((prefix, idx))
+        bands.append((prefix, idx, area))
 
     for label, fname, row_digits in MATRIX:
         p = src / fname
@@ -161,8 +222,8 @@ def main() -> None:
             print(f"skip（未ダウンロード）: {fname}", file=sys.stderr)
             continue
         pairs, date = read_fixed(p)
-        for prefix, name in pairs:
-            add(prefix, name)
+        for prefix, name, area in pairs:
+            add(prefix, name, area)
         fixed_total += len(pairs)
         fixed_dates.append(date)
         print(f"{fname}: {len(pairs)} 件 基準日 {date or '不明'}", file=sys.stderr)
@@ -179,12 +240,16 @@ def main() -> None:
 
     # 同じ prefix が複数の事業者に割り当てられている場合は最初の 1 件だけを残す（表示用）。
     seen, uniq = set(), []
-    for prefix, idx in bands:
+    for prefix, idx, area in bands:
         if prefix in seen:
             continue
         seen.add(prefix)
-        uniq.append((prefix, idx))
+        uniq.append((prefix, idx, area))
     uniq.sort()
+
+    # 実際に使われている番号区画コードだけを出力する。
+    used_areas = sorted({a for _, _, a in uniq if a and a in shigai})
+    area_index = {code: i for i, code in enumerate(used_areas)}
 
     names = [""] * len(carriers)
     for name, idx in carriers.items():
@@ -195,7 +260,7 @@ def main() -> None:
         "# tools/build_number_bands.py が総務省「電気通信番号指定状況」の Excel から生成する。",
         "# source\thttps://www.soumu.go.jp/main_sosiki/joho_tsusin/top/tel_number/number_shitei.html",
         "# license\tCC BY（総務省／e-Gov データポータル）",
-        f"# generated\t{len(uniq)} bands, {len(names)} carriers",
+        f"# generated\t{len(uniq)} bands, {len(names)} carriers, {len(used_areas)} areas",
         "# covered\t" + ",".join(covered),
     ]
     for label, date in dates:
@@ -204,12 +269,17 @@ def main() -> None:
         lines.append("# service1xy\t" + ",".join(service))
     for i, name in enumerate(names):
         lines.append(f"# carrier\t{i}\t{name}")
-    for prefix, idx in uniq:
-        lines.append(f"{prefix}\t{idx}")
+    # 地域（番号区画）：index / 番号区画コード / 都道府県 / 代表地名 / ほかの地域があるか(1/0) / 市外局番
+    for code in used_areas:
+        pref, first, more, ac = shigai[code]
+        lines.append(f"# area\t{area_index[code]}\t{code}\t{pref}\t{first}\t{1 if more else 0}\t{ac}")
+    for prefix, idx, area in uniq:
+        ai = area_index.get(area)
+        lines.append(f"{prefix}\t{idx}" + (f"\t{ai}" if ai is not None else ""))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"→ {out_path}（{len(uniq)} 帯 / {len(names)} 事業者）", file=sys.stderr)
+    print(f"→ {out_path}（{len(uniq)} 帯 / {len(names)} 事業者 / {len(used_areas)} 区画）", file=sys.stderr)
 
 
 if __name__ == "__main__":
