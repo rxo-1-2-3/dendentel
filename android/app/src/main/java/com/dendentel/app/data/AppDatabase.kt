@@ -25,7 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ScheduledMessage::class,
         CustomerIdEntry::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -147,13 +147,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 人が直したフリガナの列を足す（D-037）。 */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `contact_meta` ADD COLUMN `furigana` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(context: Context, inMemory: Boolean = false): AppDatabase {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, "dendentel.db")
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
         }
     }
 }

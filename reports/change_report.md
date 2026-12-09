@@ -4,6 +4,18 @@
 
 ---
 
+## 2026-12-09 / ブランチ feature/furigana-edit（v0.9.9・D-037）
+
+**種別**：feat（フリガナを手で直せるようにする）＋ DB 移行（v10 → v11）
+**変更**：`data/Entities.kt`（`ContactMeta.furigana`）／`data/AppDatabase.kt`（version 11・MIGRATION_10_11）／
+`contacts/Contact.kt`（`ContactOrder.sortKey`／`sort` に直したフリガナを反映）／
+`furigana/NameReadings.kt`（`Furigana.of` の優先順位つき版）／`ui/ContactsScreen.kt`（直す・保存・消す・予想を入れる）／
+`ui/AutoDialScreen.kt`（現在の相手）／`effects/CallAnnouncer.kt`（読み上げに反映・db を受け取る）／
+`CommunicationApp.kt`／テスト 2 件追加
+**権限・通信**：新しい権限なし・外部通信なし。**端末の電話帳は書き換えない**（READ_CONTACTS の範囲のまま）
+**移行**：`ALTER TABLE contact_meta ADD COLUMN furigana TEXT NOT NULL DEFAULT ''`。既存データはそのまま
+**テスト**：単体テスト 190 件 PASS、デバッグ APK ビルド成功。**実機は未実施**（移行の確認は実機で必要）
+
 ## 2026-12-09 / ブランチ feature/furigana（v0.9.8・D-036）
 
 **種別**：feat（氏名のフリガナ・端末のフリガナ読み取り＋辞書からの予想）

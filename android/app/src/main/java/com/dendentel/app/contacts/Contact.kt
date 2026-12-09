@@ -96,11 +96,22 @@ object ContactMerger {
 object ContactOrder {
     private val collator: java.text.Collator = java.text.Collator.getInstance(java.util.Locale.JAPANESE)
 
-    /** 名前順の読み（フリガナがあればフリガナ。全角・半角はそろえる）。 */
-    fun sortKey(c: Contact): String =
-        java.text.Normalizer.normalize(c.furigana.ifBlank { c.displayName }, java.text.Normalizer.Form.NFKC).trim()
+    /**
+     * 名前順の読み（全角・半角はそろえる）。
+     * @param corrected 人が直したフリガナ（D-037）。あればこれを使う。次に取り込んだ・端末のフリガナ、最後に氏名
+     */
+    fun sortKey(c: Contact, corrected: String = ""): String =
+        java.text.Normalizer.normalize(
+            corrected.ifBlank { c.furigana }.ifBlank { c.displayName },
+            java.text.Normalizer.Form.NFKC,
+        ).trim()
 
-    /** byName=false はそのまま（端末の連絡先 → 一括登録した連絡先を取り込んだ行の順）。true は名前順（a〜z・あいうえお順）。 */
-    fun sort(list: List<Contact>, byName: Boolean): List<Contact> =
-        if (!byName) list else list.sortedWith { a, b -> collator.compare(sortKey(a), sortKey(b)) }
+    /**
+     * byName=false はそのまま（端末の連絡先 → 一括登録した連絡先を取り込んだ行の順）。true は名前順（a〜z・あいうえお順）。
+     * @param corrected 連絡先 ID → 人が直したフリガナ（D-037）。並べ替えにも反映する
+     */
+    fun sort(list: List<Contact>, byName: Boolean, corrected: Map<Long, String> = emptyMap()): List<Contact> =
+        if (!byName) list else list.sortedWith { a, b ->
+            collator.compare(sortKey(a, corrected[a.id].orEmpty()), sortKey(b, corrected[b.id].orEmpty()))
+        }
 }

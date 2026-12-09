@@ -21,4 +21,25 @@ class ContactOrderTest {
         // 英字 → かな（あ・か・わ の順）。漢字の名前はフリガナで並ぶ
         assertEquals(listOf(-4L, -2L, -3L, -5L, -1L), ids)
     }
+
+    @Test
+    fun correctedFuriganaChangesTheNameOrder() {
+        // 人が直したフリガナ（D-037）を名前順に反映する。漢字の並びには依存しない確かめ方にする。
+        val a = Contact(id = 1, displayName = "新谷 太郎", phoneNumbers = listOf("09000000001"))
+        val b = Contact(id = 2, displayName = "佐藤 花子", phoneNumbers = listOf("09000000002"))
+        // 「新谷」を「アラヤ」と直すと、サトウより先に来る
+        assertEquals(
+            listOf(1L, 2L),
+            ContactOrder.sort(listOf(a, b), byName = true, mapOf(1L to "アラヤ タロウ", 2L to "サトウ ハナコ")).map { it.id },
+        )
+        // 「シンタニ」と直すと、サトウより後に来る
+        assertEquals(
+            listOf(2L, 1L),
+            ContactOrder.sort(listOf(a, b), byName = true, mapOf(1L to "シンタニ タロウ", 2L to "サトウ ハナコ")).map { it.id },
+        )
+        // 直したフリガナは取り込んだフリガナより優先
+        val c = a.copy(furigana = "シンタニ タロウ")
+        assertEquals("アラヤ タロウ", ContactOrder.sortKey(c, "アラヤ タロウ"))
+        assertEquals("シンタニ タロウ", ContactOrder.sortKey(c))
+    }
 }

@@ -35,6 +35,8 @@ class CallAnnouncer(
     private val settings: SettingsRepository,
     autoDial: AutoDialController,
     scope: CoroutineScope,
+    /** 人が直したフリガナ（D-037）を読むため。 */
+    private val db: com.dendentel.app.data.AppDatabase? = null,
 ) {
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -51,11 +53,15 @@ class CallAnnouncer(
                     AutoDialController.Phase.WAITING -> if (speak) {
                         s.current?.let { t ->
                             val area = NumberScreener.screen(t.number, NumberBands.current()).areaLabel()
-                            // フリガナが分かるときは漢字ではなく読みを読ませる（誤読を減らす・D-036）
-                            val reading = if (settings.current.guessFurigana) {
-                                com.dendentel.app.furigana.Furigana
-                                    .of(t.name, "", com.dendentel.app.furigana.NameDict.current())?.text.orEmpty()
-                            } else ""
+                            // フリガナが分かるときは漢字ではなく読みを読ませる（誤読を減らす・D-036／D-037）
+                            val corrected = runCatching { db?.contactMeta()?.get(t.contactId)?.furigana }
+                                .getOrNull().orEmpty()
+                            val reading = com.dendentel.app.furigana.Furigana.of(
+                                t.name,
+                                corrected,
+                                "",
+                                if (settings.current.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
+                            )?.text.orEmpty()
                             say(AnnounceText.nextTarget(s.index, s.targets.size, t.name, t.company, area, reading))
                         }
                     }

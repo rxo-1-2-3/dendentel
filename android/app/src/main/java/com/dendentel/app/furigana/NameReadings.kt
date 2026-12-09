@@ -129,6 +129,14 @@ object Furigana {
      * @param stored 本人のデータとして持っているフリガナ（取り込んだフリガナ列・端末の電話帳のフリガナ）
      * @param dict 同梱辞書。null なら予想しない
      */
+    /**
+     * 優先順位つきの取り出し（D-037）。
+     * @param corrected 人が直したフリガナ（いちばん優先）
+     * @param imported 取り込んだフリガナ列・端末の電話帳のフリガナ
+     */
+    fun of(name: String, corrected: String, imported: String, dict: NameReadings?): Display? =
+        of(name, corrected.ifBlank { imported }, dict)
+
     fun of(name: String, stored: String, dict: NameReadings?): Display? {
         if (stored.isNotBlank()) return Display(stored.trim(), guessed = false)
         val g = dict?.guess(name) ?: return null

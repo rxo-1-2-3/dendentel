@@ -477,6 +477,8 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
 
 @Composable
 private fun RunningSession(container: AppContainer, s: AutoDialController.Session) {
+    // 人が直したフリガナ（D-037）を読むため
+    val metas by remember { container.db.contactMeta().observeAll() }.collectAsState(initial = emptyList())
     // 通話中メモ：画面と通知の両方から書ける。通話後の結果入力のメモ欄に引き継ぐ（2026-12-02 ユーザー要望）
     val callMemo by container.autoDial.callMemo.collectAsState()
     var memo by remember(s.index, s.currentEventId) { mutableStateOf(callMemo) }
@@ -502,10 +504,16 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 s.current?.email?.takeIf { it.isNotBlank() }?.let {
                     Text("メール：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_email"))
                 }
-                // フリガナ（予想・D-036）。設定がオンのときだけ出す。
-                if (container.settings.current.guessFurigana) {
+                // フリガナ（D-036／D-037）。人が直したものがあればそれを出し、無ければ設定がオンのときだけ予想。
+                run {
+                    val corrected = metas.firstOrNull { it.contactId == s.current?.contactId }?.furigana.orEmpty()
                     s.current?.name?.let { n ->
-                        com.dendentel.app.furigana.Furigana.of(n, "", com.dendentel.app.furigana.NameDict.current())
+                        com.dendentel.app.furigana.Furigana.of(
+                            n,
+                            corrected,
+                            "",
+                            if (container.settings.current.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
+                        )
                     }?.let { f ->
                         Text(
                             f.label,

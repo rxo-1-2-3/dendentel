@@ -38,6 +38,12 @@ data class ContactMeta(
     val favorite: Boolean = false,
     val memo: String = "",
     val tags: String = "",
+    /**
+     * 人が直したフリガナ（2026-12-09 ユーザー要望 D-037）。
+     * 端末の電話帳は書き換えず、このアプリの中だけに持つ。空なら「直していない」。
+     * 表示の優先順位：これ ＞ 取り込んだフリガナ列・端末の電話帳のフリガナ ＞ 辞書からの予想。
+     */
+    val furigana: String = "",
 )
 
 object Consent {

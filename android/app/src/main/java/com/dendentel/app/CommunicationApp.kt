@@ -38,7 +38,7 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val callMemo = com.dendentel.app.effects.CallMemoNotifier(appContext, settings, autoDial, scope)
     val callerOverlay = com.dendentel.app.effects.CallerOverlay(appContext, settings, autoDial, callMonitor, scope)
     /** 自分の端末だけで鳴る読み上げと効果音（D-034・初期オフ。相手には聞こえない）。 */
-    val announcer = com.dendentel.app.effects.CallAnnouncer(appContext, settings, autoDial, scope)
+    val announcer = com.dendentel.app.effects.CallAnnouncer(appContext, settings, autoDial, scope, db)
     /** SMS の送信予約（D-027）。起動のたびに、止まった予約の表示と次のアラームを合わせる（送信はしない）。 */
     val scheduler = com.dendentel.app.messaging.SmsScheduler(appContext, db, settings, messages, lines, audit)
 
