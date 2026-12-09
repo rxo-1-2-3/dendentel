@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,7 @@ import kotlinx.coroutines.withContext
 /** 番号検索の入力欄（履歴のいちばん上・2026-12-09 ユーザー要望 D-040）。数字のキーボードを出す。 */
 @Composable
 fun NumberSearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val focus = LocalFocusManager.current
     OutlinedTextField(
         value = query,
         onValueChange = { onChange(it.take(30)) },
@@ -47,7 +49,8 @@ fun NumberSearchField(query: String, onChange: (String) -> Unit, modifier: Modif
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         trailingIcon = {
             if (query.isNotEmpty()) {
-                TextButton(onClick = { onChange("") }, modifier = Modifier.testTag("number_search_clear")) { Text("×") }
+                // 消したらキーボードも閉じて、下の一覧（発着信・再度TEL など）が見えるようにする
+                TextButton(onClick = { onChange(""); focus.clearFocus() }, modifier = Modifier.testTag("number_search_clear")) { Text("×") }
             }
         },
         modifier = modifier.fillMaxWidth().testTag("number_search"),

@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -116,6 +118,17 @@ class AppFlowTest {
         }
     }
 
+    /**
+     * 相手の詳細で、架電履歴の行（画面の下のほう）までスクロールして text を確かめる。
+     * 記録を読み終わる前にスクロールしないよう、見出しの「架電履歴（N 件）」が DB の件数になるまで待つ。
+     */
+    private fun scrollPersonToResult(name: String, text: String) {
+        val n = runBlocking { container.db.calls().observeRecent(300).first().count { it.contactName == name } }
+        waitText("架電履歴（$n 件）")
+        compose.onNodeWithTag("person_history").performScrollToNode(hasText(text))
+        waitText(text)
+    }
+
     /** 管理のタブは横にスクロールする並び（6 個）。画面の外のタブはタップが届かないため、見える位置まで送ってから押す。 */
     private fun clickManageTab(i: Int) {
         compose.onNodeWithTag("manage_$i").performScrollTo().performClick()
@@ -216,8 +229,10 @@ class AppFlowTest {
         screenshot("09a_call_menu")
         compose.onNodeWithTag("call_person_action_0").performClick()
         waitTag("person_summary")
-        waitText("結果：アポ成立")
+        // v0.9.12 で相手の詳細（今の状態・タグ・メモ など）が上に増えたので、架電履歴の行は下までスクロールしてから確かめる（D-040）
+        scrollPersonToResult("TestTaro", "結果：アポ成立")
         screenshot("09b_person_history")
+        compose.onNodeWithTag("person_history").performScrollToIndex(0)
         compose.onNodeWithTag("person_back").performClick()
         waitTag("history_appointments")
         // メニューの「この人に電話をかける」：テストモードなので発信せず、テストの記録が 1 件増えるだけ
@@ -242,8 +257,9 @@ class AppFlowTest {
         compose.onNodeWithTag("number_hit_TestTaro").performClick()
         waitTag("person_status_tag")
         compose.onNodeWithTag("person_status_tag").assertTextEquals("アポ成立")
-        waitText("結果：アポ成立")
         screenshot("09e_person_detail")
+        scrollPersonToResult("TestTaro", "結果：アポ成立")
+        compose.onNodeWithTag("person_history").performScrollToIndex(0)
         compose.onNodeWithTag("person_back").performClick()
         waitTag("number_search_results")
         compose.onNodeWithTag("number_search_clear").performClick()
