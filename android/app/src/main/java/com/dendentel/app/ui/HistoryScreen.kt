@@ -111,72 +111,76 @@ fun HistoryScreen(container: AppContainer) {
         }
         if (search.isNotBlank()) {
             NumberSearchResults(container, search, onOpen = { personBack = "← 検索結果に戻る"; person = it })
-        } else Column(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                SectionTitle("書き出し（日本時間）")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // 形式を選んで書き出す（xlsx・CSV・TSV・ODS・PDF・Markdown・ZIP・2026-12-03 ユーザー要望）
-                    ExportFormatButton(
-                        label = "今日の明細",
-                        baseName = "calls_${LocalDate.now(DayRange.JST)}",
-                        tag = "export_detail",
-                        build = {
-                            val (from, to) = DayRange.of(System.currentTimeMillis())
-                            com.dendentel.app.export.TableFormats.Table.ofText("今日の明細 ${LocalDate.now(DayRange.JST)}", CsvExporter.detailRows(container.db.calls().between(from, to)))
-                        },
-                        onDone = { info = it },
-                    )
-                    ExportFormatButton(
-                        label = "日次集計（30 日）",
-                        baseName = "daily_summary_${LocalDate.now(DayRange.JST)}",
-                        tag = "export_summary",
-                        build = {
-                            val today = LocalDate.now(DayRange.JST)
-                            val start = today.minusDays(29)
-                            val (from, _) = DayRange.of(start)
-                            val (_, to) = DayRange.of(today)
-                            val events = container.db.calls().between(from, to)
-                            val rows = withContext(Dispatchers.IO) {
-                                (0..29).map { i ->
-                                    val d = start.plusDays(i.toLong())
-                                    val (f, t) = DayRange.of(d)
-                                    val c = CallLogReader.count(context, f, t)
-                                    CsvExporter.summarize(d, events, c?.let { it.incoming + it.missed })
-                                }
-                            }
-                            com.dendentel.app.export.TableFormats.Table.ofText("日次集計（$start〜$today）", CsvExporter.summaryRows(rows))
-                        },
-                        onDone = { info = it },
-                    )
-                    // お客さんの一覧（アポイント顧客・不在／再度TEL・自動発信から除外・2026-12-03 ユーザー要望）
-                    CustomerList.entries.forEach { kind ->
+        } else LazyColumn(Modifier.fillMaxSize().testTag("history_list")) {
+            // 書き出し・ボックス（発着信・メッセージ・アポイント・再度TEL）も一覧と一緒にスクロールする。
+            // 画面が小さい端末やキーボードが出ているときに、上の部分だけで画面が埋まって一覧が見えなくならないように（2026-12-09 D-040・電話帳と同じ作り）
+            item(key = "controls") {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    SectionTitle("書き出し（日本時間）")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // 形式を選んで書き出す（xlsx・CSV・TSV・ODS・PDF・Markdown・ZIP・2026-12-03 ユーザー要望）
                         ExportFormatButton(
-                            label = kind.label,
-                            baseName = kind.baseName,
-                            tag = "export_${kind.name.lowercase()}",
-                            build = { customerListTable(container, kind) },
+                            label = "今日の明細",
+                            baseName = "calls_${LocalDate.now(DayRange.JST)}",
+                            tag = "export_detail",
+                            build = {
+                                val (from, to) = DayRange.of(System.currentTimeMillis())
+                                com.dendentel.app.export.TableFormats.Table.ofText("今日の明細 ${LocalDate.now(DayRange.JST)}", CsvExporter.detailRows(container.db.calls().between(from, to)))
+                            },
                             onDone = { info = it },
+                        )
+                        ExportFormatButton(
+                            label = "日次集計（30 日）",
+                            baseName = "daily_summary_${LocalDate.now(DayRange.JST)}",
+                            tag = "export_summary",
+                            build = {
+                                val today = LocalDate.now(DayRange.JST)
+                                val start = today.minusDays(29)
+                                val (from, _) = DayRange.of(start)
+                                val (_, to) = DayRange.of(today)
+                                val events = container.db.calls().between(from, to)
+                                val rows = withContext(Dispatchers.IO) {
+                                    (0..29).map { i ->
+                                        val d = start.plusDays(i.toLong())
+                                        val (f, t) = DayRange.of(d)
+                                        val c = CallLogReader.count(context, f, t)
+                                        CsvExporter.summarize(d, events, c?.let { it.incoming + it.missed })
+                                    }
+                                }
+                                com.dendentel.app.export.TableFormats.Table.ofText("日次集計（$start〜$today）", CsvExporter.summaryRows(rows))
+                            },
+                            onDone = { info = it },
+                        )
+                        // お客さんの一覧（アポイント顧客・不在／再度TEL・自動発信から除外・2026-12-03 ユーザー要望）
+                        CustomerList.entries.forEach { kind ->
+                            ExportFormatButton(
+                                label = kind.label,
+                                baseName = kind.baseName,
+                                tag = "export_${kind.name.lowercase()}",
+                                build = { customerListTable(container, kind) },
+                                onDone = { info = it },
+                            )
+                        }
+                    }
+                    Text("保存先は端末の画面で選びます。個人情報を含むため、共有先に注意してください。", style = MaterialTheme.typography.bodySmall)
+                    info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    // 横に入りきらないときは次の行に折り返す（2026-12-09 ユーザー要望：縦に並べてもよい）
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("発着信") })
+                        FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("メッセージ") })
+                        FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("アポイント（${appointments.size}）") }, modifier = Modifier.testTag("history_appointments"))
+                        FilterChip(
+                            selected = tab == 3,
+                            onClick = { tab = 3 },
+                            label = { Text("再度TEL（${callbacks?.size ?: "…"}）") },
+                            modifier = Modifier.testTag("history_callbacks"),
                         )
                     }
                 }
-                Text("保存先は端末の画面で選びます。個人情報を含むため、共有先に注意してください。", style = MaterialTheme.typography.bodySmall)
-                info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                // 横に入りきらないときは次の行に折り返す（2026-12-09 ユーザー要望：縦に並べてもよい）
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("発着信") })
-                    FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("メッセージ") })
-                    FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("アポイント（${appointments.size}）") }, modifier = Modifier.testTag("history_appointments"))
-                    FilterChip(
-                        selected = tab == 3,
-                        onClick = { tab = 3 },
-                        label = { Text("再度TEL（${callbacks?.size ?: "…"}）") },
-                        modifier = Modifier.testTag("history_callbacks"),
-                    )
-                }
             }
-            if (tab == 0) {
-                if (calls.isEmpty()) Text("記録はまだありません。", Modifier.padding(16.dp))
-                LazyColumn(Modifier.fillMaxSize()) {
+            when (tab) {
+                0 -> {
+                    if (calls.isEmpty()) item(key = "empty") { Text("記録はまだありません。", Modifier.padding(16.dp)) }
                     items(calls, key = { it.id }) { e ->
                         Column(Modifier.fillMaxWidth().clickable { callMenu = e }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("call_row_${e.contactName}")) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -198,9 +202,8 @@ fun HistoryScreen(container: AppContainer) {
                         HorizontalDivider()
                     }
                 }
-            } else if (tab == 1) {
-                if (msgs.isEmpty()) Text("記録はまだありません。", Modifier.padding(16.dp))
-                LazyColumn(Modifier.fillMaxSize()) {
+                1 -> {
+                    if (msgs.isEmpty()) item(key = "empty") { Text("記録はまだありません。", Modifier.padding(16.dp)) }
                     items(msgs, key = { it.id }) { m ->
                         Column(Modifier.fillMaxWidth().clickable { messageMenu = m }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("msg_row_${m.id}")) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -213,18 +216,16 @@ fun HistoryScreen(container: AppContainer) {
                         HorizontalDivider()
                     }
                 }
-            } else if (tab == 3) {
-                CallbackListSection(
+                3 -> callbackItems(
                     entries = callbacks,
                     onOpen = { personBack = "← 履歴に戻る"; person = it },
                     onCall = { callbackCall = it },
                 )
-            } else {
-                // アポイントのお客さん：名前などの詳細を一覧に出し、タップで情報と詳細メモを入力する
-                if (appointments.isEmpty()) {
-                    Text("アポイントの記録はまだありません。自動発信の通話結果で「アポイント」を選ぶと、ここに載ります。", Modifier.padding(16.dp))
-                }
-                LazyColumn(Modifier.fillMaxSize().testTag("appointment_list")) {
+                else -> {
+                    // アポイントのお客さん：名前などの詳細を一覧に出し、タップで情報と詳細メモを入力する
+                    if (appointments.isEmpty()) item(key = "empty") {
+                        Text("アポイントの記録はまだありません。自動発信の通話結果で「アポイント」を選ぶと、ここに載ります。", Modifier.padding(16.dp))
+                    }
                     items(appointments, key = { it.id }) { a ->
                         Column(Modifier.fillMaxWidth().clickable { openAppointment = a }.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

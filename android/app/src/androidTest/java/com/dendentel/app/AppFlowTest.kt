@@ -223,6 +223,8 @@ class AppFlowTest {
         screenshot("09_history")
         // 人（名前）をタップすると「この人に電話をかける」と架電履歴などのメニューが出る（D-039）。
         // メニューの「この人の架電履歴を見る」で、その人の架電履歴（日時・結果・メモ）が開く
+        // v0.9.12 から書き出し・ボックスも一覧と一緒にスクロールするので、行を画面に出してから押す（D-040）
+        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("call_row_TestTaro"))
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("call_person_dialog")
         waitText("テスト記録（発信しません）")
@@ -237,6 +239,7 @@ class AppFlowTest {
         waitTag("history_appointments")
         // メニューの「この人に電話をかける」：テストモードなので発信せず、テストの記録が 1 件増えるだけ
         val before = runBlocking { container.db.calls().observeRecent(100).first().size }
+        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("call_row_TestTaro"))
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("call_person_call")
         compose.onNodeWithTag("call_person_call").performClick()
@@ -276,10 +279,19 @@ class AppFlowTest {
                 )
             )
         }
+        // 再度TEL の人数が数え終わる（1 人以上になる）まで待ってから開く
+        waitOrFail("再度TEL の人数") {
+            compose.onAllNodes(hasText("再度TEL（", substring = true)).fetchSemanticsNodes().any { n ->
+                val t = n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString().orEmpty()
+                Regex("再度TEL（[1-9]").containsMatchIn(t)
+            }
+        }
+        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("history_callbacks"))
         compose.onNodeWithTag("history_callbacks").performClick()
-        waitTag("callback_row_TestHanako")
+        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("callback_row_TestHanako"))
         waitText("メモ：夕方にかけ直す")
         screenshot("09f_callbacks")
+        compose.onNodeWithTag("history_list").performScrollToNode(hasTestTag("callback_call_TestHanako"))
         compose.onNodeWithTag("callback_call_TestHanako").performClick()
         waitTag("call_person_dialog")
         waitText("テスト記録（発信しません）")
