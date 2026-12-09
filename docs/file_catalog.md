@@ -44,3 +44,11 @@
 | `tools/fetch_number_bands.sh` | 総務省の Excel と市外局番の一覧（WORD）をダウンロードし、docx に変換する |
 | `tools/build_number_bands.py` | Excel から `number_bands.tsv` を作る |
 | `android/app/src/test/java/com/dendentel/app/screening/NumberScreenerTest.kt` | 単体テスト（架空の加入者番号のみ） |
+
+## 通話の長さからの候補提示（D-033・2026-12-09）
+
+| ファイル | 責務 |
+|---|---|
+| `android/app/src/main/java/com/dendentel/app/automation/CallOutcomeHint.kt` | 通話の長さから「アナウンスかもしれない」候補を出す（Android 非依存・自動確定しない） |
+| `android/app/src/test/java/com/dendentel/app/automation/CallOutcomeHintTest.kt` | 単体テスト |
+| `android/app/src/androidTest/java/com/dendentel/app/SafetyStopTest.kt` | POC-005（停止後の新規発信なし）・POC-019（権限なしで開始できない）のエミュレーターテスト |

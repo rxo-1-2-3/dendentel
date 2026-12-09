@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-12-09 / ブランチ feature/poc-tests-and-voice-feasibility（v0.9.6）
+
+**種別**：test（POC-005・POC-019）＋ docs（音声系 4 機能の可否判定・POC 台帳の実態合わせ）＋ feat（通話の長さからの候補提示）
+**追加**：`automation/CallOutcomeHint.kt`・`CallOutcomeHintTest`（6 件）・`androidTest/SafetyStopTest.kt`（3 件）
+**変更**：`OperationState`（つながった時刻・終了時刻を記録）／`AutoDialScreen`（結果画面に候補ボタン）／
+`docs/test_plan.md`（全面更新）／`docs/review_findings.md` §G（C-22〜C-26）／`docs/decision_log.md`（D-033）／
+`reports/known_issues.md`（AP-17・C-22〜C-26）／`docs/implementation_status.md`／`docs/file_catalog.md`
+**権限・通信**：**新しい権限なし・外部通信なし**（AndroidManifest.xml は変更していない）
+**テスト**：単体テスト 176 件 PASS、デバッグ APK・テスト APK のビルド成功。エミュレーターテストは CI で実行。**実機は未実施**
+**確認**：実発信・実送信を行うコードは追加していない。CI は CALL_PHONE・SEND_SMS を付与しない。番号はすべて架空
+
 ## 2026-12-09 / ブランチ feature/fixed-line-area（v0.9.5）
 
 **種別**：feat（固定電話の地域）＋ docs（進捗・フェーズ記述の実態合わせ）

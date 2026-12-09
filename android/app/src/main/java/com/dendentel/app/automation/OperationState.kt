@@ -59,10 +59,23 @@ class AutoDialController(
         val message: String = "",
         val currentEventId: Long? = null,
         val callStartedAt: Long = 0,
+        /** つながった（OFFHOOK になった）時刻。つながっていなければ 0。アナウンスの目安に使う（D-033）。 */
+        val offHookAt: Long = 0,
+        /** 通話が終わった時刻（結果入力に進んだ時刻）。0 なら未終了。 */
+        val callEndedAt: Long = 0,
         val completed: Int = 0,
         /** グループを選んで始めたときのグループ ID（通話記録に残す）。 */
         val groupId: Long? = null,
     ) {
+        /** 通話の長さから出す「アナウンスかもしれない」の目安（D-033）。結果は人が選ぶ。 */
+        val outcomeHint: CallOutcomeHint.Hint?
+            get() {
+                if (callEndedAt <= 0 || callStartedAt <= 0) return null
+                val elapsed = ((callEndedAt - callStartedAt) / 1000).toInt()
+                val answered = if (offHookAt > 0) ((callEndedAt - offHookAt) / 1000).toInt() else null
+                return CallOutcomeHint.of(elapsed, answered)
+            }
+
         val current: AutomationPolicy.Target? get() = targets.getOrNull(index)
         val next: AutomationPolicy.Target? get() = targets.getOrNull(index + 1)
         val active: Boolean get() = phase != Phase.FINISHED && phase != Phase.STOPPED
@@ -168,7 +181,7 @@ class AutoDialController(
     fun markCallEnded() {
         if (_session.value?.phase == Phase.CALLING) {
             watchJob?.cancel()
-            update { it.copy(phase = Phase.AWAITING_RESULT, message = "通話結果を選んでください") }
+            update { it.copy(phase = Phase.AWAITING_RESULT, callEndedAt = now(), message = "通話結果を選んでください") }
         }
     }
 
@@ -257,6 +270,8 @@ class AutoDialController(
                 phase = Phase.AWAITING_RESULT,
                 currentEventId = eventId,
                 callStartedAt = t,
+                offHookAt = 0,
+                callEndedAt = 0, // テストモードは実際に通話していないので、アナウンスの目安は出さない
                 message = "テストモード：実際には発信していません。結果を選ぶと次へ進みます",
             )
             return
@@ -269,6 +284,8 @@ class AutoDialController(
                     phase = Phase.CALLING,
                     currentEventId = eventId,
                     callStartedAt = t,
+                    offHookAt = 0,
+                    callEndedAt = 0,
                     message = if (canDetect) "発信中…通話が終わると結果入力に進みます"
                     else "通話終了を自動検知できません。通話後に「通話終了」を押してください",
                 )
@@ -291,8 +308,12 @@ class AutoDialController(
             var sawActive = false
             monitor.state.collect { st ->
                 if (st == CallStateMonitor.State.OFFHOOK || st == CallStateMonitor.State.RINGING) sawActive = true
+                // つながった時刻を 1 度だけ覚える（アナウンスの目安に使う・D-033）
+                if (st == CallStateMonitor.State.OFFHOOK) {
+                    update { if (it.offHookAt == 0L) it.copy(offHookAt = now()) else it }
+                }
                 if (sawActive && st == CallStateMonitor.State.IDLE) {
-                    update { it.copy(phase = Phase.AWAITING_RESULT, message = "通話が終了しました。結果を選んでください") }
+                    update { it.copy(phase = Phase.AWAITING_RESULT, callEndedAt = now(), message = "通話が終了しました。結果を選んでください") }
                     watchJob?.cancel()
                 }
             }
