@@ -324,7 +324,11 @@ class AutoDialController(
      * 通話結果の入力。不明なら停止（CALL_005）。結果が「アポイント」で、開始時に SMS を選んでいればテンプレート送信（不在のときは送らない・2026-12-02 ユーザー要望 v0.7.0）。
      * callNextNow = true（「次の相手に発信」ボタン）なら、発信間隔を待たずにすぐ次の相手に発信する。
      */
-    fun submitResult(result: String, memo: String, callNextNow: Boolean = false) {
+    /**
+     * @param schedule 次回の約束（アポイント・再度TEL のときに入れる文字。例：12/11 14:00）。
+     *        アポイントの記録に残し、SMS テンプレートの {予定} に差し込む（D-034）。
+     */
+    fun submitResult(result: String, memo: String, callNextNow: Boolean = false, schedule: String = "") {
         scope.launch {
             val s = _session.value ?: return@launch
             if (s.phase != Phase.AWAITING_RESULT && s.phase != Phase.CALLING) return@launch
@@ -335,7 +339,7 @@ class AutoDialController(
                 db.calls().get(id)?.let { e ->
                     val updated = e.copy(result = result, endedAt = now(), memo = memo.trim(), durationSec = duration)
                     db.calls().update(updated)
-                    if (result == CallResult.APPOINTMENT) runCatching { db.ensureAppointment(updated, target.company, target.email) }
+                    if (result == CallResult.APPOINTMENT) runCatching { db.ensureAppointment(updated, target.company, target.email, schedule) }
                 }
             }
             val done = s.copy(completed = s.completed + 1)
@@ -345,7 +349,7 @@ class AutoDialController(
                 return@launch
             }
             if (result == CallResult.APPOINTMENT && s.smsPlan != null) {
-                when (val r = TemplateRenderer.render(s.smsPlan.body, target.name, target.company)) {
+                when (val r = TemplateRenderer.render(s.smsPlan.body, target.name, target.company, schedule)) {
                     is TemplateRenderer.Result.Missing -> {
                         stopWith("テンプレートの差し込み項目 ${r.keys.joinToString()} が空のため停止しました")
                         return@launch

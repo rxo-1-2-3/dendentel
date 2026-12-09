@@ -382,6 +382,35 @@ private fun SettingsSection(container: AppContainer) {
 
     NumberScreeningSection(container)
 
+    // 自分の端末だけで鳴る読み上げと効果音（D-034）。相手には聞こえない。
+    SectionTitle("読み上げと音（自分の端末だけ）")
+    Text(
+        "相手には聞こえません。通話の音声に音を流し込む方法はないため、ボイスチェンジャーや相手に聞かせる" +
+            "ガイダンス・効果音はこのアプリでは実現できません（docs/review_findings.md §G）。",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("次の相手を読み上げる（名前・会社・地域）", style = MaterialTheme.typography.bodyMedium)
+        Switch(
+            checked = settings.speakTargets,
+            onCheckedChange = { on -> container.settings.update { it.copy(speakTargets = on) } },
+            modifier = Modifier.testTag("switch_speak"),
+        )
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("通話の終わり・完了・停止で音を鳴らす", style = MaterialTheme.typography.bodyMedium)
+        Switch(
+            checked = settings.soundEffects,
+            onCheckedChange = { on -> container.settings.update { it.copy(soundEffects = on) } },
+            modifier = Modifier.testTag("switch_sound"),
+        )
+    }
+    Text(
+        "読み上げるのは発信する前（次の相手の待機中）と通話が終わったあとだけです。通話中は鳴らしません。" +
+            "音は通知の音量で鳴ります（通話の音量は使いません）。新しい権限は使いません。",
+        style = MaterialTheme.typography.bodySmall,
+    )
+
     PermissionsSection(container, refreshKey, refresh, request)
 
     if (confirmRealMode) {

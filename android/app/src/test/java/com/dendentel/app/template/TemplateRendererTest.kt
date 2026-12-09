@@ -38,4 +38,17 @@ class TemplateRendererTest {
         val missing = TemplateRenderer.renderMail("{会社} 御中", "{名前}様", "山田", "")
         org.junit.Assert.assertEquals(TemplateRenderer.MailResult.Missing(listOf("{会社}")), missing)
     }
+
+    @Test
+    fun insertsTheNextPromise() {
+        // {予定}：結果入力で入れた「次回の約束」が入る（D-034）
+        val r = TemplateRenderer.render("{名前}様 {予定} にお電話します。", "テスト太郎", "", "12/11 14:00")
+        assertEquals("テスト太郎様 12/11 14:00 にお電話します。", (r as TemplateRenderer.Result.Ok).text)
+        // 空のままなら送らない（欠損時停止）
+        val m = TemplateRenderer.render("{予定} にお電話します。", "テスト太郎", "", "")
+        assertEquals(listOf("{予定}"), (m as TemplateRenderer.Result.Missing).keys)
+        // {予定} を使わないテンプレートは今までどおり
+        val keep = TemplateRenderer.render("{名前}様 先ほどお電話しました。", "テスト太郎", "")
+        assertEquals("テスト太郎様 先ほどお電話しました。", (keep as TemplateRenderer.Result.Ok).text)
+    }
 }
