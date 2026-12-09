@@ -246,6 +246,19 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         TextButton(onClick = onBack) { Text("← 一覧に戻る") }
         Text(contact.displayName, style = MaterialTheme.typography.headlineSmall)
+        // フリガナ。本人のデータがあればそのまま、無ければ設定がオンのときだけ予想を出す（D-036）。
+        com.dendentel.app.furigana.Furigana.of(
+            contact.displayName,
+            contact.furigana,
+            if (settings.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
+        )?.let { f ->
+            Text(
+                f.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (f.guessed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("detail_furigana"),
+            )
+        }
         val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
         com.dendentel.app.customers.CustomerIds.label(customerMap, contact.phoneNumbers)?.let {
             Text("顧客ID：$it", style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("detail_customer_id"))

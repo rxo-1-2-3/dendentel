@@ -51,7 +51,12 @@ class CallAnnouncer(
                     AutoDialController.Phase.WAITING -> if (speak) {
                         s.current?.let { t ->
                             val area = NumberScreener.screen(t.number, NumberBands.current()).areaLabel()
-                            say(AnnounceText.nextTarget(s.index, s.targets.size, t.name, t.company, area))
+                            // フリガナが分かるときは漢字ではなく読みを読ませる（誤読を減らす・D-036）
+                            val reading = if (settings.current.guessFurigana) {
+                                com.dendentel.app.furigana.Furigana
+                                    .of(t.name, "", com.dendentel.app.furigana.NameDict.current())?.text.orEmpty()
+                            } else ""
+                            say(AnnounceText.nextTarget(s.index, s.targets.size, t.name, t.company, area, reading))
                         }
                     }
                     AutoDialController.Phase.AWAITING_RESULT -> {

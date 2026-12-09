@@ -61,3 +61,15 @@
 | `android/app/src/main/java/com/dendentel/app/effects/CallAnnouncer.kt` | 読み上げと効果音（自分の端末だけ・初期オフ） |
 | `android/app/src/test/java/com/dendentel/app/automation/AnnounceTextTest.kt` | 単体テスト |
 | `docs/cloud_telephony_options.md` | クラウド電話の選択肢・費用・確認事項（AP-18・未契約） |
+
+## 氏名のフリガナ（F24・D-036・2026-12-09）
+
+| ファイル | 責務 |
+|---|---|
+| `android/app/src/main/java/com/dendentel/app/furigana/NameReadings.kt` | フリガナの予想（Android 非依存） |
+| `android/app/src/main/java/com/dendentel/app/furigana/NameDict.kt` | 辞書の読み込みとライセンス文の取得 |
+| `android/app/src/main/assets/name_readings.tsv` | 人名の読み辞書（自動生成・mecab-ipadic 由来） |
+| `android/app/src/main/assets/ipadic_license.txt` | 辞書のライセンス文（添付が条件のため同梱） |
+| `android/app/src/main/java/com/dendentel/app/ui/FuriganaSection.kt` | 管理 → 設定 →「フリガナの予想」 |
+| `tools/fetch_name_dict.sh`・`tools/build_name_readings.py` | 辞書のダウンロードと生成 |
+| `android/app/src/test/java/com/dendentel/app/furigana/NameReadingsTest.kt` | 単体テスト |

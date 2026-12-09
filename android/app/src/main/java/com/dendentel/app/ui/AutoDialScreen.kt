@@ -502,6 +502,19 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 s.current?.email?.takeIf { it.isNotBlank() }?.let {
                     Text("メール：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_email"))
                 }
+                // フリガナ（予想・D-036）。設定がオンのときだけ出す。
+                if (container.settings.current.guessFurigana) {
+                    s.current?.name?.let { n ->
+                        com.dendentel.app.furigana.Furigana.of(n, "", com.dendentel.app.furigana.NameDict.current())
+                    }?.let { f ->
+                        Text(
+                            f.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("current_furigana"),
+                        )
+                    }
+                }
                 // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。契約中の事業者ではない。
                 s.current?.number?.let {
                     com.dendentel.app.screening.NumberScreener

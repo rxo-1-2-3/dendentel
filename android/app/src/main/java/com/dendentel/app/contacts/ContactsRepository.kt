@@ -71,6 +71,35 @@ class ContactsRepository(private val resolver: ContentResolver) {
             }
         }
 
+        // 端末の電話帳に入っているフリガナ（StructuredName の PHONETIC_*）。本人のデータなので予想より優先する（D-036）。
+        val phonetics = mutableMapOf<Long, String>()
+        runCatching {
+            resolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.Data.CONTACT_ID,
+                    ContactsContract.CommonDataKinds.StructuredName.PHONETIC_NAME,
+                    ContactsContract.CommonDataKinds.StructuredName.PHONETIC_FAMILY_NAME,
+                    ContactsContract.CommonDataKinds.StructuredName.PHONETIC_GIVEN_NAME,
+                ),
+                "${ContactsContract.Data.MIMETYPE} = ?",
+                arrayOf(ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE),
+                null,
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
+                val fullCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_NAME)
+                val famCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_FAMILY_NAME)
+                val givCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_GIVEN_NAME)
+                while (cursor.moveToNext()) {
+                    val full = cursor.getString(fullCol)?.trim().orEmpty()
+                    val parts = listOf(cursor.getString(famCol), cursor.getString(givCol))
+                        .mapNotNull { it?.trim() }.filter { it.isNotEmpty() }
+                    val value = full.ifEmpty { parts.joinToString(" ") }
+                    if (value.isNotEmpty()) phonetics.putIfAbsent(cursor.getLong(idCol), value)
+                }
+            }
+        }
+
         // メールアドレス（表示用・2026-12-02 ユーザー要望）
         val emails = mutableListOf<Pair<Long, String>>()
         resolver.query(
@@ -90,6 +119,6 @@ class ContactsRepository(private val resolver: ContentResolver) {
             }
         }
 
-        return ContactMerger.merge(names, numbers, companies, emails)
+        return ContactMerger.merge(names, numbers, companies, emails, phonetics)
     }
 }

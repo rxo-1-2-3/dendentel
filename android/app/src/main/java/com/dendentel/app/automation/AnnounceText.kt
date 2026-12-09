@@ -11,11 +11,22 @@ package com.dendentel.app.automation
  */
 object AnnounceText {
 
-    /** 次にかける相手の読み上げ。何もなければ空文字。 */
-    fun nextTarget(index: Int, total: Int, name: String, company: String = "", area: String = ""): String {
+    /**
+     * 次にかける相手の読み上げ。何もなければ空文字。
+     * @param reading 氏名のフリガナ（あれば漢字の代わりにこれを読む。読み上げの誤りを減らすため・D-036）
+     */
+    fun nextTarget(
+        index: Int,
+        total: Int,
+        name: String,
+        company: String = "",
+        area: String = "",
+        reading: String = "",
+    ): String {
         if (name.isBlank() && company.isBlank()) return ""
         val no = if (total > 0 && index in 0 until total) "${index + 1}件目。" else ""
-        return (no + listOf(name, company, area).filter { it.isNotBlank() }.joinToString("。")).trim()
+        val who = reading.ifBlank { name }
+        return (no + listOf(who, company, area).filter { it.isNotBlank() }.joinToString("。")).trim()
     }
 
     /** 通話が終わったあとの読み上げ（結果入力に進んだとき）。 */
