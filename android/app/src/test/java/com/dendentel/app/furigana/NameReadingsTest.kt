@@ -98,6 +98,24 @@ class NameReadingsTest {
         assertEquals("アラヤ タロウ", Furigana.of("新谷 太郎", "アラヤ タロウ", dict)?.label)
     }
 
+    @Test
+    fun correctedFuriganaWinsOverEverything() {
+        // 人が直したフリガナ（D-037）がいちばん優先。注記は付かない
+        val c = Furigana.of("新谷 太郎", "アラヤ タロウ", "シンタニ タロウ", dict)
+        requireNotNull(c)
+        assertEquals("アラヤ タロウ", c.text)
+        assertFalse(c.guessed)
+        assertEquals("アラヤ タロウ", c.label)
+        // 直したものが無ければ取り込んだ・端末のフリガナ
+        assertEquals("シンタニ タロウ", Furigana.of("新谷 太郎", "", "シンタニ タロウ", dict)?.text)
+        // どちらも無ければ予想
+        val g = Furigana.of("新谷 太郎", "", "", dict)
+        requireNotNull(g)
+        assertTrue(g.guessed)
+        // 予想をオフ（辞書なし）にすると何も出さない
+        assertNull(Furigana.of("新谷 太郎", "", "", null))
+    }
+
     /** 同梱している実辞書が読めること。中身は mecab-ipadic の人名辞書。 */
     @Test
     fun bundledDictionaryLoads() {

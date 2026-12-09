@@ -121,7 +121,11 @@ fun ContactsScreen(container: AppContainer) {
         ContactsStore.State.Failed -> Text("連絡先の読み込みに失敗しました。", Modifier.padding(16.dp))
         is ContactsStore.State.Loaded -> {
             val inGroup = groupFilter?.let { g -> members.filter { it.groupId == g }.map { it.contactId }.toSet() }
-            val ordered = remember(st.contacts, sortByName) { com.dendentel.app.contacts.ContactOrder.sort(st.contacts, sortByName) }
+            // 人が直したフリガナ（D-037）も名前順に反映する
+            val corrected = remember(metas) { metas.filter { it.furigana.isNotBlank() }.associate { it.contactId to it.furigana } }
+            val ordered = remember(st.contacts, sortByName, corrected) {
+                com.dendentel.app.contacts.ContactOrder.sort(st.contacts, sortByName, corrected)
+            }
             // 「C000123」「c123」のように入れたら顧客ID で探す
             val idQuery = Regex("^[CcＣｃ]0*(\\d+)$").find(query.trim())?.groupValues?.get(1)?.toIntOrNull()
             val matched = if (idQuery != null) ordered.filter { com.dendentel.app.customers.CustomerIds.lookup(customerMap, it.phoneNumbers) == idQuery } else ContactMerger.filter(ordered, query)
@@ -236,6 +240,8 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
     val templates by remember { container.db.templates().observeAll() }.collectAsState(initial = emptyList())
     var memo by remember(contact.id) { mutableStateOf(meta.memo) }
     var tags by remember(contact.id) { mutableStateOf(meta.tags) }
+    var editingFurigana by remember(contact.id) { mutableStateOf(false) }
+    var furiganaInput by remember(contact.id) { mutableStateOf(meta.furigana) }
     var callConfirm by remember { mutableStateOf<String?>(null) }
     var smsTarget by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -246,18 +252,53 @@ private fun ContactDetail(container: AppContainer, contact: Contact, meta: Conta
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         TextButton(onClick = onBack) { Text("← 一覧に戻る") }
         Text(contact.displayName, style = MaterialTheme.typography.headlineSmall)
-        // フリガナ。本人のデータがあればそのまま、無ければ設定がオンのときだけ予想を出す（D-036）。
-        com.dendentel.app.furigana.Furigana.of(
+        // フリガナ（D-036／D-037）。優先順位：人が直したもの ＞ 取り込んだ・端末のフリガナ ＞ 辞書の予想。
+        // 直したフリガナはこのアプリの中だけに持ち、端末の電話帳は書き換えない。
+        val shown = com.dendentel.app.furigana.Furigana.of(
             contact.displayName,
+            meta.furigana,
             contact.furigana,
             if (settings.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
-        )?.let { f ->
-            Text(
-                f.label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (f.guessed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("detail_furigana"),
+        )
+        if (editingFurigana) {
+            OutlinedTextField(
+                value = furiganaInput,
+                onValueChange = { furiganaInput = it.take(60) },
+                label = { Text("フリガナ（このアプリの中だけに保存します）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("furigana_input"),
             )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = {
+                    save(meta.copy(furigana = furiganaInput.trim()))
+                    editingFurigana = false
+                }, modifier = Modifier.testTag("furigana_save")) { Text("保存") }
+                shown?.takeIf { it.guessed }?.let { g ->
+                    TextButton(onClick = { furiganaInput = g.text }) { Text("予想を入れる") }
+                }
+                if (meta.furigana.isNotBlank()) {
+                    TextButton(onClick = {
+                        save(meta.copy(furigana = ""))
+                        furiganaInput = ""
+                        editingFurigana = false
+                    }) { Text("直したフリガナを消す") }
+                }
+                TextButton(onClick = { editingFurigana = false; furiganaInput = meta.furigana }) { Text("やめる") }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    shown?.label ?: "フリガナなし",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (shown == null || shown.guessed) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("detail_furigana"),
+                )
+                TextButton(onClick = {
+                    furiganaInput = meta.furigana.ifBlank { shown?.text.orEmpty() }
+                    editingFurigana = true
+                }, modifier = Modifier.testTag("furigana_edit")) { Text("直す") }
+            }
         }
         val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
         com.dendentel.app.customers.CustomerIds.label(customerMap, contact.phoneNumbers)?.let {
