@@ -225,7 +225,7 @@ class BulkImportTest {
      * 画面と同じ手順：ファイルを 1 行ずつ読む → 全項目は圧縮した一時ファイルへ → 500 件ずつ保存 → 一覧に読み込む。
      */
     @Test
-    fun import100kContactsFromZipIntoAppAndUndo() = runBlocking {
+    fun import100kContactsFromZipIntoAppAndUndo() = runBlocking<Unit> {
         val c = app.container
         val n = ImportPlanner.MAX_ROWS
         assertEquals(100_000, n)
