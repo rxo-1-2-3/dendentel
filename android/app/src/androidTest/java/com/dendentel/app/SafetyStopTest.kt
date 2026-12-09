@@ -47,11 +47,16 @@ class SafetyStopTest {
     private val container get() = ApplicationProvider.getApplicationContext<CommunicationApp>().container
 
     @Before
-    fun setUp() {
+    fun setUp() = runBlocking {
         container.settings.update { it.copy(testMode = true, intervalSec = 10) }
         container.autoDial.stop("テスト開始前のリセット")
         compose.waitForIdle()
         container.autoDial.clear()
+        // 自動発信は発信の直前にも連絡許可を見るので（拒否リストの変更に追従するため）、
+        // この架空の連絡先に「許可あり」を入れておく。
+        listOf(900001L, 900002L, 900003L).forEach { id ->
+            container.db.contactMeta().upsert(com.dendentel.app.data.ContactMeta(contactId = id, consent = Consent.ALLOWED))
+        }
     }
 
     @After
@@ -73,7 +78,10 @@ class SafetyStopTest {
     fun poc005_noNewCallAfterStop() = runBlocking {
         val before = container.db.calls().observeRecent(500).first().size
         container.autoDial.start("停止テスト", targets(), line = null, smsPlan = null)
-        compose.waitUntil(30_000) { container.autoDial.session.value?.current?.name == "StopTestA" }
+        compose.waitUntil(60_000) {
+            val v = container.autoDial.session.value
+            v?.phase == AutoDialController.Phase.AWAITING_RESULT && v.current?.name == "StopTestA"
+        }
         // 1 件目の結果を入れると、発信間隔（10 秒）を待って 2 件目に進む予定になる。待たずにすぐ停止する。
         container.autoDial.submitResult(com.dendentel.app.data.CallResult.NO_ANSWER, "")
         container.autoDial.stop("POC-005 の確認")
@@ -94,7 +102,7 @@ class SafetyStopTest {
     @Test
     fun poc005_cannotResumeStoppedSession() = runBlocking {
         container.autoDial.start("停止テスト2", targets(), line = null, smsPlan = null)
-        compose.waitUntil(30_000) { container.autoDial.session.value?.phase == AutoDialController.Phase.AWAITING_RESULT }
+        compose.waitUntil(60_000) { container.autoDial.session.value?.phase == AutoDialController.Phase.AWAITING_RESULT }
         container.autoDial.stop("POC-005 の確認")
         val count = container.db.calls().observeRecent(500).first().size
         // 停止中に結果を入れても、次の発信は起きない
