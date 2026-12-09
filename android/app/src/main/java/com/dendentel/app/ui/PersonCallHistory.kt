@@ -18,7 +18,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -41,6 +43,7 @@ private fun fullTime(t: Long) = Instant.ofEpochMilli(t).atZone(DayRange.JST).for
  * 相手ごとの架電履歴（2026-12-02 ユーザー要望）。履歴で人をタップすると開く。
  * その人（同じ連絡先、または同じ電話番号）への過去の発信を新しい順に、日時・結果・通話時間・グループ・メモの全文で表示する。
  * 各回をタップすると結果とメモを直せる。
+ * 「この人に電話をかける」で、確認の画面を出してからこの人に発信できる（2026-12-09 ユーザー要望 D-039）。
  */
 @Composable
 fun PersonCallHistory(
@@ -74,6 +77,8 @@ fun PersonCallHistory(
         }
     }
     val choice = com.dendentel.app.automation.StartFromHistory.chooseGroup(matching, members, groups, person.groupId)
+    var calling by remember { mutableStateOf(false) }
+    var callInfo by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(Modifier.fillMaxSize().testTag("person_history")) {
         item(key = "header") {
@@ -91,6 +96,12 @@ fun PersonCallHistory(
                     modifier = Modifier.padding(top = 6.dp).testTag("person_summary"),
                 )
                 s.lastAt?.let { Text("最後にかけた日時：${fullTime(it)}", style = MaterialTheme.typography.bodySmall) }
+                // この人に電話をかける（確認の画面を出してから発信・D-039）
+                androidx.compose.material3.Button(
+                    onClick = { calling = true },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("person_call"),
+                ) { Text("この人に電話をかける") }
+                callInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                 // その人が入っている 100 件のリストの、次の人から自動発信（2026-12-05 ユーザー要望 D-030）。開始前に確認画面が出る
                 if (choice != null) {
                     val running = session?.active == true
@@ -150,5 +161,17 @@ fun PersonCallHistory(
             }
             HorizontalDivider()
         }
+    }
+
+    if (calling) {
+        CallPersonDialog(
+            container = container,
+            name = contact?.displayName ?: person.contactName,
+            number = person.number,
+            contactId = person.contactId,
+            via = "履歴（架電履歴）から直接発信",
+            onDismiss = { calling = false },
+            onInfo = { callInfo = it },
+        )
     }
 }

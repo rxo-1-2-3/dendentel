@@ -81,6 +81,10 @@ fun HistoryScreen(container: AppContainer) {
     var person by remember { mutableStateOf<CallEvent?>(null) }
     // 履歴のメッセージで人をタップしたとき、その人に送ったメッセージを 1 回ずつ出す（2026-12-05 ユーザー要望 D-028）
     var messagePerson by remember { mutableStateOf<MessageEvent?>(null) }
+    // 名前をタップしたときのメニュー（この人に電話をかける・履歴を見る・2026-12-09 ユーザー要望 D-039）
+    var callMenu by remember { mutableStateOf<CallEvent?>(null) }
+    var messageMenu by remember { mutableStateOf<MessageEvent?>(null) }
+    var appointmentCall by remember { mutableStateOf<Appointment?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     // 履歴に出すグループ名：自動発信で選んだグループ（今の名前。削除済みなら発信時の名前）。
     // それ以外の発信は、その連絡先が入っているグループ。
@@ -161,7 +165,7 @@ fun HistoryScreen(container: AppContainer) {
             if (calls.isEmpty()) Text("記録はまだありません。", Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxSize()) {
                 items(calls, key = { it.id }) { e ->
-                    Column(Modifier.fillMaxWidth().clickable { person = e }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("call_row_${e.contactName}")) {
+                    Column(Modifier.fillMaxWidth().clickable { callMenu = e }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("call_row_${e.contactName}")) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             when (e.method) {
                                 CallMethod.TEST -> Badge("テスト", TestColor)
@@ -176,7 +180,7 @@ fun HistoryScreen(container: AppContainer) {
                         if (e.result == CallResult.APPOINTMENT) Text("★ アポイント（「アポイント」で詳細を入力できます）", style = MaterialTheme.typography.bodySmall, color = SmsColor)
                         groupLabel(e)?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                         if (e.memo.isNotBlank()) Text("メモ：${e.memo}", style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                        Text("タップでこの人の架電履歴", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("タップで「この人に電話をかける」・この人の架電履歴", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     HorizontalDivider()
                 }
@@ -185,13 +189,13 @@ fun HistoryScreen(container: AppContainer) {
             if (msgs.isEmpty()) Text("記録はまだありません。", Modifier.padding(16.dp))
             LazyColumn(Modifier.fillMaxSize()) {
                 items(msgs, key = { it.id }) { m ->
-                    Column(Modifier.fillMaxWidth().clickable { messagePerson = m }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("msg_row_${m.id}")) {
+                    Column(Modifier.fillMaxWidth().clickable { messageMenu = m }.padding(horizontal = 16.dp, vertical = 8.dp).testTag("msg_row_${m.id}")) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             MessageBadgeAndStatus(m)
                         }
                         Text("${m.contactName}  ${m.number}", style = MaterialTheme.typography.bodyMedium)
                         Text(m.body, style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                        Text("タップでこの人に送ったメッセージの一覧", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("タップで「この人に電話をかける」・送ったメッセージの一覧", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     HorizontalDivider()
                 }
@@ -216,7 +220,12 @@ fun HistoryScreen(container: AppContainer) {
                         a.groupName?.let { Text("グループ：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
                         if (a.detail.isNotBlank()) Text("メモ：${a.detail}", style = MaterialTheme.typography.bodySmall, maxLines = 3)
                         if (a.email.isNotBlank()) Text("メール：${a.email}", style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { appointmentCall = a },
+                                enabled = a.number.isNotBlank(),
+                                modifier = Modifier.testTag("appt_call_${a.name}"),
+                            ) { Text("電話をかける") }
                             OutlinedButton(
                                 onClick = { smsAppointment = a },
                                 enabled = settingsState.features.sms && a.number.isNotBlank(),
@@ -232,6 +241,48 @@ fun HistoryScreen(container: AppContainer) {
                 }
             }
         }
+    }
+
+    callMenu?.let { e ->
+        CallPersonDialog(
+            container = container,
+            name = e.contactName,
+            number = e.number,
+            contactId = e.contactId,
+            via = "履歴から直接発信",
+            onDismiss = { callMenu = null },
+            onInfo = { info = it },
+            actions = listOf(
+                "この人の架電履歴を見る" to { person = e },
+                "この回の結果・メモを入力" to { editing = e },
+            ),
+        )
+    }
+
+    messageMenu?.let { m ->
+        CallPersonDialog(
+            container = container,
+            name = m.contactName,
+            number = m.number,
+            contactId = m.contactId,
+            via = "履歴（メッセージ）から直接発信",
+            onDismiss = { messageMenu = null },
+            onInfo = { info = it },
+            actions = listOf("この人に送ったメッセージを見る" to { messagePerson = m }),
+        )
+    }
+
+    appointmentCall?.let { a ->
+        CallPersonDialog(
+            container = container,
+            name = a.name,
+            number = a.number,
+            contactId = a.contactId,
+            via = "履歴（アポイント）から直接発信",
+            onDismiss = { appointmentCall = null },
+            onInfo = { info = it },
+            actions = listOf("アポイントの詳細を開く" to { openAppointment = a }),
+        )
     }
 
     openAppointment?.let { a ->

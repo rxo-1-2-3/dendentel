@@ -207,13 +207,32 @@ class AppFlowTest {
         compose.onNodeWithTag("tab_HISTORY").performClick()
         waitText("TestTaro", substring = true)
         screenshot("09_history")
-        // 人をタップすると、その人の架電履歴（日時・結果・メモ）が開く
+        // 人（名前）をタップすると「この人に電話をかける」と架電履歴などのメニューが出る（D-039）。
+        // メニューの「この人の架電履歴を見る」で、その人の架電履歴（日時・結果・メモ）が開く
         compose.onNodeWithTag("call_row_TestTaro").performClick()
+        waitTag("call_person_dialog")
+        waitText("テスト記録（発信しません）")
+        screenshot("09a_call_menu")
+        compose.onNodeWithTag("call_person_action_0").performClick()
         waitTag("person_summary")
         waitText("結果：アポ成立")
         screenshot("09b_person_history")
         compose.onNodeWithTag("person_back").performClick()
         waitTag("history_appointments")
+        // メニューの「この人に電話をかける」：テストモードなので発信せず、テストの記録が 1 件増えるだけ
+        val before = runBlocking { container.db.calls().observeRecent(100).first().size }
+        compose.onNodeWithTag("call_row_TestTaro").performClick()
+        waitTag("call_person_call")
+        compose.onNodeWithTag("call_person_call").performClick()
+        waitText("テストとして記録しました", substring = true)
+        waitOrFail("履歴からのテスト記録") { runBlocking { container.db.calls().observeRecent(100).first().size } == before + 1 }
+        runBlocking {
+            val calls = container.db.calls().observeRecent(100).first()
+            assertEquals(CallMethod.TEST, calls.first().method)
+            assertEquals("TestTaro", calls.first().contactName)
+            assertTrue("実発信の記録がない", calls.none { it.method == CallMethod.CALL })
+        }
+        screenshot("09c_history_test_call")
         compose.onNodeWithTag("tab_MANAGE").performClick()
         clickManageTab(4)
         waitText("RCS の自動送信（F07）")
