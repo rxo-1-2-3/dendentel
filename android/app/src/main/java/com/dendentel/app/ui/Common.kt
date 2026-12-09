@@ -171,12 +171,12 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Badge(text: String, color: Color) {
+fun Badge(text: String, color: Color, modifier: Modifier = Modifier) {
     Text(
         text,
         color = if (LocalDarkTheme.current) Color(0xFF1B1B1B) else Color.White,
         style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier
+        modifier = modifier
             .background(color, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )

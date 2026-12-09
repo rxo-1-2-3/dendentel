@@ -3,6 +3,7 @@ package com.dendentel.app
 import android.Manifest
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -233,6 +234,43 @@ class AppFlowTest {
             assertTrue("実発信の記録がない", calls.none { it.method == CallMethod.CALL })
         }
         screenshot("09c_history_test_call")
+
+        // 番号検索（D-040）：番号の一部で探し、相手の詳細（今の状態のタグ・架電履歴）を開く
+        compose.onNodeWithTag("number_search").performTextInput("000-0001")
+        waitTag("number_hit_TestTaro")
+        screenshot("09d_number_search")
+        compose.onNodeWithTag("number_hit_TestTaro").performClick()
+        waitTag("person_status_tag")
+        compose.onNodeWithTag("person_status_tag").assertTextEquals("アポ成立")
+        waitText("結果：アポ成立")
+        screenshot("09e_person_detail")
+        compose.onNodeWithTag("person_back").performClick()
+        waitTag("number_search_results")
+        compose.onNodeWithTag("number_search_clear").performClick()
+        waitTag("history_callbacks")
+
+        // 再度TEL（D-040）：結果が「再度TEL」の人は、履歴の「再度TEL」に自動で並ぶ。「電話をかける」は確認の画面を出すだけ
+        runBlocking {
+            val hanako = container.contacts.contacts.first { it.displayName == "TestHanako" }
+            container.db.calls().insert(
+                com.dendentel.app.data.CallEvent(
+                    callId = java.util.UUID.randomUUID().toString(), startedAt = System.currentTimeMillis(),
+                    contactId = hanako.id, contactName = hanako.displayName, number = hanako.phoneNumbers.first(),
+                    method = CallMethod.TEST, result = com.dendentel.app.data.CallResult.CALLBACK, memo = "夕方にかけ直す",
+                )
+            )
+        }
+        compose.onNodeWithTag("history_callbacks").performClick()
+        waitTag("callback_row_TestHanako")
+        waitText("メモ：夕方にかけ直す")
+        screenshot("09f_callbacks")
+        compose.onNodeWithTag("callback_call_TestHanako").performClick()
+        waitTag("call_person_dialog")
+        waitText("テスト記録（発信しません）")
+        compose.onNodeWithTag("call_person_close").performClick()
+        runBlocking {
+            assertTrue("実発信の記録がない", container.db.calls().observeRecent(100).first().none { it.method == CallMethod.CALL })
+        }
         compose.onNodeWithTag("tab_MANAGE").performClick()
         clickManageTab(4)
         waitText("RCS の自動送信（F07）")
