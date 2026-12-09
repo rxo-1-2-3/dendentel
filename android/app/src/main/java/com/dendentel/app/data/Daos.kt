@@ -40,6 +40,10 @@ interface GroupDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addMember(member: GroupMember)
 
+    /** まとめて追加する（10 万件の一括登録を速くするため・D-038）。 */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMembers(members: List<GroupMember>)
+
     @Query("DELETE FROM group_members WHERE groupId = :groupId AND contactId = :contactId")
     suspend fun removeMember(groupId: Long, contactId: Long)
 
@@ -60,6 +64,9 @@ interface ContactMetaDao {
 
     @Upsert
     suspend fun upsert(meta: ContactMeta)
+
+    @Upsert
+    suspend fun upsertAll(metas: List<ContactMeta>)
 
     @Query("DELETE FROM contact_meta WHERE contactId IN (:contactIds)")
     suspend fun deleteContacts(contactIds: List<Long>)
@@ -261,6 +268,38 @@ interface AppContactDao {
     /** 登録した順（取り込んだ CSV / Excel の行の順・2026-12-03 ユーザー要望）。id は行の順に振られる。 */
     @Query("SELECT * FROM app_contacts ORDER BY id")
     suspend fun all(): List<AppContact>
+
+    /**
+     * 画面の一覧用：元の行（rawRow）を読まない（10 万件でもメモリを節約・D-038）。
+     * rawRow は空になるので、この結果を update に使うときは rawRow を入れ直すこと。
+     */
+    @Query(
+        "SELECT id, batchId, name, furigana, company, department, phones, emails, address, memo, createdAt, sheetStatus, extras, " +
+            "'' AS rawRow, layoutId FROM app_contacts ORDER BY id"
+    )
+    suspend fun allSlim(): List<AppContact>
+
+    /** 電話番号だけ（登録した順）。顧客ID の振り分けに使う。 */
+    @Query("SELECT phones FROM app_contacts ORDER BY id")
+    suspend fun phonesInOrder(): List<String>
+
+    /** 電話番号の一部で探す（着信のときの名前表示用。10 万件を全部読まない）。 */
+    @Query(
+        "SELECT id, batchId, name, furigana, company, department, phones, emails, address, memo, createdAt, sheetStatus, extras, " +
+            "'' AS rawRow, layoutId FROM app_contacts WHERE phones LIKE '%' || :digits || '%' ORDER BY id LIMIT 1000"
+    )
+    suspend fun findByPhonePart(digits: String): List<AppContact>
+
+    /** 追加の項目が v0.9.9 までの読み戻せない形（区切りがない）の人（修復用・D-038）。 */
+    @Query("SELECT * FROM app_contacts WHERE extras != '' AND instr(extras, char(30)) = 0 AND id > :afterId ORDER BY id LIMIT :limit")
+    suspend fun brokenExtrasPage(afterId: Long, limit: Int): List<AppContact>
+
+    @Query("UPDATE app_contacts SET extras = :extras WHERE id = :id")
+    suspend fun setExtras(id: Long, extras: String)
+
+    /** その一括登録の人を、id の順に limit 件ずつ（書き出し用）。 */
+    @Query("SELECT * FROM app_contacts WHERE batchId = :batchId AND id > :afterId ORDER BY id LIMIT :limit")
+    suspend fun byBatchPage(batchId: String, afterId: Long, limit: Int): List<AppContact>
 
     @Insert
     suspend fun insertAll(items: List<AppContact>): List<Long>

@@ -54,7 +54,7 @@ fun PersonCallHistory(
     val events by remember(person.contactId, person.number) {
         container.db.calls().observeByPerson(person.contactId, person.number)
     }.collectAsState(initial = emptyList())
-    val contact = person.contactId?.let { id -> container.contacts.contacts.firstOrNull { it.id == id } }
+    val contact = container.contacts.find(person.contactId)
     val s = PersonHistory.summarize(events)
     // 顧客ID（電話番号ごと・D-030）
     val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())

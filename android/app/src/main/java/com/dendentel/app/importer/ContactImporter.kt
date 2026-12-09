@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
 /**
@@ -54,42 +55,90 @@ class ContactImporter(
     fun hasPermission() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    /** ファイルを読み込んで表にする。 */
-    suspend fun readTable(uri: Uri): Pair<List<List<Cell>>, String> = withContext(Dispatchers.IO) {
-        val name = displayName(uri).lowercase()
-        val type = resolver.getType(uri).orEmpty()
-        val isXlsx = name.endsWith(".xlsx") || type.contains("spreadsheetml")
-        if (name.endsWith(".xls") || type == "application/vnd.ms-excel" && !name.endsWith(".csv")) {
-            throw XlsxReader.FormatException("古い Excel 形式（.xls）には対応していません。.xlsx または CSV で保存してください")
+    /** 取り込み用の一時フォルダ（アプリ専用・ほかのアプリからは読めない）。 */
+    private val workDir: File get() = File(context.cacheDir, "import")
+
+    /** 前の取り込みの一時ファイル（写したファイル・展開したファイル・圧縮した一時保存）を消す。 */
+    fun clearWork() {
+        workDir.listFiles()?.forEach { runCatching { it.delete() } }
+    }
+
+    /** 選んだファイルを一時フォルダに写して、読む準備をする（圧縮ファイルなら展開する・D-038）。 */
+    private fun prepare(uri: Uri): Pair<ImportFiles.Source, File> {
+        val dir = workDir.apply { mkdirs() }
+        val copied = File(dir, "picked_${System.nanoTime()}")
+        val input = resolver.openInputStream(uri) ?: throw XlsxReader.FormatException("ファイルを開けませんでした")
+        try {
+            input.use { ImportFiles.copy(it, copied) }
+        } catch (e: ImportFiles.TooLargeException) {
+            throw XlsxReader.FormatException(e.message ?: "ファイルが大きすぎます")
         }
-        val stream = resolver.openInputStream(uri) ?: throw XlsxReader.FormatException("ファイルを開けませんでした")
-        stream.use { s ->
-            if (isXlsx) {
-                XlsxReader.read(s, ImportPlanner.MAX_ROWS + 2) to "Excel（.xlsx・最初のシート）"
-            } else {
-                val bytes = s.readBytesLimited(10L * 1024 * 1024)
-                if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
-                    XlsxReader.read(bytes.inputStream(), ImportPlanner.MAX_ROWS + 2) to "Excel（.xlsx・最初のシート）"
-                } else {
-                    val (text, enc) = CsvReader.decode(bytes)
-                    CsvReader.parse(text, ImportPlanner.MAX_ROWS + 2) to "CSV（$enc）"
-                }
-            }
+        return try {
+            ImportFiles.prepare(copied, displayName(uri), resolver.getType(uri).orEmpty(), dir) to copied
+        } catch (e: ImportFiles.TooLargeException) {
+            copied.delete()
+            throw XlsxReader.FormatException(e.message ?: "ファイルが大きすぎます")
+        } catch (e: Exception) {
+            copied.delete()
+            throw e
         }
     }
 
-    private fun java.io.InputStream.readBytesLimited(limit: Long): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(16 * 1024)
-        var total = 0L
-        while (true) {
-            val n = read(buf)
-            if (n < 0) break
-            total += n
-            if (total > limit) throw XlsxReader.FormatException("ファイルが大きすぎます（10MB まで）")
-            out.write(buf, 0, n)
+    /** ファイルを読み込んで表にする（小さいファイル用。大きいファイルは [planFile]）。 */
+    suspend fun readTable(uri: Uri): Pair<List<List<Cell>>, String> = withContext(Dispatchers.IO) {
+        val (src, copied) = prepare(uri)
+        try {
+            src.use {
+                val rows = mutableListOf<List<Cell>>()
+                it.forEachRow { r -> rows.add(r); rows.size < ImportPlanner.MAX_ROWS + 2 }
+                rows to it.label
+            }
+        } finally {
+            copied.delete()
         }
-        return out.toByteArray()
+    }
+
+    /** 読み込んだ結果：取り込み計画・ファイルの種類の説明・ファイル名。 */
+    data class Loaded(val plan: ImportPlanner.Plan, val kind: String, val fileName: String)
+
+    /**
+     * ファイルを 1 行ずつ読んで取り込み計画を作る（10 万行対応・2026-12-09 ユーザー要望 D-038）。
+     * - 選んだファイルを一時フォルダに写し、圧縮ファイル（.zip・.gz）なら中の CSV / Excel を取り出す。
+     * - 1 行ずつ判定し、各行の全項目は圧縮した一時ファイル（[ImportStage]）に書く。メモリには画面に出す項目だけを残す。
+     * onProgress：読んだ行数（1,000 行ごと）。
+     */
+    suspend fun planFile(
+        uri: Uri,
+        existingNumberKeys: Set<String>,
+        existingNames: Set<String>,
+        bands: com.dendentel.app.screening.BandMaster?,
+        onProgress: (Int) -> Unit = {},
+    ): Loaded = withContext(Dispatchers.IO) {
+        clearWork()
+        val scope = this
+        val name = displayName(uri)
+        val (src, copied) = prepare(uri)
+        try {
+            src.use {
+                val stage = ImportStage(File(workDir, "stage_${System.nanoTime()}.gz"))
+                val planner = ImportPlanner.Planner(existingNumberKeys, existingNames, bands, stage)
+                try {
+                    it.forEachRow { cells ->
+                        scope.ensureActive()
+                        val more = planner.add(cells)
+                        if (planner.size % 1000 == 0) onProgress(planner.size)
+                        more
+                    }
+                    Loaded(planner.finish(), it.label, name)
+                } catch (e: Throwable) {
+                    planner.close()
+                    stage.delete()
+                    throw e
+                }
+            }
+        } finally {
+            copied.delete()
+        }
     }
 
     fun displayName(uri: Uri): String = try {
@@ -173,54 +222,135 @@ class ContactImporter(
         id
     }
 
-    /** 書き出し・反映の材料（取り込んだときの列構成と、1 人ずつの元の行・記録）。 */
-    private data class BatchSheet(
-        val target: com.dendentel.app.export.SheetExporter.Layout,
-        val people: List<com.dendentel.app.export.SheetExporter.Person>,
-        val phones: List<List<String>>,
-    )
+    /**
+     * v0.7.7〜v0.9.9 で保存した「追加の項目」（担当営業・他社利用・余力 など）を作り直す（D-038 で見つけた不具合の修復）。
+     * 当時は区切りが消えて読み戻せず、電話帳の詳細・架電中の画面に出ていなかった。保存済みの元の行と列構成から同じ規則で作り直す。
+     * 元の行・列構成がない人はそのまま。何度呼んでも同じ結果（直した人はもう対象にならない）。戻り値：直した人数。
+     */
+    suspend fun repairExtras(): Int = withContext(Dispatchers.IO) {
+        val layouts = HashMap<String, com.dendentel.app.data.ImportLayout?>()
+        var fixed = 0
+        var after = 0L
+        while (true) {
+            val page = db.appContacts().brokenExtrasPage(after, 500)
+            if (page.isEmpty()) break
+            val updates = page.mapNotNull { a ->
+                val layout = if (a.layoutId.isEmpty()) null else layouts.getOrPut(a.layoutId) { db.importLayouts().get(a.layoutId) }
+                val raw = com.dendentel.app.data.Packed.unlist(a.rawRow)
+                if (layout == null || raw.isEmpty()) return@mapNotNull null
+                val headers = com.dendentel.app.data.Packed.unlist(layout.headers)
+                val mapping = com.dendentel.app.export.SheetExporter.parseMapping(com.dendentel.app.data.Packed.unlist(layout.mapping))
+                a.id to com.dendentel.app.data.Packed.pairs(ImportPlanner.extrasOf(headers, mapping) { raw.getOrNull(it) })
+            }
+            if (updates.isNotEmpty()) db.withTransaction { updates.forEach { (id, e) -> db.appContacts().setExtras(id, e) } }
+            fixed += updates.size
+            after = page.last().id
+        }
+        if (fixed > 0) audit.log("IMPORT_EXTRAS_REPAIR", "追加の項目を作り直した人数：$fixed")
+        fixed
+    }
 
-    private suspend fun batchSheet(batchId: String): BatchSheet {
-        val people = db.appContacts().byBatch(batchId)
-        val layouts = HashMap<String, com.dendentel.app.export.SheetExporter.Layout?>()
-        people.map { it.layoutId }.filter { it.isNotEmpty() }.distinct().forEach { id ->
-            layouts[id] = db.importLayouts().get(id)?.let {
-                com.dendentel.app.export.SheetExporter.Layout(
-                    com.dendentel.app.data.Packed.unlist(it.headers),
-                    com.dendentel.app.export.SheetExporter.parseMapping(com.dendentel.app.data.Packed.unlist(it.mapping)),
-                )
+    /**
+     * 書き出し・反映の材料（取り込んだときの列構成と、1 人ずつの元の行・記録）。
+     * 10 万人でもメモリが足りるよう、1 人ずつの元の行は 1 つの文字列のまま持ち、表の行は書き出すときに 1 行ずつ作る（D-038）。
+     */
+    private class BatchSheet(
+        val target: com.dendentel.app.export.SheetExporter.Layout,
+        private val layouts: List<com.dendentel.app.export.SheetExporter.Layout>,
+        private val layoutOf: IntArray,
+        private val raws: List<String>,
+        private val phonesPacked: List<String>,
+        private val events: List<List<com.dendentel.app.data.CallEvent>>,
+        private val previous: List<Set<Long>>,
+        private val sms: BooleanArray,
+    ) {
+        val size: Int get() = raws.size
+        fun phones(i: Int): List<String> = phonesPacked[i].split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        fun person(i: Int) = com.dendentel.app.export.SheetExporter.Person(
+            layouts[layoutOf[i]], com.dendentel.app.data.Packed.unlist(raws[i]), events[i], smsSent = sms[i], previousIds = previous[i],
+        )
+
+        /** 1 行目が見出しの表（行は読むときに作る。全部をメモリに置かない）。 */
+        fun rows(): List<List<com.dendentel.app.export.SheetExporter.OutCell>> {
+            val header = target.headers.map { com.dendentel.app.export.SheetExporter.OutCell(it) }
+            return object : AbstractList<List<com.dendentel.app.export.SheetExporter.OutCell>>() {
+                override val size: Int get() = this@BatchSheet.size + 1
+                override fun get(index: Int) = if (index == 0) header else com.dendentel.app.export.SheetExporter.row(target, person(index - 1))
             }
         }
-        val target = com.dendentel.app.export.SheetExporter.majority(people.map { layouts[it.layoutId] })
-        val ids = people.map { AppContacts.contactId(it.id) }
-        val ownEvents = ids.chunked(500).flatMap { db.calls().byContacts(it) }.groupBy { it.contactId }
+    }
+
+    private suspend fun batchSheet(batchId: String): BatchSheet {
+        val layoutCache = HashMap<String, com.dendentel.app.export.SheetExporter.Layout?>()
+        suspend fun layoutOf(id: String): com.dendentel.app.export.SheetExporter.Layout? {
+            if (id.isEmpty()) return null
+            if (!layoutCache.containsKey(id)) {
+                layoutCache[id] = db.importLayouts().get(id)?.let {
+                    com.dendentel.app.export.SheetExporter.Layout(
+                        com.dendentel.app.data.Packed.unlist(it.headers),
+                        com.dendentel.app.export.SheetExporter.parseMapping(com.dendentel.app.data.Packed.unlist(it.mapping)),
+                    )
+                }
+            }
+            return layoutCache[id]
+        }
         // 前のリスト（消した一括登録を含む）で同じ番号に電話した記録もつなぐ：最終架電・架電回数・ステータスに反映（2026-12-05 ユーザー要望 D-029）
         val byNumber = db.calls().allOutgoing().groupBy { com.dendentel.app.automation.CallHistoryIndex.key(it.number) }
-        val sms = ids.chunked(500).flatMap { db.messages().smsSentContacts(it) }.toSet()
-        val phones = people.map { a -> a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() } }
-        val events = people.indices.associate { n ->
+
+        // 1) 列構成の多数決のため、まず各人の列構成だけを数える（500 人ずつ読む）
+        data class Slim(val id: Long, val layoutId: String, val raw: String, val phones: String, val fields: com.dendentel.app.export.SheetExporter.Fields?)
+        val slims = ArrayList<Slim>()
+        var after = 0L
+        while (true) {
+            val page = db.appContacts().byBatchPage(batchId, after, 500)
+            if (page.isEmpty()) break
+            page.forEach { a ->
+                val hasOwn = layoutOf(a.layoutId) != null && a.rawRow.isNotEmpty()
+                slims += Slim(
+                    a.id, a.layoutId, if (hasOwn) a.rawRow else "", a.phones,
+                    if (hasOwn) null else com.dendentel.app.export.SheetExporter.Fields(
+                        name = a.name, furigana = a.furigana, phones = a.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
+                        emails = a.emails.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
+                        company = a.company, department = a.department, address = a.address, memo = a.memo,
+                        statusCode = a.sheetStatus, extras = com.dendentel.app.data.Packed.unpairs(a.extras),
+                    ),
+                )
+            }
+            after = page.last().id
+        }
+        val target = com.dendentel.app.export.SheetExporter.majority(slims.map { layoutOf(it.layoutId) })
+        val layouts = ArrayList<com.dendentel.app.export.SheetExporter.Layout>().apply { add(target) }
+        val layoutIndex = HashMap<com.dendentel.app.export.SheetExporter.Layout, Int>().apply { put(target, 0) }
+        val ids = slims.map { AppContacts.contactId(it.id) }
+        val ownEvents = ids.chunked(500).flatMap { db.calls().byContacts(it) }.groupBy { it.contactId }
+        val smsSet = ids.chunked(500).flatMap { db.messages().smsSentContacts(it) }.toSet()
+        val layoutOf = IntArray(slims.size)
+        val raws = ArrayList<String>(slims.size)
+        val phonesPacked = ArrayList<String>(slims.size)
+        val events = ArrayList<List<com.dendentel.app.data.CallEvent>>(slims.size)
+        val previous = ArrayList<Set<Long>>(slims.size)
+        val sms = BooleanArray(slims.size)
+        slims.forEachIndexed { n, sl ->
             val id = ids[n]
-            id to (ownEvents[id].orEmpty() + phones[n].flatMap { byNumber[com.dendentel.app.automation.CallHistoryIndex.key(it)].orEmpty() })
-                .distinctBy { it.id }.sortedBy { it.startedAt }
+            val phones = sl.phones.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            val own = ownEvents[id].orEmpty()
+            val evs = (own + phones.flatMap { byNumber[com.dendentel.app.automation.CallHistoryIndex.key(it)].orEmpty() }).distinctBy { it.id }.sortedBy { it.startedAt }
+            val ownIds = own.map { it.id }.toSet()
+            val ownLayout = layoutOf(sl.layoutId)
+            if (sl.fields == null && ownLayout != null) {
+                layoutOf[n] = layoutIndex.getOrPut(ownLayout) { layouts.add(ownLayout); layouts.size - 1 }
+                raws += sl.raw
+            } else {
+                layoutOf[n] = 0
+                raws += com.dendentel.app.data.Packed.list(com.dendentel.app.export.SheetExporter.fallbackRaw(target, sl.fields!!))
+            }
+            phonesPacked += sl.phones
+            events += if (evs.isEmpty()) emptyList() else evs
+            previous += evs.map { it.id }.filter { it !in ownIds }.toSet().ifEmpty { emptySet() }
+            sms[n] = id in smsSet
+            slims[n] = sl.copy(raw = "", fields = null) // 早めに手放す
         }
-        val list = people.mapIndexed { n, a ->
-            val id = AppContacts.contactId(a.id)
-            val own = layouts[a.layoutId]
-            val raw = com.dendentel.app.data.Packed.unlist(a.rawRow)
-            val (layout, row) = if (own != null && raw.isNotEmpty()) own to raw else target to com.dendentel.app.export.SheetExporter.fallbackRaw(
-                target,
-                com.dendentel.app.export.SheetExporter.Fields(
-                    name = a.name, furigana = a.furigana, phones = phones[n],
-                    emails = a.emails.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
-                    company = a.company, department = a.department, address = a.address, memo = a.memo,
-                    statusCode = a.sheetStatus, extras = com.dendentel.app.data.Packed.unpairs(a.extras),
-                ),
-            )
-            val evs = events[id].orEmpty()
-            val ownIds = ownEvents[id].orEmpty().map { it.id }.toSet()
-            com.dendentel.app.export.SheetExporter.Person(layout, row, evs, smsSent = id in sms, previousIds = evs.map { it.id }.filter { it !in ownIds }.toSet())
-        }
-        return BatchSheet(target, list, phones)
+        return BatchSheet(target, layouts, layoutOf, raws, phonesPacked, events, previous, sms)
     }
 
     /**
@@ -229,20 +359,21 @@ class ContactImporter(
      */
     suspend fun exportBatch(batchId: String, uri: Uri, xlsx: Boolean): Int = withContext(Dispatchers.IO) {
         val b = batchSheet(batchId)
-        val rows = com.dendentel.app.export.SheetExporter.rows(b.target, b.people)
+        val table = com.dendentel.app.export.TableFormats.Table("架電結果", b.rows())
         resolver.openOutputStream(uri, "wt")?.use { out ->
-            if (xlsx) com.dendentel.app.export.XlsxWriter.write(out, rows)
-            else out.write(com.dendentel.app.export.SheetExporter.csv(rows).toByteArray(Charsets.UTF_8))
+            com.dendentel.app.export.TableFormats.write(
+                if (xlsx) com.dendentel.app.export.TableFormats.Format.XLSX else com.dendentel.app.export.TableFormats.Format.CSV, table, out, null,
+            )
         } ?: error("保存先を開けませんでした")
-        audit.log("SHEET_EXPORT", "一括登録の結果を書き出し：${b.people.size} 人（${if (xlsx) "xlsx" else "CSV"}）")
-        b.people.size
+        audit.log("SHEET_EXPORT", "一括登録の結果を書き出し：${b.size} 人（${if (xlsx) "xlsx" else "CSV"}）")
+        b.size
     }
 
-    /** 一括登録の架電結果の表（取り込んだときの列の並び・どの形式で書き出しても同じ）。 */
+    /** 一括登録の架電結果の表（取り込んだときの列の並び・どの形式で書き出しても同じ）。行は書き出すときに 1 行ずつ作る。 */
     suspend fun batchTable(batchId: String): com.dendentel.app.export.TableFormats.Table = withContext(Dispatchers.IO) {
         val b = batchSheet(batchId)
-        audit.log("SHEET_EXPORT", "一括登録の結果を書き出し：${b.people.size} 人")
-        com.dendentel.app.export.TableFormats.Table("架電結果", com.dendentel.app.export.SheetExporter.rows(b.target, b.people))
+        audit.log("SHEET_EXPORT", "一括登録の結果を書き出し：${b.size} 人")
+        com.dendentel.app.export.TableFormats.Table("架電結果", b.rows())
     }
 
     data class SyncResult(val sent: Int, val updated: Int, val notFound: Int, val missing: List<String>, val sheet: String, val missingSheets: List<String> = emptyList(), val formulaKept: Int = 0)
@@ -254,7 +385,7 @@ class ContactImporter(
     suspend fun syncBatch(batchId: String, url: String, key: String): SyncResult = withContext(Dispatchers.IO) {
         val b = batchSheet(batchId)
         val phoneHeader = b.target.columnOf(ImportPlanner.Field.PHONE)?.let { b.target.headers.getOrNull(it) } ?: "電話番号"
-        val changes = b.people.mapIndexedNotNull { n, p -> com.dendentel.app.sync.SheetSync.change(b.target, p, b.phones[n]) }
+        val changes = (0 until b.size).mapNotNull { n -> com.dendentel.app.sync.SheetSync.change(b.target, b.person(n), b.phones(n)) }
         var updated = 0
         var notFound = 0
         var sheet = ""
@@ -293,7 +424,10 @@ class ContactImporter(
      * - 削除：その人と、アプリ内の情報（グループ・連絡許可・取り消し記録）を消す。
      */
     suspend fun applyCommands(updates: List<ImportPlanner.Row>, deletes: List<ImportPlanner.Row>, layoutId: String): CommandResult = withContext(Dispatchers.IO) {
-        val all = db.appContacts().all()
+        // 更新には全項目が要る（画面用に項目を減らした行では、元の行・追加の項目が消えてしまう）
+        require(updates.none { it.contact.isLight }) { "更新の行は Plan.full で全項目を読み出してから渡してください" }
+        // 照合には元の行（rawRow）は要らない。更新では rawRow を表の行で入れ直す
+        val all = db.appContacts().allSlim()
         val byKey = HashMap<String, com.dendentel.app.data.AppContact>()
         val byName = HashMap<String, com.dendentel.app.data.AppContact>()
         all.forEach { a ->
@@ -374,7 +508,37 @@ class ContactImporter(
      * - 取り消し用の記録（import_records）はまとまりごとに保存する。途中でアプリが止まっても、登録済みの分は取り消せる。
      * - 最後に、登録した全件が端末内にあるかを確かめ、端末内以外に入ったものがあれば件数を返す（画面で削除を案内する）。
      */
-    suspend fun import(rows: List<ImportPlanner.Row>, consentAllowed: Boolean = false, groupName: String? = null, toApp: Boolean = true, layoutId: String = "", onProgress: (Int) -> Unit = {}): Result = withContext(Dispatchers.IO) {
+    suspend fun import(rows: List<ImportPlanner.Row>, consentAllowed: Boolean = false, groupName: String? = null, toApp: Boolean = true, layoutId: String = "", onProgress: (Int) -> Unit = {}): Result =
+        importCore(rows, rows.map { it.contact.phones }, { block -> rows.chunked(APP_CHUNK).forEach { c -> block(c.map { it.contact }) } }, consentAllowed, groupName, toApp, layoutId, onProgress)
+
+    /**
+     * 取り込み計画の「新規登録」の行を、アプリの中に登録する（10 万件対応・D-038）。
+     * 全項目は圧縮した一時ファイルから 500 件ずつ読み出して保存する（メモリには 500 件分だけ）。終わったら一時ファイルを消す。
+     */
+    suspend fun import(plan: ImportPlanner.Plan, consentAllowed: Boolean = false, groupName: String? = null, layoutId: String = "", onProgress: (Int) -> Unit = {}): Result {
+        val news = plan.toImport
+        return try {
+            importCore(
+                news, news.map { it.contact.phones },
+                { block -> plan.forEachFull(APP_CHUNK, { it.status == ImportPlanner.Status.NEW }) { c -> block(c.map { it.contact }) } },
+                consentAllowed, groupName, true, layoutId, onProgress,
+            )
+        } finally {
+            plan.stage?.delete()
+        }
+    }
+
+    private suspend fun importCore(
+        rows: List<ImportPlanner.Row>,
+        phones: List<List<String>>,
+        appChunks: suspend (suspend (List<ImportPlanner.ParsedContact>) -> Unit) -> Unit,
+        consentAllowed: Boolean,
+        groupName: String?,
+        toApp: Boolean,
+        layoutId: String,
+        onProgress: (Int) -> Unit,
+    ): Result = withContext(Dispatchers.IO) {
+        val total = rows.size
         val batchId = UUID.randomUUID().toString()
         val local = localAccount()
         var created = 0
@@ -420,30 +584,53 @@ class ContactImporter(
 
             if (toApp) {
                 // アプリの中だけに保存（D-016）。電話帳・Google には書き込まない。
-                for (chunk in rows.chunked(APP_CHUNK)) {
+                // 10 万件でも速く終わるよう、500 件ずつ 1 回の書き込み（トランザクション）にまとめる（D-038）
+                appChunks { contacts ->
                     ensureActive()
-                    val contacts = chunk.map { it.contact }
-                    val ids = db.appContacts().insertAll(
-                        contacts.map { c ->
-                            AppContact(
-                                batchId = batchId,
-                                name = c.name,
-                                furigana = c.furigana,
-                                company = c.company,
-                                department = c.department,
-                                phones = c.phones.joinToString("\n"),
-                                emails = c.emails.joinToString("\n"),
-                                address = c.address,
-                                memo = c.memo,
-                                sheetStatus = c.statusCode.orEmpty(),
-                                extras = com.dendentel.app.data.Packed.pairs(c.extras),
-                                rawRow = com.dendentel.app.data.Packed.list(c.raw),
-                                layoutId = layoutId,
-                            )
+                    val now = System.currentTimeMillis()
+                    val contactIds = db.withTransaction {
+                        val ids = db.appContacts().insertAll(
+                            contacts.map { c ->
+                                AppContact(
+                                    batchId = batchId,
+                                    name = c.name,
+                                    furigana = c.furigana,
+                                    company = c.company,
+                                    department = c.department,
+                                    phones = c.phones.joinToString("\n"),
+                                    emails = c.emails.joinToString("\n"),
+                                    address = c.address,
+                                    memo = c.memo,
+                                    sheetStatus = c.statusCode.orEmpty(),
+                                    extras = com.dendentel.app.data.Packed.pairs(c.extras),
+                                    rawRow = com.dendentel.app.data.Packed.list(c.raw),
+                                    layoutId = layoutId,
+                                )
+                            }
+                        ).map { AppContacts.contactId(it) }
+                        db.imports().insertAll(contacts.indices.map { i -> ImportRecord(batchId = batchId, rawContactId = ids[i], displayName = contacts[i].name, createdAt = now) })
+                        ids
+                    }
+                    created += contactIds.size
+                    createdIds += contactIds
+                    // グループ・タグ・連絡許可（アプリ内の情報）。ここで失敗しても登録自体は成功扱い。
+                    runCatching {
+                        db.withTransaction {
+                            val metas = contacts.indices.filter { consentAllowed || contacts[it].tags.isNotEmpty() }.map { i ->
+                                ContactMeta(contactId = contactIds[i], tags = contacts[i].tags, consent = if (consentAllowed) Consent.ALLOWED else Consent.UNKNOWN)
+                            }
+                            if (metas.isNotEmpty()) db.contactMeta().upsertAll(metas)
+                            val members = ArrayList<GroupMember>()
+                            contacts.forEachIndexed { i, c ->
+                                c.groups.forEach { g ->
+                                    val gid = groupIds[g] ?: db.groups().insert(GroupEntity(name = g)).also { groupIds[g] = it }
+                                    members += GroupMember(gid, contactIds[i])
+                                }
+                            }
+                            if (members.isNotEmpty()) db.groups().addMembers(members)
                         }
-                    )
-                    record(contacts, ids.map { AppContacts.contactId(it) })
-                    done += chunk.size
+                    }
+                    done += contacts.size
                     onProgress(done)
                 }
             } else {
@@ -504,7 +691,7 @@ class ContactImporter(
         var newCustomerIds = 0
         if (created > 0) {
             newCustomerIds = try {
-                customerIds.ensure(rows.map { it.contact.phones })
+                customerIds.ensure(phones)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -522,7 +709,7 @@ class ContactImporter(
                 0
             }
         }
-        val failed = rows.size - created
+        val failed = total - created
         if (error == null && failed > 0) error = "登録できなかった理由（最後のエラー）：${describe(lastError)}"
         if (notLocal > 0) {
             error = (error?.let { "$it\n" } ?: "") +
@@ -712,7 +899,7 @@ class ContactImporter(
             deleteBatchGroups(batchId)
             parts.forEach { (name, ids) ->
                 val gid = db.groups().insert(GroupEntity(name = name, importBatchId = batchId))
-                ids.forEach { db.groups().addMember(GroupMember(gid, it)) }
+                db.groups().addMembers(ids.map { GroupMember(gid, it) })
             }
         }
         audit.log("IMPORT_GROUPS", "一括登録分 ${ordered.size} 件を $size 件ずつ ${parts.size} グループに分けた")

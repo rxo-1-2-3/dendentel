@@ -37,7 +37,10 @@ class IncomingCallScreening : CallScreeningService() {
         if (!container.callerOverlay.canShow()) return
         container.scope.launch {
             val info = withContext(Dispatchers.IO) {
-                val contacts = container.db.appContacts().all().map(AppContacts::toContact)
+                // 10 万件でも全部を読まないよう、番号の下 4 桁を含む人だけを読んでから照合する（D-038）
+                val tail = CallerLookup.key(number.orEmpty()).takeLast(4)
+                if (tail.length < 3) return@withContext null
+                val contacts = container.db.appContacts().findByPhonePart(tail).map(AppContacts::toContact)
                 val c = CallerLookup.find(contacts, number) ?: return@withContext null
                 val last = runCatching {
                     container.db.calls().observeByPerson(c.id, c.phoneNumbers.firstOrNull().orEmpty()).first().firstOrNull()

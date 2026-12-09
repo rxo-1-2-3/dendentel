@@ -1,6 +1,5 @@
 package com.dendentel.app.customers
 
-import com.dendentel.app.contacts.AppContacts
 import com.dendentel.app.data.AppDatabase
 import com.dendentel.app.data.CustomerIdEntry
 import kotlinx.coroutines.flow.Flow
@@ -27,7 +26,10 @@ class CustomerIdStore(private val db: AppDatabase) {
 
     /** 起動時：前から入っているリストの人（登録順）と、電話した記録の番号にも振る（番号は変えない）。 */
     suspend fun backfill(): Int {
-        val people = db.appContacts().all().sortedBy { it.id }.map { AppContacts.toContact(it).phoneNumbers }
+        // 電話番号だけを読む（10 万件でも連絡先の全項目を読まない・D-038）。並びは登録した順（id の順）
+        val people = db.appContacts().phonesInOrder().map { p ->
+            p.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { com.dendentel.app.contacts.ContactMerger.normalize(it) }
+        }
         val called = db.calls().allOutgoing().sortedBy { it.id }.map { listOf(it.number) }
         return ensure(people + called)
     }

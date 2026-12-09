@@ -31,13 +31,35 @@ object AppContacts {
         inApp = true,
         emails = a.emails.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
         sheetStatus = a.sheetStatus,
-        extras = com.dendentel.app.data.Packed.unpairs(a.extras),
+        // 10 万件でもメモリを使いすぎないよう、追加の項目は保存したままの 1 つの文字列で持ち、使うときに分ける（D-038）
+        extras = PackedPairs.of(a.extras),
         furigana = a.furigana,
     )
 
     /** 架電中の画面・小窓に出す 1 行の要約（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など）。 */
     fun summary(c: Contact, max: Int = 6): String =
         c.extras.filter { (k, _) -> !k.contains("チェック") && !k.contains("完了") }.take(max).joinToString("・") { (k, v) -> "$k：$v" }
+}
+
+/**
+ * 追加の項目（見出し → 値）を、保存したままの 1 つの文字列（[com.dendentel.app.data.Packed.pairs]）で持つリスト。
+ * 中身は読むたびに分ける（覚えておかない）ので、10 万人分を一覧に読み込んでもメモリが増えない（D-038）。
+ */
+class PackedPairs private constructor(private val packed: String) : AbstractList<Pair<String, String>>() {
+    private fun items() = com.dendentel.app.data.Packed.unpairs(packed)
+    override val size: Int get() = items().size
+    override fun get(index: Int): Pair<String, String> = items()[index]
+    override fun isEmpty(): Boolean = packed.isEmpty() || items().isEmpty()
+    override fun iterator(): Iterator<Pair<String, String>> = items().iterator()
+    override fun listIterator(): ListIterator<Pair<String, String>> = items().listIterator()
+    override fun listIterator(index: Int): ListIterator<Pair<String, String>> = items().listIterator(index)
+    override fun equals(other: Any?): Boolean = if (other is PackedPairs) other.packed == packed else super.equals(other)
+    override fun hashCode(): Int = super.hashCode()
+
+    companion object {
+        private val EMPTY = PackedPairs("")
+        fun of(packed: String): List<Pair<String, String>> = if (packed.isEmpty()) EMPTY else PackedPairs(packed)
+    }
 }
 
 /** Android に依存しない純粋なロジック（単体テスト対象）。 */
@@ -110,8 +132,10 @@ object ContactOrder {
      * byName=false はそのまま（端末の連絡先 → 一括登録した連絡先を取り込んだ行の順）。true は名前順（a〜z・あいうえお順）。
      * @param corrected 連絡先 ID → 人が直したフリガナ（D-037）。並べ替えにも反映する
      */
-    fun sort(list: List<Contact>, byName: Boolean, corrected: Map<Long, String> = emptyMap()): List<Contact> =
-        if (!byName) list else list.sortedWith { a, b ->
-            collator.compare(sortKey(a, corrected[a.id].orEmpty()), sortKey(b, corrected[b.id].orEmpty()))
-        }
+    fun sort(list: List<Contact>, byName: Boolean, corrected: Map<Long, String> = emptyMap()): List<Contact> {
+        if (!byName) return list
+        // 並べ替えの鍵を 1 人 1 回だけ作ってから比べる（10 万件でも速い・D-038）。結果は collator.compare で比べたときと同じ（同じ読みは元の順）
+        val keys = list.map { collator.getCollationKey(sortKey(it, corrected[it.id].orEmpty())) }
+        return list.indices.sortedWith { a, b -> keys[a].compareTo(keys[b]) }.map { list[it] }
+    }
 }

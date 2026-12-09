@@ -59,6 +59,8 @@ object ImportPlanner {
         /** 元の行のセル（書き出しで同じ並びに戻すため）。 */
         val raw: List<String> = emptyList(),
         val command: Command = Command.REGISTER,
+        /** 画面用に項目を減らした行（全項目は [Plan.stage] の一時ファイルにある）。 */
+        val isLight: Boolean = false,
     )
 
     enum class Status(val label: String) {
@@ -80,15 +82,54 @@ object ImportPlanner {
         /** 見出し（1 行目）と、列 → 項目の対応（書き出し用）。見出しがない表では空。 */
         val headers: List<String> = emptyList(),
         val mapping: List<Pair<Int, Field>> = emptyList(),
+        /** 各行の全項目を圧縮して保存した一時ファイル（大きいファイル・D-038）。null なら rows に全項目がある。 */
+        val stage: ImportStage? = null,
     ) {
-        val toImport: List<Row> get() = rows.filter { it.status == Status.NEW }
-        val toUpdate: List<Row> get() = rows.filter { it.status == Status.UPDATE_EXISTING }
-        val toDelete: List<Row> get() = rows.filter { it.status == Status.DELETE_EXISTING }
-        fun count(s: Status) = rows.count { it.status == s }
-        val warningCount: Int get() = rows.count { it.status == Status.NEW && it.warnings.isNotEmpty() }
+        // 10 万行でも画面の更新のたびに数え直さないよう、1 回だけ数える
+        val toImport: List<Row> by lazy { rows.filter { it.status == Status.NEW } }
+        val toUpdate: List<Row> by lazy { rows.filter { it.status == Status.UPDATE_EXISTING } }
+        val toDelete: List<Row> by lazy { rows.filter { it.status == Status.DELETE_EXISTING } }
+        private val counts: Map<Status, Int> by lazy { rows.groupingBy { it.status }.eachCount() }
+        fun count(s: Status) = counts[s] ?: 0
+        val warningCount: Int by lazy { rows.count { it.status == Status.NEW && it.warnings.isNotEmpty() } }
+
+        /**
+         * 全項目がそろった行を、select に合う行だけ chunk 件ずつ渡す（登録・更新に使う）。
+         * 一時ファイルがあればそこから順に読み出す（メモリには chunk 件だけ）。
+         */
+        suspend fun forEachFull(chunk: Int, select: (Row) -> Boolean, block: suspend (List<Row>) -> Unit) {
+            val st = stage
+            if (st == null) {
+                rows.filter(select).chunked(chunk).forEach { block(it) }
+                return
+            }
+            val buf = ArrayList<Row>(chunk)
+            st.Reader().use { r ->
+                var i = 0
+                while (true) {
+                    val full = r.next() ?: break
+                    val row = rows.getOrNull(i++) ?: break
+                    if (!select(row)) continue
+                    buf.add(row.copy(contact = full))
+                    if (buf.size >= chunk) { block(buf.toList()); buf.clear() }
+                }
+            }
+            if (buf.isNotEmpty()) block(buf.toList())
+        }
+
+        /** 全項目がそろった行（件数が少ないとき用：操作コマンドの更新・削除など）。 */
+        suspend fun full(select: (Row) -> Boolean): List<Row> {
+            val out = ArrayList<Row>()
+            forEachFull(1000, select) { out.addAll(it) }
+            return out
+        }
     }
 
-    const val MAX_ROWS = 5000
+    /**
+     * 1 回に取り込める行数（見出しを除く）。2026-12-09 ユーザー指示で 5,000 → 100,000 に引き上げ（D-038）。
+     * 10 万行でもメモリが足りるよう、ファイルは 1 行ずつ読み、各行の全項目は圧縮した一時ファイルに置く（[ImportStage]）。
+     */
+    const val MAX_ROWS = 100_000
 
     // 判定は上から順（先に当たったものを使う）。「チェック時の日時」が「架電チェック」に、「メール/ライン」が「メール」に
     // 間違って当たらないよう、長い・特有の言葉を先に置く。
@@ -212,6 +253,20 @@ object ImportPlanner {
         }
     }
 
+    /**
+     * 追加の項目（見出し → 値）。値が空の列は入れない。headers が null（見出しのない表）なら項目名を見出しにする。
+     * 取り込みのときと、保存済みの元の行から作り直すとき（[ContactImporter.repairExtras]）で同じ結果になる。
+     */
+    fun extrasOf(headers: List<String>?, mapping: List<Pair<Int, Field>>, value: (Int) -> String?): List<Pair<String, String>> =
+        EXTRA_FIELDS.flatMap { f ->
+            mapping.filter { it.second == f }.mapNotNull { (i, _) ->
+                val v = value(i)?.trim().orEmpty()
+                val label = if (headers != null) headers.getOrNull(i)?.trim().orEmpty().ifEmpty { f.label } else f.label
+                if (v.isEmpty()) null else label to v
+            }
+        }
+
+    /** 表（メモリ上）から取り込み計画を作る（小さい表・テスト用）。大きいファイルは [Planner] に 1 行ずつ渡す。 */
     fun plan(
         table: List<List<Cell>>,
         existingNumberKeys: Set<String>,
@@ -219,21 +274,71 @@ object ImportPlanner {
         /** 番号帯マスター（F23 第 1 段階・D-032）。null なら番号帯の判定をしない。 */
         bands: com.dendentel.app.screening.BandMaster? = null,
     ): Plan {
-        if (table.isEmpty()) return Plan(emptyList(), false, emptyList(), false)
-        val header = table.first()
-        val detected = header.mapIndexed { i, c -> i to detectField(c.text) }.filter { it.second != null }
-            .map { it.first to it.second!! }
-        val hasHeader = detected.any { it.second == Field.NAME || it.second == Field.PHONE || it.second == Field.LAST_NAME || it.second == Field.COMPANY }
-        val mapping: List<Pair<Int, Field>> = if (hasHeader) detected else listOf(0 to Field.NAME, 1 to Field.PHONE, 2 to Field.COMPANY)
-        val dataRows = if (hasHeader) table.drop(1) else table
-        val truncated = dataRows.size > MAX_ROWS
-        val seen = mutableSetOf<String>()
-        val seenNames = mutableSetOf<String>()
+        val p = Planner(existingNumberKeys, existingNames, bands)
+        for (r in table) if (!p.add(r)) break
+        return p.finish()
+    }
 
-        val dateCols = mapping.filter { it.second in DATE_FIELDS }.map { it.first }.toSet()
-        val rows = dataRows.take(MAX_ROWS).mapIndexed { idx, rawCells ->
+    /**
+     * 1 行ずつ受け取って取り込み計画を作る（10 万行のファイルも全部をメモリに載せずに判定する・2026-12-09 ユーザー要望 D-038）。
+     * stage を渡すと、各行の全項目は [ImportStage] に圧縮して書き、メモリには画面に出す項目だけを残す（[Plan.stage]）。
+     * 判定（重複・エラー・警告・ステータスの振り分け）は [plan] と同じ。
+     */
+    class Planner(
+        private val existingNumberKeys: Set<String>,
+        private val existingNames: Set<String>,
+        private val bands: com.dendentel.app.screening.BandMaster? = null,
+        private val stage: ImportStage? = null,
+        private val maxRows: Int = MAX_ROWS,
+    ) : java.io.Closeable {
+        private var header: List<Cell>? = null
+        private var hasHeader = false
+        private var mapping: List<Pair<Int, Field>> = emptyList()
+        private var dateCols: Set<Int> = emptySet()
+        private var headerTexts: List<String> = emptyList()
+        private val rows = ArrayList<Row>()
+        private var truncated = false
+        private val seen = HashSet<String>()
+        private val seenNames = HashSet<String>()
+        private val writer = stage?.Writer()
+        private var closed = false
+
+        /** 同じ文字（会社名・ステータス・グループ名など）を 1 つにまとめてメモリを節約する。 */
+        private val pool = HashMap<String, String>()
+        private fun share(s: String): String {
+            if (s.isEmpty()) return ""
+            if (s.length > 64) return s
+            pool[s]?.let { return it }
+            if (pool.size < 20_000) pool[s] = s
+            return s
+        }
+
+        /** 行数。 */
+        val size: Int get() = rows.size
+
+        /** 1 行渡す。上限を超えたら false（もう渡さなくてよい）。 */
+        fun add(cells: List<Cell>): Boolean {
+            if (header == null) {
+                header = cells
+                val detected = cells.mapIndexed { i, c -> i to detectField(c.text) }.filter { it.second != null }.map { it.first to it.second!! }
+                hasHeader = detected.any { it.second == Field.NAME || it.second == Field.PHONE || it.second == Field.LAST_NAME || it.second == Field.COMPANY }
+                mapping = if (hasHeader) detected else listOf(0 to Field.NAME, 1 to Field.PHONE, 2 to Field.COMPANY)
+                dateCols = mapping.filter { it.second in DATE_FIELDS }.map { it.first }.toSet()
+                headerTexts = cells.map { it.text }
+                if (hasHeader) return true
+            }
+            if (rows.size >= maxRows) {
+                truncated = true
+                return false
+            }
+            rows.add(row(rows.size, cells))
+            return true
+        }
+
+        private fun row(idx: Int, rawCells: List<Cell>): Row {
+            val header = header.orEmpty()
             // Excel の日付（シリアル値）は「2026/11/17」の形に直す（元の行にも直した値を残す）
-            val cells = rawCells.mapIndexed { i, c -> if (i in dateCols && c.numeric) Cell(excelDate(c.text)) else c }
+            val cells = if (dateCols.isEmpty()) rawCells else rawCells.mapIndexed { i, c -> if (i in dateCols && c.numeric) Cell(excelDate(c.text)) else c }
             val rowNumber = idx + if (hasHeader) 2 else 1
             fun values(f: Field) = mapping.filter { it.second == f }.mapNotNull { cells.getOrNull(it.first) }
             fun text(f: Field) = values(f).joinToString(" ") { it.text.trim() }.trim()
@@ -257,13 +362,7 @@ object ImportPlanner {
             if (statusText.isNotEmpty() && statusCode == null && java.text.Normalizer.normalize(statusText, java.text.Normalizer.Form.NFKC).trim() != com.dendentel.app.data.SheetStatus.NOT_CALLED) {
                 warnings.add("ステータス「$statusText」は読めませんでした（表示だけ残します）")
             }
-            val extras = EXTRA_FIELDS.flatMap { f ->
-                mapping.filter { it.second == f }.mapNotNull { (i, _) ->
-                    val v = cells.getOrNull(i)?.text?.trim().orEmpty()
-                    val label = if (hasHeader) header.getOrNull(i)?.text?.trim().orEmpty().ifEmpty { f.label } else f.label
-                    if (v.isEmpty()) null else label to v
-                }
-            }
+            val extras = extrasOf(if (hasHeader) headerTexts else null, mapping) { cells.getOrNull(it)?.text }
             val commandText = text(Field.COMMAND)
             val command = parseCommand(commandText) ?: Command.REGISTER.also { warnings.add("操作コマンド「$commandText」は読めないため「登録」として扱います") }
             val bucketGroup = com.dendentel.app.data.SheetStatus.bucket(statusCode)?.groupName
@@ -299,11 +398,42 @@ object ImportPlanner {
             }
             if (status == Status.NEW) { seen += keys; seenNames += name }
             if (status == Status.NEW && distinctPhones.isEmpty()) warnings.add("電話番号がありません")
-            Row(rowNumber, contact, status, warnings)
+            val w = if (warnings.isEmpty()) emptyList() else warnings.toList()
+            if (writer == null) return Row(rowNumber, contact, status, w)
+            // 全項目は一時ファイルへ（圧縮）。メモリには画面に出す項目だけを残す
+            writer.write(contact)
+            return Row(rowNumber, contact.light(::share), status, w)
         }
-        val columns = mapping.map { (i, f) -> f to (if (hasHeader) header.getOrNull(i)?.text.orEmpty() else "${i + 1}列目") }
-        return Plan(rows, hasHeader, columns, truncated, headers = if (hasHeader) header.map { it.text } else emptyList(), mapping = mapping)
+
+        /** 読み終わったら呼ぶ。 */
+        fun finish(): Plan {
+            close()
+            val header = header ?: return Plan(emptyList(), false, emptyList(), false, stage = stage)
+            rows.trimToSize()
+            val columns = mapping.map { (i, f) -> f to (if (hasHeader) header.getOrNull(i)?.text.orEmpty() else "${i + 1}列目") }
+            return Plan(rows, hasHeader, columns, truncated, headers = if (hasHeader) header.map { it.text } else emptyList(), mapping = mapping, stage = stage)
+        }
+
+        override fun close() {
+            if (closed) return
+            closed = true
+            writer?.close()
+        }
     }
+
+    /** 画面に出す項目だけを残した行（全項目は [ImportStage] にある）。 */
+    private fun ParsedContact.light(share: (String) -> String) = ParsedContact(
+        name = name,
+        company = share(company),
+        // 空・1 件のリストは小さい形にする（10 万行分のメモリを節約）
+        phones = phones.toList(),
+        emails = emails.toList(),
+        groups = groups.map(share).toList(),
+        statusCode = statusCode?.let(share),
+        statusText = share(statusText),
+        command = command,
+        isLight = true,
+    )
 
     /** 登録済みの人に追加するメール（空欄のときだけ・2026-12-02 ユーザー指示 D-021）。 */
     data class EmailFill(val contactId: Long, val name: String, val emails: List<String>)

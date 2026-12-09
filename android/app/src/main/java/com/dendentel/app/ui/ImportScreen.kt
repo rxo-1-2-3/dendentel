@@ -81,7 +81,16 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     val batches by remember { container.db.imports().observeBatches() }.collectAsState(initial = emptyList())
     var cleanupBusy by remember { mutableStateOf(false) }
     var undoProgress by remember { mutableIntStateOf(-1) }
-    val busy = progress >= 0 || cleanupBusy || undoProgress >= 0
+    // ファイルを読んでいる途中の行数（10 万行のファイルは読むのに時間がかかるため・D-038）
+    var readProgress by remember { mutableIntStateOf(-1) }
+    // 番号の種別・地域の集計（10 万件でも画面が固まらないよう、読み込みのときに別の処理で数える）
+    var tally by remember { mutableStateOf<com.dendentel.app.screening.NumberScreener.Tally?>(null) }
+    val busy = progress >= 0 || cleanupBusy || undoProgress >= 0 || readProgress >= 0
+
+    // 画面を閉じたら、登録しなかった取り込みの一時ファイル（圧縮した中身）を消す
+    DisposableEffect(Unit) {
+        onDispose { if (progress < 0) plan?.stage?.delete() }
+    }
 
     BackHandler(enabled = !busy) { onClose() }
 
@@ -94,19 +103,28 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
 
     fun load(uri: Uri) {
         scope.launch {
-            error = null; info = null; plan = null; filter = null; fills = emptyList(); calledCheck = null
+            plan?.stage?.delete()
+            error = null; info = null; plan = null; filter = null; fills = emptyList(); calledCheck = null; tally = null
+            readProgress = 0
             try {
                 if (container.contacts.state.value !is ContactsStore.State.Loaded) container.contacts.refresh()
-                val (table, kind) = container.importer.readTable(uri)
                 val existing = container.contacts.contacts
-                // 数千行の判定は画面の処理と分けて行う（画面が固まらないように）
-                plan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    val keys = existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.filter { it.isNotEmpty() }.toSet()
-                    val names = existing.map { it.displayName.trim() }.toSet()
-                    ImportPlanner.plan(table, keys, names, com.dendentel.app.screening.NumberBands.load(context))
+                // 10 万行のファイルも 1 行ずつ読んで判定する（全部をメモリに載せない・各行の全項目は圧縮して一時保存・D-038）
+                val (keys, names) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    existing.flatMap { c -> c.phoneNumbers.map { ImportPlanner.numberKey(it) } }.filter { it.isNotEmpty() }.toSet() to
+                        existing.map { it.displayName.trim() }.toSet()
                 }
+                val loaded = container.importer.planFile(uri, keys, names, com.dendentel.app.screening.NumberBands.load(context)) { n -> readProgress = n }
+                val kind = loaded.kind
+                plan = loaded.plan
                 fills = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     ImportPlanner.emailFills(plan!!.rows, existing)
+                }
+                tally = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    com.dendentel.app.screening.NumberScreener.tally(
+                        plan!!.toImport.flatMap { it.contact.phones },
+                        com.dendentel.app.screening.NumberBands.current(),
+                    )
                 }
                 val real = container.db.calls().realContacts()
                 calledCheck = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -117,11 +135,18 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                         container.settings.current.skipRecentDays.takeIf { it > 0 } ?: com.dendentel.app.automation.CallHistoryIndex.DEFAULT_SKIP_DAYS,
                     )
                 }
-                fileInfo = "${container.importer.displayName(uri)}（$kind）"
+                fileInfo = "${loaded.fileName}（$kind）"
             } catch (e: com.dendentel.app.importer.XlsxReader.FormatException) {
                 error = e.message
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                plan = null
+                error = "メモリが足りず読み込めませんでした。ファイルを 2 つ以上に分けて読み込んでください。"
             } catch (e: Exception) {
-                error = "ファイルを読み込めませんでした。CSV（UTF-8 または Shift_JIS）か Excel（.xlsx）か確認してください。"
+                error = "ファイルを読み込めませんでした。CSV（UTF-8 または Shift_JIS）か Excel（.xlsx）、またはそれを圧縮した .zip / .gz か確認してください。"
+            } finally {
+                readProgress = -1
             }
         }
     }
@@ -186,6 +211,11 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     "電話番号の列はいくつあっても構いません。登録前に内容を確認できます。",
                 style = MaterialTheme.typography.bodySmall,
             )
+            Text(
+                "1 回に ${"%,d".format(ImportPlanner.MAX_ROWS)} 件まで読み込めます。CSV・Excel を圧縮した .zip / .gz もそのまま選べます" +
+                    "（Windows ならファイルを右クリック →「送る」→「圧縮（zip 形式）フォルダー」）。",
+                style = MaterialTheme.typography.bodySmall,
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(
                     onClick = {
@@ -194,6 +224,8 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                                 "text/csv", "text/comma-separated-values", "text/plain", "text/tab-separated-values",
                                 "application/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                 "application/vnd.ms-excel", "application/octet-stream",
+                                // 圧縮ファイル（D-038）
+                                "application/zip", "application/x-zip-compressed", "application/gzip", "application/x-gzip",
                             )
                         )
                     },
@@ -201,6 +233,13 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     modifier = Modifier.testTag("import_pick"),
                 ) { Text("ファイルを選ぶ") }
                 OutlinedButton(onClick = { sampleText = ImportPlanner.sampleCsv(); sampleSaver.launch("連絡先_見本.csv") }) { Text("見本 CSV を保存") }
+            }
+            if (readProgress >= 0) {
+                Text(
+                    "ファイルを読み込み中… ${"%,d".format(readProgress)} 行（終わるまでこの画面のままお待ちください）",
+                    modifier = Modifier.testTag("import_reading"),
+                )
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -210,6 +249,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         val p = plan
         if (p != null) {
+            val shownRows = remember(p, filter) { p.rows.filter { filter == null || it.status == filter } }
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 item(key = "header") { header() }
                 item(key = "plan") {
@@ -246,20 +286,17 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             }
                             if (p.toUpdate.isNotEmpty()) LabeledRow("既存を更新（操作コマンド「更新」）", "${p.toUpdate.size} 件")
                             if (p.toDelete.isNotEmpty()) LabeledRow("既存を削除（操作コマンド「削除」）", "${p.toDelete.size} 件")
-                            p.rows.mapNotNull { it.contact.statusCode }.groupingBy { com.dendentel.app.data.SheetStatus.bucket(it)?.groupName ?: "" }.eachCount()
-                                .filterKeys { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { buckets ->
+                            remember(p) {
+                                p.rows.mapNotNull { it.contact.statusCode }.groupingBy { com.dendentel.app.data.SheetStatus.bucket(it)?.groupName ?: "" }.eachCount()
+                                    .filterKeys { it.isNotEmpty() }
+                            }.takeIf { it.isNotEmpty() }?.let { buckets ->
                                     Text("ステータスで振り分け：" + buckets.entries.joinToString("・") { "${it.key} ${it.value} 件" }, style = MaterialTheme.typography.bodySmall)
                                 }
                             LabeledRow("ファイル内で重複（登録しない）", "${p.count(Status.DUPLICATE_IN_FILE)} 件")
                             LabeledRow("エラー（登録しない）", "${p.count(Status.ERROR)} 件")
                             // 番号スクリーニング（F23 第 1 段階・D-032）。総務省の公開データで番号の種別と指定事業者を判定する。
                             // 外部への通信はしない（番号を外に送らない）。使われている番号かどうかは分からない。
-                            remember(p) {
-                                com.dendentel.app.screening.NumberScreener.tally(
-                                    p.toImport.flatMap { it.contact.phones },
-                                    com.dendentel.app.screening.NumberBands.current(),
-                                )
-                            }.takeIf { it.total > 0 }?.let { t ->
+                            tally?.takeIf { it.total > 0 }?.let { t ->
                                 Text("番号の種別：" + t.typeLine(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import_screening_types"))
                                 if (t.prefectures.isNotEmpty()) {
                                     Text("固定電話の地域：" + t.prefectureLine(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("import_screening_areas"))
@@ -269,7 +306,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                                 }
                             }
                             if (p.warningCount > 0) Text("確認が必要な行：${p.warningCount} 件（下の一覧の ⚠）", color = UnknownColor, style = MaterialTheme.typography.bodySmall)
-                            if (p.truncated) Text("${ImportPlanner.MAX_ROWS} 行を超える分は読み込んでいません。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
+                            if (p.truncated) Text("${"%,d".format(ImportPlanner.MAX_ROWS)} 行を超える分は読み込んでいません（続きは別のファイルに分けて読み込んでください）。", color = WarnColor, style = MaterialTheme.typography.bodySmall)
                             OutlinedTextField(
                                 value = groupName,
                                 onValueChange = { groupName = it.take(com.dendentel.app.importer.ImportGrouping.MAX_NAME) },
@@ -319,7 +356,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                     }
                     }
                 }
-                items(p.rows.filter { filter == null || it.status == filter }, key = { it.rowNumber }) { r ->
+                items(shownRows, key = { it.rowNumber }) { r ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Badge(
@@ -419,16 +456,21 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                             val filled = if (fillEmails && fills.isNotEmpty()) container.importer.fillEmails(fills) else 0
                             // 列構成を保存（書き出しで同じ並びに戻す・D-024）し、操作コマンドの更新・削除を先に行う
                             val layoutId = container.importer.saveLayout(p, fileInfo.substringBefore("（"))
-                            val cmd = if (p.toUpdate.isNotEmpty() || p.toDelete.isNotEmpty()) container.importer.applyCommands(p.toUpdate, p.toDelete, layoutId) else null
+                            // 更新は全項目が要るので、圧縮した一時ファイルから読み出して渡す（D-038）
+                            val cmd = if (p.toUpdate.isNotEmpty() || p.toDelete.isNotEmpty()) {
+                                container.importer.applyCommands(p.full { it.status == Status.UPDATE_EXISTING }, p.toDelete, layoutId)
+                            } else null
                             val cmdText = cmd?.let { "更新 ${it.updated} 件・削除 ${it.deleted} 件" + (if (it.skipped > 0) "（端末の電話帳の人など ${it.skipped} 件は対象外）" else "") + "\n" }.orEmpty()
                             if (p.toImport.isEmpty()) {
+                                p.stage?.delete()
                                 plan = null
                                 fills = emptyList()
                                 info = cmdText + (if (filled > 0) "登録済みの $filled 人に、空欄のメールを追加しました。" else "")
                                 container.contacts.refresh()
                                 return@launch
                             }
-                            val r = container.importer.import(p.toImport, consentAllowed = allowConsent, groupName = groupName, layoutId = layoutId) { n -> progress = n }
+                            // 新規の行は、圧縮した一時ファイルから 500 件ずつ読み出して保存する（10 万件対応・D-038）
+                            val r = container.importer.import(p, consentAllowed = allowConsent, groupName = groupName, layoutId = layoutId) { n -> progress = n }
                             plan = null
                             fills = emptyList()
                             info = cmdText + (if (filled > 0) "登録済みの $filled 人に空欄のメールを追加しました。\n" else "") +

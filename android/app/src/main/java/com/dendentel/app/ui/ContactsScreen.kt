@@ -94,7 +94,8 @@ fun ContactsScreen(container: AppContainer) {
     LaunchedEffect(Unit) { container.contacts.refresh() }
     val state by container.contacts.state.collectAsState()
     val metas by remember { container.db.contactMeta().observeAll() }.collectAsState(initial = emptyList())
-    val metaMap = metas.associateBy { it.contactId }
+    // 10 万件でも画面を更新するたびに作り直さないよう、元が変わったときだけ作る（D-038）
+    val metaMap = remember(metas) { metas.associateBy { it.contactId } }
     // 名前の横に前回の架電日と結果（前のリストの記録も電話番号で照合・2026-12-05 ユーザー要望 D-029）
     val latestResults by remember { container.db.calls().observeLatestResults() }.collectAsState(initial = emptyList())
     val lastByNumber = remember(latestResults) { com.dendentel.app.automation.CallHistoryIndex.lastByNumber(latestResults) }
@@ -102,7 +103,7 @@ fun ContactsScreen(container: AppContainer) {
     val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
 
     val sel = selectedId
-    val contact = (state as? ContactsStore.State.Loaded)?.contacts?.firstOrNull { it.id == sel }
+    val contact = sel?.let { (state as? ContactsStore.State.Loaded)?.byId?.get(it) }
     if (sel != null && contact != null) {
         BackHandler { selectedId = null }
         ContactDetail(container, contact, metaMap[contact.id] ?: ContactMeta(contact.id), onBack = { selectedId = null })
@@ -120,7 +121,7 @@ fun ContactsScreen(container: AppContainer) {
         ContactsStore.State.NotLoaded, ContactsStore.State.Loading -> Text("読み込み中…", Modifier.padding(16.dp))
         ContactsStore.State.Failed -> Text("連絡先の読み込みに失敗しました。", Modifier.padding(16.dp))
         is ContactsStore.State.Loaded -> {
-            val inGroup = groupFilter?.let { g -> members.filter { it.groupId == g }.map { it.contactId }.toSet() }
+            val inGroup = remember(groupFilter, members) { groupFilter?.let { g -> members.filter { it.groupId == g }.map { it.contactId }.toSet() } }
             // 人が直したフリガナ（D-037）も名前順に反映する
             val corrected = remember(metas) { metas.filter { it.furigana.isNotBlank() }.associate { it.contactId to it.furigana } }
             val ordered = remember(st.contacts, sortByName, corrected) {
@@ -128,11 +129,13 @@ fun ContactsScreen(container: AppContainer) {
             }
             // 「C000123」「c123」のように入れたら顧客ID で探す
             val idQuery = Regex("^[CcＣｃ]0*(\\d+)$").find(query.trim())?.groupValues?.get(1)?.toIntOrNull()
-            val matched = if (idQuery != null) ordered.filter { com.dendentel.app.customers.CustomerIds.lookup(customerMap, it.phoneNumbers) == idQuery } else ContactMerger.filter(ordered, query)
-            val shown = matched
-                .filter { inGroup == null || it.id in inGroup }
-                .filter { !favoritesOnly || metaMap[it.id]?.favorite == true }
-                .sortedByDescending { metaMap[it.id]?.favorite == true }
+            val shown = remember(ordered, query, idQuery, customerMap, inGroup, favoritesOnly, metaMap) {
+                val matched = if (idQuery != null) ordered.filter { com.dendentel.app.customers.CustomerIds.lookup(customerMap, it.phoneNumbers) == idQuery } else ContactMerger.filter(ordered, query)
+                matched
+                    .filter { inGroup == null || it.id in inGroup }
+                    .filter { !favoritesOnly || metaMap[it.id]?.favorite == true }
+                    .sortedByDescending { metaMap[it.id]?.favorite == true }
+            }
             Column(Modifier.fillMaxSize()) {
                 OutlinedTextField(
                     value = query,
@@ -141,7 +144,7 @@ fun ContactsScreen(container: AppContainer) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("contact_search"),
                 )
-                val unknownCount = com.dendentel.app.consent.ConsentReview.unknownCount(st.contacts, metaMap)
+                val unknownCount = remember(st.contacts, metaMap) { com.dendentel.app.consent.ConsentReview.unknownCount(st.contacts, metaMap) }
                 // 絞り込み・ボタンは一覧と一緒にスクロールする（グループが多いと一覧が見えなくなり動かせなかった・2026-12-02 実機報告）
                 LazyColumn(Modifier.fillMaxSize().testTag("contact_list")) {
                     item(key = "controls") {

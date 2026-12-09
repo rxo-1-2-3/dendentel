@@ -29,6 +29,7 @@
     <!-- 電話機能のない端末（タブレット等）にもインストール可能にする。発信系は利用不可表示。 -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <!-- largeHeap：10 万件の連絡先を一覧に読み込んでもメモリが足りるように、使えるメモリの上限を広げる（D-038）。 -->
     <application
         android:name=".CommunicationApp"
         android:allowBackup="false"
@@ -36,6 +37,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:largeHeap="true"
         android:theme="@style/Theme.Dendentel">
         <activity
             android:name=".MainActivity"

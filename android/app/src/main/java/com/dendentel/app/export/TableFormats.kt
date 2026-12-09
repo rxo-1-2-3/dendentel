@@ -1,7 +1,11 @@
 package com.dendentel.app.export
 
-import java.io.ByteArrayOutputStream
+import java.io.BufferedWriter
+import java.io.FilterOutputStream
 import java.io.OutputStream
+import java.io.OutputStreamWriter
+import java.io.StringWriter
+import java.io.Writer
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -30,21 +34,52 @@ object TableFormats {
         }
     }
 
+    /**
+     * PDF にできる行数の上限（10 万行の PDF は数千ページになり、端末のメモリが足りなくなるため・D-038）。
+     * これより多いときは xlsx・CSV などを選んでもらう。ZIP では PDF だけを入れない。
+     */
+    const val PDF_MAX_ROWS = 5_000
+
+    /** 行が多すぎてその形式では書き出せない（画面にそのまま出せる文）。 */
+    class TooManyRowsException(message: String) : IllegalStateException(message)
+
     /** PDF を書く関数（Android の PdfDocument を使うため外から渡す）。 */
     fun interface PdfRenderer {
         fun render(table: Table, out: OutputStream)
     }
 
+    /**
+     * 書き出す。10 万行でもメモリに文字列を全部作らないよう、文字の形式は 1 行ずつ書く（D-038）。
+     * out は閉じない（xlsx は従来どおり閉じる）。
+     */
     fun write(format: Format, table: Table, out: OutputStream, pdf: PdfRenderer?, baseName: String = "export") {
         when (format) {
             Format.XLSX -> XlsxWriter.write(out, table.rows, sheetName(table.title))
-            Format.CSV -> out.write(csv(table.rows).toByteArray(Charsets.UTF_8))
-            Format.TSV -> out.write(tsv(table.rows).toByteArray(Charsets.UTF_8))
+            Format.CSV -> text(out) { SheetExporter.writeCsv(table.rows, it) }
+            Format.TSV -> text(out) { writeTsv(table.rows, it) }
             Format.ODS -> ods(out, table.rows, sheetName(table.title))
-            Format.PDF -> (pdf ?: error("PDF はこの端末では作れません")).render(table, out)
-            Format.MARKDOWN -> out.write(markdown(table).toByteArray(Charsets.UTF_8))
+            Format.PDF -> {
+                val n = table.rows.size - 1
+                if (n > PDF_MAX_ROWS) {
+                    throw TooManyRowsException("PDF は ${"%,d".format(PDF_MAX_ROWS)} 行までです（今回 ${"%,d".format(n)} 行）。Excel（.xlsx）か CSV を選んでください。")
+                }
+                (pdf ?: error("PDF はこの端末では作れません")).render(table, out)
+            }
+            Format.MARKDOWN -> text(out) { writeMarkdown(table, it) }
             Format.ZIP -> zip(out, table, pdf, baseName)
         }
+    }
+
+    /** 閉じても下の出力を閉じない（ZIP の中に書くとき・呼び出し元が閉じるとき）。 */
+    private class NonClosing(out: OutputStream) : FilterOutputStream(out) {
+        override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+        override fun close() = flush()
+    }
+
+    private fun text(out: OutputStream, block: (Writer) -> Unit) {
+        val w = BufferedWriter(OutputStreamWriter(NonClosing(out), Charsets.UTF_8), 64 * 1024)
+        block(w)
+        w.flush()
     }
 
     /** シート名に使えない文字を除く（31 文字まで）。 */
@@ -53,29 +88,37 @@ object TableFormats {
     fun csv(rows: List<List<SheetExporter.OutCell>>): String = SheetExporter.csv(rows)
 
     /** TSV（UTF-8 BOM 付き・改行は CRLF）。値の中のタブと改行は空白にする。 */
-    fun tsv(rows: List<List<SheetExporter.OutCell>>): String {
-        val sb = StringBuilder(CsvExporter.BOM)
+    fun tsv(rows: List<List<SheetExporter.OutCell>>): String = StringWriter().also { writeTsv(rows, it) }.toString()
+
+    private val TSV_BREAK = Regex("[\\t\\r\\n]+")
+
+    fun writeTsv(rows: List<List<SheetExporter.OutCell>>, w: Writer) {
+        w.write(CsvExporter.BOM)
         rows.forEach { r ->
-            sb.append(r.joinToString("\t") { c -> guard(c.text.replace(Regex("[\\t\\r\\n]+"), " ")) }).append("\r\n")
+            w.write(r.joinToString("\t") { c -> guard(c.text.replace(TSV_BREAK, " ")) })
+            w.write("\r\n")
         }
-        return sb.toString()
     }
 
     private fun guard(v: String) = if (v.isNotEmpty() && v[0] in charArrayOf('=', '+', '-', '@')) "'$v" else v
 
     /** Markdown の表（見出しの下に区切り線）。| と改行は表が崩れないように置き換える。 */
-    fun markdown(table: Table): String {
-        val sb = StringBuilder()
-        if (table.title.isNotBlank()) sb.append("# ").append(table.title.trim()).append("\n\n")
+    fun markdown(table: Table): String = StringWriter().also { writeMarkdown(table, it) }.toString()
+
+    private val MD_BREAK = Regex("\\r?\\n")
+
+    fun writeMarkdown(table: Table, w: Writer) {
+        if (table.title.isNotBlank()) { w.write("# "); w.write(table.title.trim()); w.write("\n\n") }
         val rows = table.rows
-        if (rows.isEmpty()) return sb.toString()
-        val width = rows.maxOf { it.size }.coerceAtLeast(1)
-        fun cell(c: SheetExporter.OutCell?) = (c?.text ?: "").replace("\\", "\\\\").replace("|", "\\|").replace(Regex("\\r?\\n"), "<br>").trim()
+        if (rows.isEmpty()) return
+        var width = 1
+        for (r in rows) if (r.size > width) width = r.size
+        fun cell(c: SheetExporter.OutCell?) = (c?.text ?: "").replace("\\", "\\\\").replace("|", "\\|").replace(MD_BREAK, "<br>").trim()
         fun line(r: List<SheetExporter.OutCell>) = (0 until width).joinToString(" | ", "| ", " |") { cell(r.getOrNull(it)) }
-        sb.append(line(rows.first())).append('\n')
-        sb.append((0 until width).joinToString(" | ", "| ", " |") { "---" }).append('\n')
-        rows.drop(1).forEach { sb.append(line(it)).append('\n') }
-        return sb.toString()
+        val it = rows.iterator()
+        w.write(line(it.next())); w.write("\n")
+        w.write((0 until width).joinToString(" | ", "| ", " |") { "---" }); w.write("\n")
+        while (it.hasNext()) { w.write(line(it.next())); w.write("\n") }
     }
 
     /** ODS（OpenDocument のスプレッドシート）。文字は文字列、チェックボックスの列は真偽値で書く。 */
@@ -104,7 +147,9 @@ object TableFormats {
                 """<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>""" +
                 """</manifest:manifest>""",
         )
-        val sb = StringBuilder()
+        // content.xml は 1 行ずつ書く（10 万行でも文字列を全部作らない・D-038）
+        zip.putNextEntry(ZipEntry("content.xml"))
+        val sb = BufferedWriter(OutputStreamWriter(NonClosing(zip), Charsets.UTF_8), 64 * 1024)
         sb.append("""<?xml version="1.0" encoding="UTF-8"?>""")
         sb.append("""<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">""")
         sb.append("""<office:body><office:spreadsheet><table:table table:name="${XlsxWriter.esc(sheetName)}">""")
@@ -124,17 +169,19 @@ object TableFormats {
             sb.append("</table:table-row>")
         }
         sb.append("</table:table></office:spreadsheet></office:body></office:document-content>")
-        put("content.xml", sb.toString())
+        sb.flush()
+        zip.closeEntry()
         zip.finish()
     }
 
-    /** ZIP：xlsx・CSV・TSV・ODS・Markdown（と PDF）を 1 つにまとめる。 */
+    /** ZIP：xlsx・CSV・TSV・ODS・Markdown（と PDF）を 1 つにまとめる。PDF は [PDF_MAX_ROWS] 行までのときだけ入れる。 */
     fun zip(out: OutputStream, table: Table, pdf: PdfRenderer?, baseName: String) {
         val zip = ZipOutputStream(out)
-        Format.entries.filter { it != Format.ZIP && (it != Format.PDF || pdf != null) }.forEach { f ->
-            val bytes = ByteArrayOutputStream().also { write(f, table, it, pdf, baseName) }.toByteArray()
+        val pdfOk = pdf != null && table.rows.size - 1 <= PDF_MAX_ROWS
+        Format.entries.filter { it != Format.ZIP && (it != Format.PDF || pdfOk) }.forEach { f ->
             zip.putNextEntry(ZipEntry("$baseName.${f.ext}"))
-            zip.write(bytes)
+            // それぞれの形式を ZIP の中へ直接書く（一度メモリにためない）
+            write(f, table, NonClosing(zip), pdf, baseName)
             zip.closeEntry()
         }
         zip.finish()

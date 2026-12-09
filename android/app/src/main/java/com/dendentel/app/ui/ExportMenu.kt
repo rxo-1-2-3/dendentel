@@ -56,6 +56,11 @@ fun ExportFormatButton(
                 }
                 onDone("${format.label.substringBefore("（")} で保存しました（${table.rows.size - 1} 行）。")
                 true
+            } catch (e: TableFormats.TooManyRowsException) {
+                // 作りかけの空のファイルは消す（消せなくても続ける）
+                runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                onDone(e.message ?: "行が多すぎるため、この形式では保存できません。")
+                false
             } catch (e: Exception) {
                 onDone("保存に失敗しました（${format.label.substringBefore("（")}）。")
                 false

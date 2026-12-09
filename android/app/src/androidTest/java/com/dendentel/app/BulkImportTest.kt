@@ -36,7 +36,7 @@ class BulkImportTest {
     @Test
     fun import5000ContactsFromCsvAndUndo() = runBlocking {
         val c = app.container
-        val n = ImportPlanner.MAX_ROWS
+        val n = 5000 // 端末の電話帳に入れる古い方式（上限は 10 万件になったが、ここは 5,000 件で確かめる）
         val file = java.io.File(app.cacheDir, "bulk_5000.csv")
         file.writeText(
             buildString {
@@ -166,7 +166,7 @@ class BulkImportTest {
     @Test
     fun import5000ContactsIntoAppAndUndo() = runBlocking {
         val c = app.container
-        val n = ImportPlanner.MAX_ROWS
+        val n = 5000
         val csv = buildString {
             append("名前,会社,電話番号,グループ\r\n")
             for (i in 0 until n) append("InApp$i,架空商事$i,070-95${"%02d".format(i / 10000)}-${"%04d".format(i % 10000)},${if (i % 10 == 0) "アプリ内テスト群" else ""}\r\n")
@@ -218,5 +218,86 @@ class BulkImportTest {
         c.contacts.refresh()
         assertEquals(before, c.contacts.contacts.size)
         c.db.groups().delete(csvGroup.id)
+    }
+
+    /**
+     * 10 万件（上限）を、圧縮した CSV（.zip）からアプリの中に登録して取り消す（2026-12-09 ユーザー要望 D-038）。
+     * 画面と同じ手順：ファイルを 1 行ずつ読む → 全項目は圧縮した一時ファイルへ → 500 件ずつ保存 → 一覧に読み込む。
+     */
+    @Test
+    fun import100kContactsFromZipIntoAppAndUndo() = runBlocking<Unit> {
+        val c = app.container
+        val n = ImportPlanner.MAX_ROWS
+        assertEquals(100_000, n)
+        val csv = java.io.File(app.cacheDir, "bulk_100k.csv")
+        csv.bufferedWriter(Charsets.UTF_8).use { w ->
+            w.write("名前,会社,電話番号,他社利用状況,グループ\r\n")
+            for (i in 0 until n) {
+                w.write("Big$i,架空商事${i % 500},070-93${"%02d".format(i / 10000)}-${"%04d".format(i % 10000)},${if (i % 3 == 0) "あり" else ""},${if (i % 1000 == 0) "十万テスト群" else ""}\r\n")
+            }
+        }
+        val zip = java.io.File(app.cacheDir, "bulk_100k.zip")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("名簿10万.csv"))
+            csv.inputStream().use { it.copyTo(z) }
+            z.closeEntry()
+        }
+        Log.i("BulkImportTest", "100k csv ${csv.length() / 1024} KB, zip ${zip.length() / 1024} KB")
+        csv.delete()
+        c.contacts.refresh()
+        val before = c.contacts.contacts.size
+
+        val t0 = System.currentTimeMillis()
+        val loaded = c.importer.planFile(android.net.Uri.fromFile(zip), emptySet(), emptySet(), null)
+        val plan = loaded.plan
+        Log.i("BulkImportTest", "100k planned in ${System.currentTimeMillis() - t0} ms (${loaded.kind}), stage ${plan.stage?.file?.length()?.div(1024)} KB")
+        assertTrue(loaded.kind.contains("圧縮ファイル"))
+        assertFalse(plan.truncated)
+        assertEquals(n, plan.toImport.size)
+        assertTrue(plan.stage!!.file.exists())
+
+        var lastProgress = 0
+        val t1 = System.currentTimeMillis()
+        val result = c.importer.import(plan, groupName = "十万") { lastProgress = it }
+        Log.i("BulkImportTest", "100k imported into app ${result.created}/$n in ${System.currentTimeMillis() - t1} ms, groups ${result.groups}")
+        assertNull(result.error)
+        assertEquals(n, result.created)
+        assertEquals(n, lastProgress)
+        assertEquals(n / 100, result.groups)
+        assertFalse("登録が終わったら一時ファイルは消す", plan.stage!!.file.exists())
+
+        val t2 = System.currentTimeMillis()
+        c.contacts.refresh()
+        Log.i("BulkImportTest", "100k list loaded in ${System.currentTimeMillis() - t2} ms")
+        assertEquals(before + n, c.contacts.contacts.size)
+        val sample = c.contacts.contacts.first { it.displayName == "Big99999" }
+        assertEquals(listOf("07093099999"), sample.phoneNumbers)
+        assertEquals("架空商事499", sample.company)
+        // 追加の項目（他社利用状況）が読み戻せる（v0.9.9 までは区切りが消えて出なかった）
+        assertEquals(listOf("他社利用状況" to "あり"), sample.extras.toList())
+        val csvGroup = c.db.groups().observeAll().first().first { it.name == "十万テスト群" }
+        assertEquals(n / 1000, c.db.groups().memberIds(csvGroup.id).size)
+
+        // 書き出し（10 万行）：行は 1 行ずつ作る
+        val t3 = System.currentTimeMillis()
+        val out = java.io.File(app.cacheDir, "export_100k.xlsx")
+        out.outputStream().use { o ->
+            com.dendentel.app.export.TableFormats.write(com.dendentel.app.export.TableFormats.Format.XLSX, c.importer.batchTable(result.batchId), o, null)
+        }
+        Log.i("BulkImportTest", "100k exported (xlsx ${out.length() / 1024} KB) in ${System.currentTimeMillis() - t3} ms")
+        assertTrue(out.length() > 100_000)
+        out.delete()
+
+        // 取り消し
+        val t4 = System.currentTimeMillis()
+        val deleted = c.importer.undo(result.batchId)
+        Log.i("BulkImportTest", "100k undone in ${System.currentTimeMillis() - t4} ms")
+        assertEquals(n, deleted.deleted)
+        assertEquals(0, c.importer.batchGroupCount(result.batchId))
+        assertTrue(c.db.groups().memberIds(csvGroup.id).isEmpty())
+        c.contacts.refresh()
+        assertEquals(before, c.contacts.contacts.size)
+        c.db.groups().delete(csvGroup.id)
+        zip.delete()
     }
 }
