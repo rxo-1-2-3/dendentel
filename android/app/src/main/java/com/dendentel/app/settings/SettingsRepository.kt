@@ -36,6 +36,13 @@ data class AppSettings(
      * 初期はオフ。判定の誤りで本当のお客さんを外さないよう、既定では画面に印を出すだけにする。
      */
     val skipMalformed: Boolean = false,
+    /**
+     * 次の相手を読み上げる（自分の端末だけ・2026-12-09 ユーザー承認 D-034）。初期オフ。
+     * 相手には聞こえない（通話の音声に音を流し込む方法はない・C-23）。
+     */
+    val speakTargets: Boolean = false,
+    /** 通話の終わり・完了・停止で短い音を鳴らす（自分の端末だけ）。初期オフ。 */
+    val soundEffects: Boolean = false,
 )
 
 enum class ThemeMode(val label: String) {
@@ -110,6 +117,8 @@ class SettingsRepository(context: Context) {
             sortByName = prefs.getBoolean("sortByName", d.sortByName),
             skipRecentDays = prefs.getInt("skipRecentDays", d.skipRecentDays),
             skipMalformed = prefs.getBoolean("skipMalformed", d.skipMalformed),
+            speakTargets = prefs.getBoolean("speakTargets", d.speakTargets),
+            soundEffects = prefs.getBoolean("soundEffects", d.soundEffects),
         )
     }
 
@@ -139,6 +148,8 @@ class SettingsRepository(context: Context) {
             .putBoolean("sortByName", s.sortByName)
             .putInt("skipRecentDays", s.skipRecentDays)
             .putBoolean("skipMalformed", s.skipMalformed)
+            .putBoolean("speakTargets", s.speakTargets)
+            .putBoolean("soundEffects", s.soundEffects)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()

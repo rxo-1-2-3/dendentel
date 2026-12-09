@@ -483,6 +483,8 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
     LaunchedEffect(callMemo) { if (callMemo != memo) memo = callMemo } // 通知から足された分を反映
     fun editMemo(v: String) { memo = v; container.autoDial.setCallMemo(v) }
     var picked by remember(s.index) { mutableStateOf<String?>(null) }
+    // 次回の約束（アポイント・再度TEL のとき・D-034）
+    var schedule by remember(s.index) { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         SectionTitle("${s.title}：${s.index + 1} / ${s.targets.size} 件目")
         Text(if (s.testMode) "テストモード（発信しません）" else "実発信中", color = if (s.testMode) TestColor else WarnColor)
@@ -569,11 +571,29 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                     }
                 }
                 MemoField(value = memo, onValueChange = { editMemo(it) }, label = "メモ（任意・通話中メモも入っています）", minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
+                // 次回の約束（D-034）。アポイント・再度TEL のときに入れる。SMS テンプレートの {予定} に入る。
+                if (picked == CallResult.APPOINTMENT || picked == CallResult.CALLBACK) {
+                    OutlinedTextField(
+                        value = schedule,
+                        onValueChange = { schedule = it.take(60) },
+                        label = { Text("次回の約束（例：12/11 14:00）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("result_schedule"),
+                    )
+                    val needsSchedule = s.smsPlan?.body?.contains("{予定}") == true
+                    Text(
+                        if (needsSchedule && schedule.isBlank())
+                            "テンプレートに {予定} があります。空のままだと SMS を送らずに停止します。"
+                        else "アポイントの記録に残します。SMS テンプレートの {予定} にこの文字が入ります（相手に音声では伝えられません）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (needsSchedule && schedule.isBlank()) WarnColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 val r = picked
                 val hasNext = s.next != null
                 Button(
-                    onClick = { if (r != null) container.autoDial.submitResult(r, memo, callNextNow = true) },
+                    onClick = { if (r != null) container.autoDial.submitResult(r, memo, callNextNow = true, schedule = schedule) },
                     enabled = r != null,
                     modifier = Modifier.fillMaxWidth().testTag("auto_next"),
                 ) {
@@ -587,7 +607,7 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                     )
                 }
                 if (r != null && r != CallResult.UNKNOWN && hasNext) {
-                    TextButton(onClick = { container.autoDial.submitResult(r, memo) }, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { container.autoDial.submitResult(r, memo, schedule = schedule) }, modifier = Modifier.fillMaxWidth()) {
                         Text("結果を記録して ${container.settings.current.intervalSec} 秒後に次へ")
                     }
                 }

@@ -52,3 +52,12 @@
 | `android/app/src/main/java/com/dendentel/app/automation/CallOutcomeHint.kt` | 通話の長さから「アナウンスかもしれない」候補を出す（Android 非依存・自動確定しない） |
 | `android/app/src/test/java/com/dendentel/app/automation/CallOutcomeHintTest.kt` | 単体テスト |
 | `android/app/src/androidTest/java/com/dendentel/app/SafetyStopTest.kt` | POC-005（停止後の新規発信なし）・POC-019（権限なしで開始できない）のエミュレーターテスト |
+
+## 読み上げ・効果音・次回の約束（D-034・2026-12-09）
+
+| ファイル | 責務 |
+|---|---|
+| `android/app/src/main/java/com/dendentel/app/automation/AnnounceText.kt` | 読み上げる文（Android 非依存） |
+| `android/app/src/main/java/com/dendentel/app/effects/CallAnnouncer.kt` | 読み上げと効果音（自分の端末だけ・初期オフ） |
+| `android/app/src/test/java/com/dendentel/app/automation/AnnounceTextTest.kt` | 単体テスト |
+| `docs/cloud_telephony_options.md` | クラウド電話の選択肢・費用・確認事項（AP-18・未契約） |

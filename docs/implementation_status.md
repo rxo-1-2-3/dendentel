@@ -121,11 +121,23 @@
 |---|---|---|
 | ボイスチェンジャー | **不可**（C-23） | 実装しない。VoIP 経路なら可能（AP-09 前提） |
 | ガイダンス（IVR・番号入力） | **不可**（C-24） | 実装しない。電話網側のサービスが必要 |
-| 効果音を相手に聞かせる | **不可**（C-23） | 実装しない |
-| 約束の通話時間を相手に伝える | 音声は不可（C-25） | SMS・メール（既存機能）で文字で伝える。`{予定}` の差し込みは AP-17 で未確定 |
+| 効果音を相手に聞かせる | **不可**（C-23） | 実装しない。**自分の端末だけ**の読み上げ・効果音を v0.9.7 で追加（初期オフ・相手には聞こえない） |
+| 約束の通話時間を相手に伝える | 音声は不可（C-25） | **実装（v0.9.7）**：結果を「アポ成立」「再度TEL」にすると「次回の約束」を入力でき、アポイントの記録と SMS テンプレートの `{予定}` に入る |
 | 音声認識でアナウンスを判別 | 音声は**不可**（C-22） | 通話の長さから候補を出し、人が結果タグを選ぶ（`automation/CallOutcomeHint.kt`）。自動確定・自動削除はしない |
 
 [事実] 根拠：`MediaRecorder.AudioSource`（VOICE_CALL 等は `CAPTURE_AUDIO_OUTPUT` が必要・システム専用）
 <https://developer.android.com/reference/android/media/MediaRecorder.AudioSource>、
 通話音声のキャプチャは特権アプリのみ <https://developer.android.com/media/platform/sharing-audio-input>、
 `android.telecom` は通話の操作のみ <https://developer.android.com/reference/android/telecom/package-summary>（確認日 2026-12-09）。
+
+## 読み上げ・効果音・次回の約束（D-034・v0.9.7）
+
+| 部品 | ファイル | 内容 |
+|---|---|---|
+| 読み上げる文 | `automation/AnnounceText.kt` | 次の相手・通話後・完了時の文（Android 非依存） |
+| 読み上げと音 | `effects/CallAnnouncer.kt` | TextToSpeech と ToneGenerator。通知の音量で鳴らす。通話中は鳴らさない |
+| 次回の約束 | `template/TemplateRenderer.kt`・`data/Appointments.kt`・`automation/OperationState.kt`・`ui/AutoDialScreen.kt` | `{予定}` の差し込みと、アポイント記録への保存 |
+| 設定 | `settings/SettingsRepository.kt`（`speakTargets`・`soundEffects`）・`ui/ManageScreen.kt` | どちらも初期オフ |
+
+[事実] 読み上げ・効果音は自分の端末のスピーカー（受話口）から鳴るだけで、通話の相手には聞こえない（C-23）。
+新しい権限は使わない。クラウド電話を使う場合の選択肢は `docs/cloud_telephony_options.md`（AP-18・未契約）。

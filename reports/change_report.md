@@ -4,6 +4,17 @@
 
 ---
 
+## 2026-12-09 / ブランチ feature/promise-and-local-audio（v0.9.7・D-034／D-035）
+
+**種別**：feat（次回の約束の `{予定}`／自分の端末だけの読み上げ・効果音）＋ docs（クラウド電話の調査）
+**追加**：`automation/AnnounceText.kt`・`effects/CallAnnouncer.kt`・`AnnounceTextTest`（3 件）・`docs/cloud_telephony_options.md`
+**変更**：`TemplateRenderer`（`{予定}` の差し込み）／`data/Appointments.kt`（ensureAppointment に scheduledAt）／
+`OperationState`（submitResult に schedule）／`AutoDialScreen`（次回の約束の欄）／`SettingsRepository`（speakTargets・soundEffects・初期オフ）／
+`ManageScreen`（設定のスイッチ）／`CommunicationApp`（CallAnnouncer を追加）／`TemplateRendererTest`／docs 各種
+**権限・通信**：**新しい権限なし・外部通信なし**（AndroidManifest.xml は変更していない）。TextToSpeech・ToneGenerator は権限不要
+**テスト**：単体テスト 180 件 PASS、デバッグ APK ビルド成功。エミュレーターテストは CI。**実機は未実施**（読み上げ・音は実機で聞いて確認が必要）
+**確認**：相手に音を届ける処理は追加していない（できない・C-23）。クラウド電話の契約はしていない
+
 ## 2026-12-09 / ブランチ feature/poc-tests-and-voice-feasibility（v0.9.6）
 
 **種別**：test（POC-005・POC-019）＋ docs（音声系 4 機能の可否判定・POC 台帳の実態合わせ）＋ feat（通話の長さからの候補提示）
