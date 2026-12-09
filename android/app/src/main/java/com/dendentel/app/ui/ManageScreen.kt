@@ -411,6 +411,8 @@ private fun SettingsSection(container: AppContainer) {
         style = MaterialTheme.typography.bodySmall,
     )
 
+    FuriganaSection(container)
+
     PermissionsSection(container, refreshKey, refresh, request)
 
     if (confirmRealMode) {

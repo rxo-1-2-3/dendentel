@@ -4,6 +4,20 @@
 
 ---
 
+## 2026-12-09 / ブランチ feature/furigana（v0.9.8・D-036）
+
+**種別**：feat（氏名のフリガナ・端末のフリガナ読み取り＋辞書からの予想）
+**追加**：`furigana/NameReadings.kt`・`furigana/NameDict.kt`・`ui/FuriganaSection.kt`・
+`assets/name_readings.tsv`（650KB・姓 12,133／名 17,876）・`assets/ipadic_license.txt`・
+`tools/fetch_name_dict.sh`・`tools/build_name_readings.py`・`NameReadingsTest`（8 件）
+**変更**：`contacts/ContactsRepository.kt`（PHONETIC_* の読み取り）／`contacts/Contact.kt`（merge に phonetics）／
+`ui/ContactsScreen.kt`・`ui/AutoDialScreen.kt`（表示）／`ui/ManageScreen.kt`（設定）／
+`automation/AnnounceText.kt`・`effects/CallAnnouncer.kt`（読みで読み上げ）／`settings/SettingsRepository.kt`（guessFurigana・初期オフ）／docs 各種
+**権限・通信**：**新しい権限なし・外部通信なし**。端末のフリガナは既存の READ_CONTACTS の範囲
+**ライセンス**：辞書は mecab-ipadic 由来。著作権表示と NO WARRANTY の添付が条件のため `assets/ipadic_license.txt` を同梱し、設定画面から表示できるようにした
+**テスト**：単体テスト 188 件 PASS、デバッグ APK ビルド成功。**実機は未実施**（表示位置と予想の当たり具合は実機で確認が必要）
+**確認**：予想した読みは保存せず、並べ替えにも使わない。実在の人物の氏名はテストに含めない
+
 ## 2026-12-09 / ブランチ feature/promise-and-local-audio（v0.9.7・D-034／D-035）
 
 **種別**：feat（次回の約束の `{予定}`／自分の端末だけの読み上げ・効果音）＋ docs（クラウド電話の調査）

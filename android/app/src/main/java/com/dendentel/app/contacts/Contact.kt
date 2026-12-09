@@ -52,6 +52,8 @@ object ContactMerger {
         numbers: List<Pair<Long, String>>,
         companies: Map<Long, String> = emptyMap(),
         emails: List<Pair<Long, String>> = emptyList(),
+        /** 端末の電話帳に入っているフリガナ（本人のデータ・D-036）。 */
+        phonetics: Map<Long, String> = emptyMap(),
     ): List<Contact> {
         val byId = numbers.groupBy({ it.first }, { it.second })
         val mailById = emails.groupBy({ it.first }, { it.second.trim() })
@@ -64,6 +66,7 @@ object ContactMerger {
                 phoneNumbers = distinct,
                 company = companies[id].orEmpty(),
                 emails = mailById[id].orEmpty().filter { it.isNotEmpty() }.distinctBy { it.lowercase() },
+                furigana = phonetics[id].orEmpty(),
             )
         }
     }

@@ -43,6 +43,11 @@ data class AppSettings(
     val speakTargets: Boolean = false,
     /** 通話の終わり・完了・停止で短い音を鳴らす（自分の端末だけ）。初期オフ。 */
     val soundEffects: Boolean = false,
+    /**
+     * フリガナが無い連絡先に、氏名から**予想した**フリガナを表示する（2026-12-09 ユーザー要望 D-036）。初期オフ。
+     * 予想なので当たらないことがある。本人のデータとして保存はしない。
+     */
+    val guessFurigana: Boolean = false,
 )
 
 enum class ThemeMode(val label: String) {
@@ -119,6 +124,7 @@ class SettingsRepository(context: Context) {
             skipMalformed = prefs.getBoolean("skipMalformed", d.skipMalformed),
             speakTargets = prefs.getBoolean("speakTargets", d.speakTargets),
             soundEffects = prefs.getBoolean("soundEffects", d.soundEffects),
+            guessFurigana = prefs.getBoolean("guessFurigana", d.guessFurigana),
         )
     }
 
@@ -150,6 +156,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("skipMalformed", s.skipMalformed)
             .putBoolean("speakTargets", s.speakTargets)
             .putBoolean("soundEffects", s.soundEffects)
+            .putBoolean("guessFurigana", s.guessFurigana)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()
