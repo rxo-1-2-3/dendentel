@@ -234,6 +234,15 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                 ) { Text("ファイルを選ぶ") }
                 OutlinedButton(onClick = { sampleText = ImportPlanner.sampleCsv(); sampleSaver.launch("連絡先_見本.csv") }) { Text("見本 CSV を保存") }
             }
+            // 列は見出しの文字だけで判定するので、読む言葉を先に出しておく（D-042）
+            Text(
+                "列は 1 行目の見出しで決まります。電話番号の列は「電話番号」「TEL」「携帯」「連絡先」などにしてください" +
+                    "（「顧客番号」「管理番号」は電話番号として読みません）。Excel で保存するときは電話番号の列を「文字列」にすると、" +
+                    "先頭の 0 が消えたり 9.03E+10 のような表示になったりしません。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("import_header_help"),
+            )
             if (readProgress >= 0) {
                 Text(
                     "ファイルを読み込み中… ${"%,d".format(readProgress)} 行（終わるまでこの画面のままお待ちください）",
