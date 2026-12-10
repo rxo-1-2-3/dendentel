@@ -46,6 +46,9 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     /** 履歴の「次の人から自動発信」の頼み（D-030）。自動発信の画面が受け取って確認画面を出す（発信はしない）。 */
     val autoDialStart = kotlinx.coroutines.flow.MutableStateFlow<com.dendentel.app.automation.StartFromHistory.Request?>(null)
 
+    /** アプリの中のデータのバックアップと復元（v0.9.16）。保存先は利用者が選ぶ。アプリからは送らない。 */
+    val backup = com.dendentel.app.backup.AppBackup(appContext, db, settings, audit)
+
     /** 顧客ID（電話番号ごと・D-030）。 */
     val customerIds = com.dendentel.app.customers.CustomerIdStore(db)
 

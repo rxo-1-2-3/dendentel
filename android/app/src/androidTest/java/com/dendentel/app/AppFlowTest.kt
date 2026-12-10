@@ -151,7 +151,7 @@ class AppFlowTest {
         }
     }
 
-    /** 管理のタブは横にスクロールする並び（6 個）。画面の外のタブはタップが届かないため、見える位置まで送ってから押す。 */
+    /** 管理のタブは横にスクロールする並び（7 個・v0.9.16 でバックアップを追加）。画面の外のタブはタップが届かないため、見える位置まで送ってから押す。 */
     private fun clickManageTab(i: Int) {
         compose.onNodeWithTag("manage_$i").performScrollTo().performClick()
         compose.waitForIdle()
@@ -457,5 +457,17 @@ class AppFlowTest {
             assertTrue("SMS オフなら送信もテスト記録もしない", r is com.dendentel.app.messaging.MessageService.Outcome.Refused)
         }
         container.settings.updateFeatures { it.copy(sms = true) }
+    }
+
+    /** 管理 → バックアップ（v0.9.16）：保存・戻すのボタンと、パスワードなしの注意が出る（ファイルの選択画面は開かない）。 */
+    @Test
+    fun backupTab_showsSaveRestoreAndWarning() {
+        compose.onNodeWithTag("tab_MANAGE").performClick()
+        clickManageTab(6)
+        waitTag("backup_save")
+        compose.onNodeWithTag("backup_warning").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("backup_pick").performScrollTo().assertIsDisplayed()
+        waitText("パスワードを付けません", substring = true)
+        screenshot("40_backup")
     }
 }
