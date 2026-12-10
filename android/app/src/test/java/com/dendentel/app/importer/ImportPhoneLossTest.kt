@@ -74,19 +74,36 @@ class ImportPhoneLossTest {
     }
 
     @Test
-    fun findsThePhoneColumnInFilesWithoutHeaders() {
-        // 見出しが無い表は「2 列目＝電話番号」の固定で、3 列目にあると取り込めなかった
-        val p = plan("テスト一郎,営業部,090-1000-0001\n")
-        assertEquals(listOf("09010000001"), p.rows[0].contact.phones)
-        assertEquals("テスト一郎", p.rows[0].contact.name)
+    fun saysClearlyWhenThePhoneColumnIsNotFound() {
+        // 列は見出しの文字だけで判定する（D-042）。中身からは推測しない。
+        // 分からないときは黙って取り込まず、確認画面で知らせる。
+        val p = plan("名前,会社,番号\nテスト一郎,サンプル社,090-1000-0001\n")
+        assertTrue("電話番号の列なしと分かること", p.phoneColumnMissing)
+        assertEquals(emptyList<String>(), p.rows[0].contact.phones)
+        assertTrue(p.ignoredHeaders.toString(), p.ignoredHeaders.contains("番号"))
+        // 見出しを「電話番号」に直せば読める
+        val fixed = plan("名前,会社,電話番号\nテスト一郎,サンプル社,090-1000-0001\n")
+        assertTrue(!fixed.phoneColumnMissing)
+        assertEquals(listOf("09010000001"), fixed.rows[0].contact.phones)
     }
 
     @Test
-    fun findsThePhoneColumnFromItsContentWhenTheHeaderIsUnknown() {
-        // 見出しが「番号」だけなど、言い方が分からないときは中身を見て拾う
-        val p = plan("名前,会社,番号\nテスト一郎,サンプル社,090-1000-0001\n")
+    fun headerlessFilesKeepTheFixedColumnOrder() {
+        // 見出しが無い表は今までどおり「1 列目＝名前・2 列目＝電話番号・3 列目＝会社」
+        val p = plan("テスト一郎,090-1000-0001,サンプル社\n")
+        assertTrue(!p.headerDetected)
         assertEquals(listOf("09010000001"), p.rows[0].contact.phones)
-        assertTrue(p.rows[0].warnings.toString(), p.rows[0].warnings.any { it.contains("中身を見て") })
+        assertEquals("テスト一郎", p.rows[0].contact.name)
+        assertEquals("サンプル社", p.rows[0].contact.company)
+    }
+
+    @Test
+    fun showsWhichColumnsWereIgnored() {
+        val p = plan("名前,電話番号,顧客番号,社内コード\nテスト一郎,090-1000-0001,1,あ\n")
+        assertEquals(listOf("09010000001"), p.rows[0].contact.phones)
+        assertTrue(p.ignoredHeaders.toString(), p.ignoredHeaders.containsAll(listOf("顧客番号", "社内コード")))
+        // 「社内メモ2」のように知っている言葉が入っていれば読む（メモ）
+        assertTrue(plan("名前,電話番号,社内メモ2\nテスト一郎,090-1000-0001,あ\n").ignoredHeaders.isEmpty())
     }
 
     @Test

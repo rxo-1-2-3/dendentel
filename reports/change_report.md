@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-12-10 / ブランチ change/header-only-columns（v0.9.14・D-042）
+
+**種別**：change（列の判定を見出しの文字だけにする）
+**変更**：`importer/ImportPlanner.kt`（`guessMapping` と中身からの救済を削除／`Plan.ignoredHeaders`・`Plan.phoneColumnMissing` を追加／見出し語に でんわ・デンワ）、
+`ui/ImportScreen.kt`（電話番号の列が無いときの警告・読まなかった列の表示）、`ImportPhoneLossTest`（3 件を方針に合わせて差し替え）
+**テスト**：単体テスト 235 件 PASS、デバッグ APK ビルド成功。**実機は未実施**
+**権限・通信**：変更なし
+
 ## 2026-12-10 / ブランチ fix/csv-phone-loss（v0.9.13・D-041）
 
 **種別**：fix（CSV 取り込みで電話番号が消える）

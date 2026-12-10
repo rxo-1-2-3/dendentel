@@ -263,6 +263,25 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                                 else "見出しが見つからないため、1 列目＝名前、2 列目＝電話番号、3 列目＝会社として読みました",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            // 列は見出しの文字だけで判定する（2026-12-10 ユーザー指示 D-042）。
+                            // 分からなかったときは、どう直せばよいかをはっきり出す。
+                            if (p.phoneColumnMissing) {
+                                Text(
+                                    "電話番号の列が見つかりません。このまま登録すると番号が入りません。" +
+                                        "見出しを「電話番号」「TEL」「携帯」「連絡先」などに直してから読み込み直してください。",
+                                    color = WarnColor,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.testTag("import_no_phone_column"),
+                                )
+                            }
+                            if (p.ignoredHeaders.isNotEmpty()) {
+                                Text(
+                                    "読まなかった列：" + p.ignoredHeaders.joinToString("、"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("import_ignored_headers"),
+                                )
+                            }
                             LabeledRow("新規登録", "${p.count(Status.NEW)} 件")
                             LabeledRow("既存と重複（登録しない）", "${p.count(Status.DUPLICATE_EXISTING)} 件")
                             calledCheck?.takeIf { it.called > 0 }?.let { cc ->

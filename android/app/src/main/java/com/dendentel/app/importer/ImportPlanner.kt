@@ -84,7 +84,11 @@ object ImportPlanner {
         val mapping: List<Pair<Int, Field>> = emptyList(),
         /** 各行の全項目を圧縮して保存した一時ファイル（大きいファイル・D-038）。null なら rows に全項目がある。 */
         val stage: ImportStage? = null,
+        /** 見出しが分からず読まなかった列（D-042）。確認画面に出して、見出しを直せるようにする。 */
+        val ignoredHeaders: List<String> = emptyList(),
     ) {
+        /** 電話番号の列が見つからなかった（D-042）。見出しの文字だけで判定する。 */
+        val phoneColumnMissing: Boolean get() = columns.none { it.first == Field.PHONE }
         // 10 万行でも画面の更新のたびに数え直さないよう、1 回だけ数える
         val toImport: List<Row> by lazy { rows.filter { it.status == Status.NEW } }
         val toUpdate: List<Row> by lazy { rows.filter { it.status == Status.UPDATE_EXISTING } }
@@ -162,7 +166,10 @@ object ImportPlanner {
         Field.GROUP to listOf("グループ", "group", "分類"),
         Field.TAGS to listOf("タグ", "tag", "tags"),
         // 「番号」単独は入れない（「顧客番号」「管理番号」などを電話番号と誤判定して、行が重複扱いで消える原因だった・D-041）
-        Field.PHONE to listOf("電話", "tel", "携帯", "ケータイ", "けいたい", "携番", "電番", "連絡先", "phone", "mobile", "contact", "fax"),
+        Field.PHONE to listOf(
+            "電話", "でんわ", "デンワ", "tel", "携帯", "ケータイ", "けいたい", "携番", "電番",
+            "連絡先", "phone", "mobile", "contact", "fax",
+        ),
     )
 
     /**
@@ -357,8 +364,6 @@ object ImportPlanner {
         private val seenNames = HashSet<String>()
         private val writer = stage?.Writer()
         private var closed = false
-        private var phoneRescued = false
-        private var rescuedPhoneHeader: String? = null
 
         /** 同じ文字（会社名・ステータス・グループ名など）を 1 つにまとめてメモリを節約する。 */
         private val pool = HashMap<String, String>()
@@ -376,33 +381,6 @@ object ImportPlanner {
          * 9 桁以上の数字が入っている最初の列を電話番号、それ以外で文字が入っている最初の列を名前にする。
          * 見当がつかないときは今までと同じ固定の並びにする。
          */
-        /** そのセルが電話番号らしいか（9〜14 桁の数字を含む）。 */
-        internal fun looksLikePhone(c: Cell?): Boolean {
-            val d = java.text.Normalizer.normalize(c?.text.orEmpty(), java.text.Normalizer.Form.NFKC).filter { it.isDigit() }
-            return d.length in 9..14
-        }
-
-        internal fun guessMapping(cells: List<Cell>): List<Pair<Int, Field>> {
-            val fallback = listOf(0 to Field.NAME, 1 to Field.PHONE, 2 to Field.COMPANY)
-            val phoneIdx = cells.indexOfFirst { c ->
-                val d = java.text.Normalizer.normalize(c.text, java.text.Normalizer.Form.NFKC).filter { it.isDigit() }
-                d.length >= 9 && d.length <= 14
-            }
-            if (phoneIdx < 0) return fallback
-            val nameIdx = cells.indices.firstOrNull { i ->
-                i != phoneIdx && cells[i].text.isNotBlank() && cells[i].text.any { !it.isDigit() && it != '-' && it != ' ' }
-            } ?: return fallback
-            val companyIdx = cells.indices.firstOrNull { i ->
-                i != phoneIdx && i != nameIdx && cells[i].text.isNotBlank() &&
-                    cells[i].text.any { !it.isDigit() && it != '-' && it != ' ' }
-            }
-            return buildList {
-                add(nameIdx to Field.NAME)
-                add(phoneIdx to Field.PHONE)
-                if (companyIdx != null) add(companyIdx to Field.COMPANY)
-            }
-        }
-
         /** 行数。 */
         val size: Int get() = rows.size
 
@@ -412,7 +390,7 @@ object ImportPlanner {
                 header = cells
                 val detected = cells.mapIndexed { i, c -> i to detectField(c.text) }.filter { it.second != null }.map { it.first to it.second!! }
                 hasHeader = detected.any { it.second == Field.NAME || it.second == Field.PHONE || it.second == Field.LAST_NAME || it.second == Field.COMPANY }
-                mapping = if (hasHeader) detected else guessMapping(cells)
+                mapping = if (hasHeader) detected else listOf(0 to Field.NAME, 1 to Field.PHONE, 2 to Field.COMPANY)
                 dateCols = mapping.filter { it.second in DATE_FIELDS }.map { it.first }.toSet()
                 headerTexts = cells.map { it.text }
                 if (hasHeader) return true
@@ -420,20 +398,6 @@ object ImportPlanner {
             if (rows.size >= maxRows) {
                 truncated = true
                 return false
-            }
-            // 見出しからは電話番号の列が見つからなかったとき、最初のデータ行の中身から探す（D-041）。
-            // 「番号」だけの見出しや、こちらが知らない言い方（「携帯０１」など）でも番号を取りこぼさないため。
-            if (hasHeader && !phoneRescued) {
-                phoneRescued = true
-                if (mapping.none { it.second == Field.PHONE }) {
-                    val idx = cells.indices.firstOrNull { i ->
-                        mapping.none { it.first == i } && looksLikePhone(cells.getOrNull(i))
-                    }
-                    if (idx != null) {
-                        mapping = mapping + (idx to Field.PHONE)
-                        rescuedPhoneHeader = headerTexts.getOrNull(idx).orEmpty().ifEmpty { "${idx + 1}列目" }
-                    }
-                }
             }
             rows.add(row(rows.size, cells))
             return true
@@ -507,7 +471,6 @@ object ImportPlanner {
             }
             if (status == Status.NEW) { seen += keys; seenNames += name }
             if (status == Status.NEW && distinctPhones.isEmpty()) warnings.add("電話番号がありません")
-            if (idx == 0) rescuedPhoneHeader?.let { warnings.add("見出しからは電話番号の列が分からなかったので、中身を見て「$it」を電話番号として読み取りました") }
             val w = if (warnings.isEmpty()) emptyList() else warnings.toList()
             if (writer == null) return Row(rowNumber, contact, status, w)
             // 全項目は一時ファイルへ（圧縮）。メモリには画面に出す項目だけを残す
@@ -521,7 +484,15 @@ object ImportPlanner {
             val header = header ?: return Plan(emptyList(), false, emptyList(), false, stage = stage)
             rows.trimToSize()
             val columns = mapping.map { (i, f) -> f to (if (hasHeader) header.getOrNull(i)?.text.orEmpty() else "${i + 1}列目") }
-            return Plan(rows, hasHeader, columns, truncated, headers = if (hasHeader) header.map { it.text } else emptyList(), mapping = mapping, stage = stage)
+            // 見出しが分からず読まなかった列（D-042）。空の見出しは出さない。
+            val ignored = if (!hasHeader) emptyList() else header.indices
+                .filter { i -> mapping.none { it.first == i } }
+                .mapNotNull { i -> header.getOrNull(i)?.text?.trim()?.takeIf { it.isNotEmpty() } }
+            return Plan(
+                rows, hasHeader, columns, truncated,
+                headers = if (hasHeader) header.map { it.text } else emptyList(),
+                mapping = mapping, stage = stage, ignoredHeaders = ignored,
+            )
         }
 
         override fun close() {
