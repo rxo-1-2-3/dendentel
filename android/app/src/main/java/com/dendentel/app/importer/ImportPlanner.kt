@@ -161,7 +161,17 @@ object ImportPlanner {
         Field.MEMO to listOf("メモ", "備考", "note", "notes", "memo"),
         Field.GROUP to listOf("グループ", "group", "分類"),
         Field.TAGS to listOf("タグ", "tag", "tags"),
-        Field.PHONE to listOf("電話", "tel", "携帯", "phone", "mobile", "番号", "fax"),
+        // 「番号」単独は入れない（「顧客番号」「管理番号」などを電話番号と誤判定して、行が重複扱いで消える原因だった・D-041）
+        Field.PHONE to listOf("電話", "tel", "携帯", "ケータイ", "けいたい", "携番", "電番", "連絡先", "phone", "mobile", "contact", "fax"),
+    )
+
+    /**
+     * 電話番号ではない「〜番号」の見出し（D-041）。
+     * これらを電話番号と誤判定すると、同じ顧客番号の行が「ファイル内で重複」として消えてしまう。
+     */
+    private val NOT_PHONE = listOf(
+        "顧客番号", "会員番号", "管理番号", "整理番号", "受付番号", "伝票番号", "社員番号", "注文番号", "契約番号",
+        "口座番号", "部屋番号", "番地", "号室", "郵便", "zip", "postal", "〒", "顧客id", "会員id", "管理id",
     )
 
     /** 見出し文字列から項目を判定する。郵便番号は電話番号にしない。 */
@@ -170,6 +180,8 @@ object ImportPlanner {
         val h = java.text.Normalizer.normalize(header, java.text.Normalizer.Form.NFKC).trim().lowercase()
         if (h.isEmpty()) return null
         if (h.contains("郵便") || h.contains("zip") || h.contains("postal") || h.contains("〒")) return null
+        // 「顧客番号」「管理番号」などは電話番号にしない（D-041）。ただし「電話」「tel」などが入っていれば電話番号。
+        if (NOT_PHONE.any { h.contains(it) } && !listOf("電話", "tel", "携帯", "phone", "mobile").any { h.contains(it) }) return null
         for ((field, words) in headerRules) {
             val exact = words.any { h == it }
             val partial = field != Field.FIRST_NAME && field != Field.LAST_NAME && words.any { it.length >= 2 && h.contains(it) }
@@ -185,6 +197,40 @@ object ImportPlanner {
     /** 比較用の番号キー（数字のみ・+81→0）。 */
     fun numberKey(number: String): String = AutomationPolicy.toDomestic(ContactMerger.normalize(number))
 
+    /** 9 桁以上の数字を含む塊。1 セルに複数の番号が入っているかの判定に使う。 */
+    private fun digitCount(s: String) = s.count { it.isDigit() }
+
+    /**
+     * 空白で区切られた塊を見て、番号が 2 件以上入っていれば分ける（D-041）。
+     * - どの塊も 9 桁未満（「090 1000 0001」）→ 分けずに 1 件として扱う
+     * - 9 桁以上の塊が 2 つ以上（「090-1000-0001 080-2000-0002」）→ それぞれを 1 件にする
+     * - 9 桁以上の塊が 1 つで、ほかに短い塊がある（「090-1000-0001 内線2」）→ 短いほうは捨てて警告
+     */
+    private fun splitBySpace(part: String, warnings: MutableList<String>): List<String> {
+        val chunks = part.split(' ', '\t', '\u3000').map { it.trim() }.filter { it.isNotEmpty() }
+        if (chunks.size <= 1) return listOf(part)
+        val long = chunks.filter { digitCount(it) >= 9 }
+        if (long.isEmpty()) return listOf(part)
+        if (long.size >= 2) {
+            warnings.add("「$part」は ${long.size} 件の番号として読み取りました")
+            return long
+        }
+        val dropped = chunks.filter { digitCount(it) < 9 }
+        warnings.add("「$part」のうち「${dropped.joinToString(" ")}」は番号ではないため外しました")
+        return long
+    }
+
+    /**
+     * Excel が数値にしてしまった番号（指数表記）を元に戻す（D-041）。
+     * 「9.03E+10」をそのまま数字だけ取ると「90310」になり、番号が壊れていた。
+     */
+    private fun expandExponent(p: String, warnings: MutableList<String>): String {
+        if (!Regex("^[0-9]+(\\.[0-9]+)?[eE][+-]?[0-9]+$").matches(p)) return p
+        val v = runCatching { java.math.BigDecimal(p).toBigInteger().toString() }.getOrNull() ?: return p
+        warnings.add("「$p」は Excel が数値にした番号のため「$v」として読み取りました（元の表では文字列にしてください）")
+        return v
+    }
+
     /**
      * 電話番号セルの整形（自動クレンジング・2026-12-03 ユーザー指示）。戻り値：番号のリストと警告。
      * 全角数字→半角、ハイフン・空白・括弧などを除去、+81 → 0、Excel で消えた先頭の 0 を補う（例：9012345678 → 09012345678）。
@@ -193,18 +239,27 @@ object ImportPlanner {
     fun cleanPhones(cell: Cell, bands: com.dendentel.app.screening.BandMaster? = null): Pair<List<String>, List<String>> {
         val warnings = mutableListOf<String>()
         val text = java.text.Normalizer.normalize(cell.text, java.text.Normalizer.Form.NFKC)
-        val parts = text.split('\n', '/', '、', ';', '|').map { it.trim().removePrefix("'").trim() }.filter { it.isNotEmpty() }
+        val rough = text.split('\n', '/', '、', ';', '|', '・', '＼').map { it.trim().removePrefix("'").trim() }.filter { it.isNotEmpty() }
+        // 1 つのセルに空白区切りで 2 件以上入っている場合に分ける（D-041）。
+        // 「090 1000 0001」のように 1 つの番号を空白で区切っただけのときは分けない（どの塊も 9 桁未満なので）。
+        val parts = rough.flatMap { part -> splitBySpace(part, warnings) }
         val result = parts.map { p ->
             if (p.any { it == '*' || it == '#' }) return@map p
-            val digits = p.filter { it.isDigit() }
-            var n = if (p.startsWith("+")) "+$digits" else digits
+            // メールアドレスは電話番号にしない（「連絡先」列にメールが入っている場合・D-041）
+            if (p.contains('@')) {
+                warnings.add("「$p」はメールアドレスのようなので電話番号にしません")
+                return@map ""
+            }
+            val expanded = expandExponent(p, warnings)
+            val digits = expanded.filter { it.isDigit() }
+            var n = if (expanded.startsWith("+")) "+$digits" else digits
             if (n.startsWith("+81")) n = "0" + n.removePrefix("+81").removePrefix("0")
             if (n.all { it.isDigit() } && (n.length == 9 || n.length == 10) && !n.startsWith("0")) {
                 warnings.add("「$p」の先頭に 0 を補いました（Excel で消えた可能性）")
                 n = "0$n"
             }
             n.ifEmpty { p }
-        }
+        }.filter { it.isNotEmpty() }
         result.forEach { n ->
             when (AutomationPolicy.checkNumber(n)) {
                 AutomationPolicy.NumberCheck.OK -> {
@@ -302,6 +357,8 @@ object ImportPlanner {
         private val seenNames = HashSet<String>()
         private val writer = stage?.Writer()
         private var closed = false
+        private var phoneRescued = false
+        private var rescuedPhoneHeader: String? = null
 
         /** 同じ文字（会社名・ステータス・グループ名など）を 1 つにまとめてメモリを節約する。 */
         private val pool = HashMap<String, String>()
@@ -313,6 +370,39 @@ object ImportPlanner {
             return s
         }
 
+        /**
+         * 見出しが無い表の列を中身から見当をつける（D-041）。
+         * これまでは「1 列目＝名前・2 列目＝電話番号・3 列目＝会社」の固定で、3 列目以降に電話番号があると取り込めなかった。
+         * 9 桁以上の数字が入っている最初の列を電話番号、それ以外で文字が入っている最初の列を名前にする。
+         * 見当がつかないときは今までと同じ固定の並びにする。
+         */
+        /** そのセルが電話番号らしいか（9〜14 桁の数字を含む）。 */
+        internal fun looksLikePhone(c: Cell?): Boolean {
+            val d = java.text.Normalizer.normalize(c?.text.orEmpty(), java.text.Normalizer.Form.NFKC).filter { it.isDigit() }
+            return d.length in 9..14
+        }
+
+        internal fun guessMapping(cells: List<Cell>): List<Pair<Int, Field>> {
+            val fallback = listOf(0 to Field.NAME, 1 to Field.PHONE, 2 to Field.COMPANY)
+            val phoneIdx = cells.indexOfFirst { c ->
+                val d = java.text.Normalizer.normalize(c.text, java.text.Normalizer.Form.NFKC).filter { it.isDigit() }
+                d.length >= 9 && d.length <= 14
+            }
+            if (phoneIdx < 0) return fallback
+            val nameIdx = cells.indices.firstOrNull { i ->
+                i != phoneIdx && cells[i].text.isNotBlank() && cells[i].text.any { !it.isDigit() && it != '-' && it != ' ' }
+            } ?: return fallback
+            val companyIdx = cells.indices.firstOrNull { i ->
+                i != phoneIdx && i != nameIdx && cells[i].text.isNotBlank() &&
+                    cells[i].text.any { !it.isDigit() && it != '-' && it != ' ' }
+            }
+            return buildList {
+                add(nameIdx to Field.NAME)
+                add(phoneIdx to Field.PHONE)
+                if (companyIdx != null) add(companyIdx to Field.COMPANY)
+            }
+        }
+
         /** 行数。 */
         val size: Int get() = rows.size
 
@@ -322,7 +412,7 @@ object ImportPlanner {
                 header = cells
                 val detected = cells.mapIndexed { i, c -> i to detectField(c.text) }.filter { it.second != null }.map { it.first to it.second!! }
                 hasHeader = detected.any { it.second == Field.NAME || it.second == Field.PHONE || it.second == Field.LAST_NAME || it.second == Field.COMPANY }
-                mapping = if (hasHeader) detected else listOf(0 to Field.NAME, 1 to Field.PHONE, 2 to Field.COMPANY)
+                mapping = if (hasHeader) detected else guessMapping(cells)
                 dateCols = mapping.filter { it.second in DATE_FIELDS }.map { it.first }.toSet()
                 headerTexts = cells.map { it.text }
                 if (hasHeader) return true
@@ -330,6 +420,20 @@ object ImportPlanner {
             if (rows.size >= maxRows) {
                 truncated = true
                 return false
+            }
+            // 見出しからは電話番号の列が見つからなかったとき、最初のデータ行の中身から探す（D-041）。
+            // 「番号」だけの見出しや、こちらが知らない言い方（「携帯０１」など）でも番号を取りこぼさないため。
+            if (hasHeader && !phoneRescued) {
+                phoneRescued = true
+                if (mapping.none { it.second == Field.PHONE }) {
+                    val idx = cells.indices.firstOrNull { i ->
+                        mapping.none { it.first == i } && looksLikePhone(cells.getOrNull(i))
+                    }
+                    if (idx != null) {
+                        mapping = mapping + (idx to Field.PHONE)
+                        rescuedPhoneHeader = headerTexts.getOrNull(idx).orEmpty().ifEmpty { "${idx + 1}列目" }
+                    }
+                }
             }
             rows.add(row(rows.size, cells))
             return true
@@ -351,6 +455,11 @@ object ImportPlanner {
             if (name.isEmpty() && company.isNotEmpty()) {
                 name = company
                 warnings.add("名前が空のため会社名を名前にしました")
+            }
+            // 名前も会社も空だが電話番号はある行を捨てない（番号が消える原因だった・D-041）
+            if (name.isEmpty() && distinctPhones.isNotEmpty()) {
+                name = distinctPhones.first()
+                warnings.add("名前が空のため電話番号を名前にしました（あとで直せます）")
             }
             // メール：「@」を含むものだけ登録する（v0.7.0。架電中の小窓・電話帳に表示する）
             val mailParts = values(Field.EMAIL).flatMap { it.text.split('\n', ';', ',', '、', ' ', '　', '/', '／') }.map { it.trim() }.filter { it.isNotEmpty() }
@@ -398,6 +507,7 @@ object ImportPlanner {
             }
             if (status == Status.NEW) { seen += keys; seenNames += name }
             if (status == Status.NEW && distinctPhones.isEmpty()) warnings.add("電話番号がありません")
+            if (idx == 0) rescuedPhoneHeader?.let { warnings.add("見出しからは電話番号の列が分からなかったので、中身を見て「$it」を電話番号として読み取りました") }
             val w = if (warnings.isEmpty()) emptyList() else warnings.toList()
             if (writer == null) return Row(rowNumber, contact, status, w)
             // 全項目は一時ファイルへ（圧縮）。メモリには画面に出す項目だけを残す

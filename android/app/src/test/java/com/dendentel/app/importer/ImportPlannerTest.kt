@@ -40,21 +40,24 @@ class ImportPlannerTest {
                 "山田 太郎,サンプル社,090-0000-0001,03-0000-0001,既存顧客\n" +   // 新規
                 "既存さん,,080-1111-1111,,\n" +                                 // 既存と重複
                 "山田 太郎(重複),,+81 90 0000 0001,,\n" +                         // ファイル内重複（+81 表記）
-                ",,070-0000-0003,,\n" +                                          // 名前なし → エラー
+                ",,070-0000-0003,,\n" +                                          // 名前なし → 番号を名前にして登録（D-041）
                 ",会社だけ,,,\n" +                                               // 会社名を名前に（番号なし）
                 "佐藤,,9000000002,,見込み客、既存顧客\n"                          // 先頭 0 補正
         )
         val plan = ImportPlanner.plan(t, existingNumberKeys = setOf("08011111111"), existingNames = emptySet())
         assertTrue(plan.headerDetected)
-        assertEquals(listOf(Status.NEW, Status.DUPLICATE_EXISTING, Status.DUPLICATE_IN_FILE, Status.ERROR, Status.NEW, Status.NEW), plan.rows.map { it.status })
+        assertEquals(listOf(Status.NEW, Status.DUPLICATE_EXISTING, Status.DUPLICATE_IN_FILE, Status.NEW, Status.NEW, Status.NEW), plan.rows.map { it.status })
         assertEquals(listOf("09000000001", "0300000001"), plan.rows[0].contact.phones)  // 自動クレンジング（D-024）
         assertEquals(listOf("既存顧客"), plan.rows[0].contact.groups)
         assertEquals(2, plan.rows[0].rowNumber)
+        // 名前が空でも番号があれば捨てない（D-041：番号が消える原因だった）
+        assertEquals("07000000003", plan.rows[3].contact.name)
+        assertTrue(plan.rows[3].warnings.any { it.contains("電話番号を名前") })
         assertEquals("会社だけ", plan.rows[4].contact.name)
         assertTrue(plan.rows[4].warnings.any { it.contains("会社名を名前") })
         assertEquals(listOf("09000000002"), plan.rows[5].contact.phones)
         assertEquals(listOf("見込み客", "既存顧客"), plan.rows[5].contact.groups)
-        assertEquals(3, plan.toImport.size)
+        assertEquals(4, plan.toImport.size)
     }
 
     @Test
