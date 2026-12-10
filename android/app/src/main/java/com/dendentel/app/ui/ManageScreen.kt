@@ -61,12 +61,13 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
-/** 管理タブ：SCR-04 グループ / SCR-09 テンプレート / SCR-15 設定 / 未対応機能 / 監査ログ。 */
+/** 管理タブ：SCR-04 グループ / SCR-09 テンプレート / SCR-15 設定 / 未対応機能 / 監査ログ / バックアップ。 */
 @Composable
 fun ManageScreen(container: AppContainer) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // 先頭に「アポイント一覧」（2026-12-03 ユーザー要望）
-    val titles = listOf("アポイント一覧", "グループ", "テンプレート", "設定", "未対応機能", "操作ログ")
+    // 最後に「バックアップ」（2026-12-10 ユーザー要望・v0.9.16。既存のタブの番号を変えないよう末尾に足す）
+    val titles = listOf("アポイント一覧", "グループ", "テンプレート", "設定", "未対応機能", "操作ログ", "バックアップ")
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             titles.forEachIndexed { i, t ->
@@ -88,7 +89,8 @@ fun ManageScreen(container: AppContainer) {
                 }
                 3 -> SettingsSection(container)
                 4 -> UnsupportedSection()
-                else -> AuditSection(container)
+                5 -> AuditSection(container)
+                else -> BackupSection(container)
             }
             Spacer(Modifier.height(24.dp))
         }

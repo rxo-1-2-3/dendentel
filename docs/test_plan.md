@@ -68,6 +68,7 @@ CI で動いている確認のうち、POC-001〜020 に対応しないもの。
 | 番号の判定（番号計画・指定事業者・地域） | `NumberScreenerTest` |
 | 通話の長さからの候補提示 | `CallOutcomeHintTest` |
 | メッセージ・予約・テンプレート | `SchedulePolicyTest`、`PersonMessagesTest`、`TemplateRendererTest`、`EmailAddressTest` |
+| バックアップと復元（D-043・v0.9.16） | `BackupFormatTest`（往復・壊れた/切れた/書き換えたファイル・10 万行）、`DeviceLinksTest`（電話帳の照らし合わせ）、画面テスト `BackupRestoreTest`（Room の DB で保存→戻す・壊れたファイルで変更なし）・`AppFlowTest.backupTab_showsSaveRestoreAndWarning`。**画面テストはエミュレーターで未実施**（CI で実行予定）・実機未確認 |
 
 ## 4. 次にやること
 

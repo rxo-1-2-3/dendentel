@@ -84,7 +84,7 @@ data class Features(
 )
 
 class SettingsRepository(context: Context) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
@@ -128,6 +128,11 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    /** 保存してある設定を読み直す（バックアップから戻したあと・v0.9.16）。 */
+    fun reload() {
+        _state.value = load()
+    }
+
     fun updateFeatures(transform: (Features) -> Features) = update { it.copy(features = transform(it.features)) }
 
     fun update(transform: (AppSettings) -> AppSettings) {
@@ -164,6 +169,9 @@ class SettingsRepository(context: Context) {
     }
 
     companion object {
+        /** 設定を保存している SharedPreferences の名前（バックアップに入れる・v0.9.16）。 */
+        const val PREFS_NAME = "settings"
+
         /** 入力値の範囲制限。[暫定] 上限値も未承認。 */
         fun sanitize(s: AppSettings) = s.copy(
             intervalSec = s.intervalSec.coerceIn(5, 3600),
