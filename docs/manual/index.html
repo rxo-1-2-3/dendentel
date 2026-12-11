@@ -281,7 +281,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
   <main>
     <div class="banner">
       <span aria-hidden="true">⚠</span>
-      <div>このアプリは開発中（v0.9.17・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
+      <div>このアプリは開発中（v0.9.18・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
     </div>
 
     <div class="crumbs">
@@ -289,7 +289,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
 
     <h1 id="top">すごい電話帳 リファレンスマニュアル</h1>
-    <p class="subtitle">dendentel · Android · v0.9.17（versionCode 55）· 2026-12-11 時点</p>
+    <p class="subtitle">dendentel · Android · v0.9.18（versionCode 56）· 2026-12-11 時点</p>
     <div class="meta-row">
       <p class="kv">対象：リポジトリ <code>rxo-1-2-3/dendentel</code>（既定ブランチ <code>TEL</code>）</p>
       <button class="btn">フィードバックを送信</button>
@@ -401,6 +401,31 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </ol>
     <aside class="note">
       <p><strong>注:</strong> 対象は <code>consent = ALLOWED</code> の連絡先だけです。未確認の連絡先は「まとめて確認して連絡許可にする」からレビューできます。VoIP（090 番号の IP 電話）は未対応です。</p>
+    </aside>
+
+    <h4 id="screen-auto-fields">「現在の相手」に出す情報を選ぶ</h4>
+    <p>管理 → 設定 → <strong>自動発信の画面に出す情報</strong> で、通話前に見たい項目と並び順を決められます。<strong>名前と電話番号はいつも出ます。</strong></p>
+    <table>
+      <thead><tr><th>項目</th><th>内容</th><th>初期</th></tr></thead>
+      <tbody>
+        <tr><td>顧客ID</td><td>電話番号ごとに振った番号（C000123）</td><td>出す</td></tr>
+        <tr><td>メール</td><td>連絡先のメールアドレス</td><td>出す</td></tr>
+        <tr><td>フリガナ</td><td>直したフリガナ。無ければ予想</td><td>出す</td></tr>
+        <tr><td>番号の判定</td><td>種別・番号帯の事業者・地域</td><td>出す</td></tr>
+        <tr><td>会社</td><td>会社名</td><td>出す</td></tr>
+        <tr><td>取り込んだ項目</td><td>ステータス・他社利用・余力・信用・繋がりやすい時間帯 など</td><td>出す</td></tr>
+        <tr><td>メモ</td><td>連絡先に書いたメモ（1 行目）</td><td>出さない</td></tr>
+        <tr><td>タグ</td><td>連絡先に付けたタグ</td><td>出さない</td></tr>
+        <tr><td>連絡許可</td><td>あり／未確認／拒否</td><td>出さない</td></tr>
+        <tr><td>グループ</td><td>その人が入っているグループ</td><td>出さない</td></tr>
+        <tr><td>前回の架電</td><td>前にかけた日と結果（別のリストの記録も番号で照合）</td><td>出さない</td></tr>
+        <tr><td>次の相手</td><td>次にかける人の名前</td><td>出す</td></tr>
+        <tr><td>回線</td><td>発信に使う回線（SIM）</td><td>出す</td></tr>
+      </tbody>
+    </table>
+    <aside class="note">
+      <p><strong>注:</strong> 値が空の項目は、その人のときだけ行を出しません（空の「メール：」だけが並ぶのを避けるため）。
+      「初期の並びに戻す」「全部外す」もあります。全部外すと名前と電話番号だけになります。</p>
     </aside>
 
     <h3 id="screen-history">履歴</h3>
@@ -625,6 +650,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
         <tr><td><code>soundEffects</code></td><td><code>false</code></td><td>通話の終わり・完了・停止で音を鳴らす。</td></tr>
         <tr><td><code>guessFurigana</code></td><td><code>false</code></td><td>氏名からフリガナを予想して表示する。</td></tr>
         <tr><td><code>submitTagOnHangUp</code></td><td><code>true</code></td><td>通話中に選んだタグで、切ったらそのまま記録して次に進む。</td></tr>
+        <tr><td><code>autoDialFields</code></td><td>空（＝初期の並び）</td><td>自動発信の「現在の相手」に出す項目と順番。<code>-</code> は名前と電話番号だけ。</td></tr>
         <tr><td><code>sortByName</code></td><td><code>false</code></td><td>連絡先を名前順に並べる。</td></tr>
         <tr><td><code>themeMode</code></td><td><code>SYSTEM</code></td><td>端末に合わせる／ライト／ダーク。</td></tr>
         <tr><td><code>lineId</code></td><td><code>null</code></td><td>発信に使う回線（<code>null</code> は端末の既定）。</td></tr>
@@ -715,7 +741,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
 
     <h2 id="sources">出典と表記</h2>
     <ul class="body">
-      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.17 / versionCode 55）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
+      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.18 / versionCode 56）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
       <li>番号帯マスターの出典：総務省「電気通信番号指定状況」（CC BY／総務省・e-Gov データポータル）。</li>
       <li>フリガナ辞書の出典：mecab-ipadic の人名データ。ライセンス表示はアプリ内に同梱しています。</li>
       <li>通話音声に関する制約の出典：developer.android.com（確認日 2026-12-09）。</li>
@@ -773,7 +799,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
     <div class="license">
       <p>番号帯データは総務省「電気通信番号指定状況」（CC BY）を加工して作成しています。フリガナ辞書は mecab-ipadic の人名データを使用し、ライセンス表示をアプリに同梱しています。</p>
-      <p>最終更新日 2026-12-10（JST）。対象バージョン v0.9.17（versionCode 55）。</p>
+      <p>最終更新日 2026-12-10（JST）。対象バージョン v0.9.18（versionCode 56）。</p>
     </div>
   </div>
   <div class="utility">

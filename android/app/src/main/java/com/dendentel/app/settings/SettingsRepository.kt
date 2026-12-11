@@ -54,6 +54,11 @@ data class AppSettings(
      * 間違って押したときは履歴から直せる。
      */
     val submitTagOnHangUp: Boolean = true,
+    /**
+     * 自動発信の画面の「現在の相手」に出す項目と順番（D-047・2026-12-11 ユーザー要望）。
+     * `CallCardFields.spec()` の文字列。空は初期の並び、`-` は名前と電話番号だけ。
+     */
+    val autoDialFields: String = "",
 )
 
 enum class ThemeMode(val label: String) {
@@ -132,6 +137,7 @@ class SettingsRepository(context: Context) {
             soundEffects = prefs.getBoolean("soundEffects", d.soundEffects),
             guessFurigana = prefs.getBoolean("guessFurigana", d.guessFurigana),
             submitTagOnHangUp = prefs.getBoolean("submitTagOnHangUp", d.submitTagOnHangUp),
+            autoDialFields = prefs.getString("autoDialFields", d.autoDialFields) ?: d.autoDialFields,
         )
     }
 
@@ -165,6 +171,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("soundEffects", s.soundEffects)
             .putBoolean("guessFurigana", s.guessFurigana)
             .putBoolean("submitTagOnHangUp", s.submitTagOnHangUp)
+            .putString("autoDialFields", s.autoDialFields)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()

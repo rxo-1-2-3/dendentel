@@ -4,6 +4,21 @@
 
 ---
 
+## 2026-12-11 / ブランチ feature/auto-dial-card-fields（v0.9.18・D-047）
+
+**種別**：feature（自動発信の画面に出す情報のカスタマイズ）
+**変更**：
+- `automation/CallCardFields.kt`（新規）：項目の一覧（13 種）・`parse`／`spec`（保存用の文字列）・`toggle`／`move`／`unused`。Android 非依存・単体テスト対象。
+  空文字＝未設定＝`DEFAULT`（従来の並び）、`-`＝全部外した状態。
+- `settings/SettingsRepository.kt`：`autoDialFields`（既定は空文字）＋保存・読み出し。
+- `ui/AutoDialScreen.kt`：`CurrentTargetFields` を追加。名前・電話番号は固定で、その下を設定の順に出す。
+  値が空の項目は行を作らない。グループ・前回の架電は選んだときだけ DB を購読する。
+- `ui/ManageScreen.kt`：`AutoDialFieldsSection`（▲▼・外す・＋追加・初期の並びに戻す・全部外す）。
+- テスト：`CallCardFieldsTest`（8 件・新規。保存キーが変わらないことも確認）。
+
+**テスト**：単体 263 件 PASS（44 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：項目の一覧（足したい項目があれば追加）、並べ替えの UI。
+
 ## 2026-12-11 / ブランチ feature/incall-tags-kanjidic（v0.9.17・D-045／D-046）
 
 **種別**：feature（通話中のタグ選択）＋ feature（KANJIDIC2 の同梱）
