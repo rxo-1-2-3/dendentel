@@ -204,16 +204,74 @@ class NameReadingsTest {
 
     @Test
     fun saysWhichSideIsMissingInsteadOfQuietlyShowingOnlyOneHalf() {
-        // IPADIC は 2003 年の辞書で、いまの名づけに多い漢字（汰・琉・颯 など）が入っていない。
+        // 人名辞書だけのとき：IPADIC（2003 年）には 汰 が無いので名の読みが出せない。
         // 読みを作らず、「名は辞書になし」と出して片方だけの理由が分かるようにする（2026-12-11 ユーザー報告）
-        val f = java.io.File("src/main/assets/${NameDict.ASSET}")
-        val d = f.bufferedReader().useLines { NameReadings.parse(it) }
+        val d = nameDictOnly()
         val shown = Furigana.of("橋本 雷汰", "", d)
         requireNotNull(shown)
         assertEquals("ハシモト", shown.text)
         assertEquals(NameReadings.Missing.GIVEN, shown.missing)
         assertEquals("ハシモト（予想・姓だけ／名は辞書になし）", shown.label)
         assertEquals("（名は辞書になし）", Furigana.ranked("橋本 雷汰", d).first().note)
+    }
+
+    // ---- D-045（2026-12-11 ユーザー承認 AP-19）: KANJIDIC2 の漢字の読みを足す ----
+
+    @Test
+    fun theKanjiDictionaryReadsNamesTheNameDictionaryDoesNotHave() {
+        val d = bothDicts()
+        // 人名辞書に「雷汰」は無いが、KANJIDIC2 の 雷→ライ・汰→タ から組み立てられる
+        val top = requireNotNull(d.candidates("橋本 雷汰").firstOrNull())
+        assertEquals("ハシモト", top.family)
+        assertEquals("ライタ", top.given)
+        assertTrue(top.complete)
+        assertEquals(NameReadings.Missing.NONE, top.missing)
+        // 1 文字ずつ当てたものだと分かるようにする（確かな読みと区別する）
+        assertFalse(top.fromDict)
+        assertEquals("（1 文字ずつ）", Furigana.ranked("橋本 雷汰", d).first().note)
+    }
+
+    @Test
+    fun theKanjiDictionaryCoversTheNewerNameKanji() {
+        val d = bothDicts()
+        listOf("琉", "颯", "汰", "翔", "雷").forEach { ch ->
+            val c = d.candidates("田中 $ch").firstOrNull()
+            requireNotNull(c)
+            assertTrue("$ch の読みが出ません", c.given.isNotBlank())
+        }
+    }
+
+    @Test
+    fun theNameDictionaryStillWinsOverTheKanjiDictionary() {
+        val d = bothDicts()
+        // 人名辞書に表記そのままがあるときは、そちらの読みと順位をそのまま使う
+        assertEquals(listOf("シンタニ", "シンヤ", "アラヤ"), Furigana.ranked("新谷", d).map { it.text })
+        assertEquals("タナカ タロウ", d.guess("田中太郎")?.text)
+        assertTrue(requireNotNull(d.candidates("田中 太郎").firstOrNull()).fromDict)
+    }
+
+    @Test
+    fun theKanjiDictionaryIsBundledWithItsLicence() {
+        val tsv = java.io.File("src/main/assets/${NameDict.KANJI_ASSET}")
+        assertTrue("KANJIDIC2 の表が同梱されていません：${tsv.absolutePath}", tsv.exists())
+        val d = bothDicts()
+        assertTrue("漢字が少なすぎます：${d.kanjiCount}", d.kanjiCount > 10000)
+        // CC BY-SA 4.0 は表示と継承が条件。本文と出典を必ず同梱する
+        val lic = java.io.File("src/main/assets/${NameDict.KANJI_LICENSE_ASSET}")
+        assertTrue("KANJIDIC2 のライセンス文が同梱されていません", lic.exists())
+        val text = lic.readText()
+        assertTrue(text.contains("Electronic Dictionary Research and Development Group"))
+        assertTrue(text.contains("CC BY-SA 4.0"))
+        assertTrue(text.contains("edrdg.org"))
+    }
+
+    private fun nameDictOnly(): NameReadings =
+        java.io.File("src/main/assets/${NameDict.ASSET}").bufferedReader().useLines { NameReadings.parse(it) }
+
+    private fun bothDicts(): NameReadings {
+        val names = java.io.File("src/main/assets/${NameDict.ASSET}").readLines()
+        val kanji = java.io.File("src/main/assets/${NameDict.KANJI_ASSET}").readLines()
+        return NameReadings.parse((names + kanji).asSequence())
     }
 
     @Test

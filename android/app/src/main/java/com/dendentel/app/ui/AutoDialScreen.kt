@@ -34,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -489,7 +490,11 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
     var memo by remember(s.index, s.currentEventId) { mutableStateOf(callMemo) }
     LaunchedEffect(callMemo) { if (callMemo != memo) memo = callMemo } // 通知から足された分を反映
     fun editMemo(v: String) { memo = v; container.autoDial.setCallMemo(v) }
+    // 通話中に選んだタグ（D-046）があれば、結果入力でもそれを選んだ状態にする
     var picked by remember(s.index) { mutableStateOf<String?>(null) }
+    LaunchedEffect(s.index, s.pendingResult) {
+        if (s.pendingResult.isNotBlank() && picked == null) picked = s.pendingResult
+    }
     // 次回の約束（アポイント・再度TEL のとき・D-034）
     var schedule by remember(s.index) { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -566,6 +571,13 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 Text(
                     "通話中は電話の画面が前に出ます。このアプリに切り替えるか、通知の「メモを書く」からメモできます。",
                     style = MaterialTheme.typography.bodySmall,
+                )
+                // 通話中に結果タグを選ぶ（D-046・2026-12-11 ユーザー要望）。押しても記録はせず、切った時点で結果にする
+                Spacer(Modifier.height(8.dp))
+                InCallTagPicker(
+                    picked = s.pendingResult,
+                    submitOnHangUp = container.settings.state.collectAsState().value.submitTagOnHangUp,
+                    onPick = { container.autoDial.pickResultDuringCall(it) },
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = { container.autoDial.markCallEnded() }, modifier = Modifier.fillMaxWidth()) { Text("通話終了（結果入力へ）") }
@@ -664,6 +676,43 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
 
 /** 開始前の対象一覧に最初に出す件数（残りは「全件を見る」で選ぶ）。 */
 private const val PREVIEW_ROWS = 30
+
+/**
+ * 通話中に結果タグをラジオのように選ぶ（D-046・2026-12-11 ユーザー要望「入力不要の効率化」）。
+ * 押した時点では記録しない。電話を切った時点で結果にする（設定でオフにすると結果入力の画面で待つ）。
+ * 同じものをもう一度押すと外せる。最初はよく使う 8 個、「ほかのタグも出す」で全部出す。
+ */
+@Composable
+private fun InCallTagPicker(picked: String, submitOnHangUp: Boolean, onPick: (String) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val codes = if (expanded) CallResult.CHOICES else CallResult.SHORTLIST
+    SectionTitle("通話中のタグ")
+    Text(
+        if (picked.isBlank()) {
+            if (submitOnHangUp) "いま選んでおくと、電話を切った時点でその結果で記録して次に進みます（入力は不要）。"
+            else "いま選んでおくと、通話後の結果入力で選んだ状態になります。"
+        } else {
+            "選択中：${com.dendentel.app.export.CsvExporter.resultLabel(picked)}" +
+                if (submitOnHangUp) "（切ったらこの結果で記録します。もう一度押すと外せます）"
+                else "（もう一度押すと外せます）"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("incall_tag_state"),
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        codes.forEach { r ->
+            FilterChip(
+                selected = picked == r,
+                onClick = { onPick(r) },
+                label = { Text(com.dendentel.app.export.CsvExporter.resultLabel(r)) },
+                modifier = Modifier.testTag("incall_tag_$r"),
+            )
+        }
+    }
+    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("incall_tag_more")) {
+        Text(if (expanded) "よく使うタグだけにする" else "ほかのタグも出す（全 ${CallResult.CHOICES.size} 種）")
+    }
+}
 
 @Composable
 private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (AutomationPolicy.Target) -> Unit, lastMark: String? = null, history: String? = null) {

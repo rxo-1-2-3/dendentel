@@ -51,7 +51,9 @@ fun FuriganaSection(container: AppContainer) {
             "読み方が分かれる名前は外れることがあります。予想した読みは保存せず、並べ替えにも使いません。" +
             "取り込んだフリガナ列や端末の電話帳のフリガナがあるときは、そのまま表示します。" +
             "読み方が複数ある名前は、連絡先詳細に候補を可能性が高い順に出します。" +
-            "横の割合は辞書のコストから計算した目安で、確率ではありません。",
+            "横の割合は辞書のコストから計算した目安で、確率ではありません。" +
+            "人名辞書に無い名前は漢字 1 文字ずつの読みから組み立て、候補に「（1 文字ずつ）」と付けます。" +
+            "この場合、どの読みが多いかは辞書から分からないため、割合は同じ値になります。",
         style = MaterialTheme.typography.bodySmall,
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -68,7 +70,10 @@ fun FuriganaSection(container: AppContainer) {
         style = MaterialTheme.typography.bodySmall,
     )
     Text(
-        "辞書：mecab-ipadic の人名辞書。Copyright 2000-2003 Nara Institute of Science and Technology. All Rights Reserved.",
+        "辞書①：mecab-ipadic の人名辞書。Copyright 2000-2003 Nara Institute of Science and Technology. All Rights Reserved.\n" +
+            "辞書②：KANJIDIC2（Electronic Dictionary Research and Development Group）。CC BY-SA 4.0。" +
+            "人名辞書に無い名前は、この漢字 1 文字ごとの読み（名乗り・音・訓）から組み立てます。" +
+            "抜き出した表も同じ CC BY-SA 4.0 で配布されます。",
         style = MaterialTheme.typography.bodySmall,
     )
     TextButton(onClick = { showLicense = !showLicense }, modifier = Modifier.testTag("furigana_license")) {

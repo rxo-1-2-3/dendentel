@@ -48,6 +48,12 @@ data class AppSettings(
      * 予想なので当たらないことがある。本人のデータとして保存はしない。
      */
     val guessFurigana: Boolean = false,
+    /**
+     * 通話中に選んだ結果タグで、電話を切ったあとそのまま記録して次に進む（D-046・2026-12-11 ユーザー要望）。
+     * タグを選んでいないときは、これまでどおり結果入力の画面で待つ（既定の流れは変えない）。
+     * 間違って押したときは履歴から直せる。
+     */
+    val submitTagOnHangUp: Boolean = true,
 )
 
 enum class ThemeMode(val label: String) {
@@ -125,6 +131,7 @@ class SettingsRepository(context: Context) {
             speakTargets = prefs.getBoolean("speakTargets", d.speakTargets),
             soundEffects = prefs.getBoolean("soundEffects", d.soundEffects),
             guessFurigana = prefs.getBoolean("guessFurigana", d.guessFurigana),
+            submitTagOnHangUp = prefs.getBoolean("submitTagOnHangUp", d.submitTagOnHangUp),
         )
     }
 
@@ -157,6 +164,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("speakTargets", s.speakTargets)
             .putBoolean("soundEffects", s.soundEffects)
             .putBoolean("guessFurigana", s.guessFurigana)
+            .putBoolean("submitTagOnHangUp", s.submitTagOnHangUp)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()

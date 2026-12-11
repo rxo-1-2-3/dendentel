@@ -27,6 +27,11 @@ import kotlin.math.roundToInt
 class NameReadings(
     private val family: Map<String, List<Reading>>,
     private val given: Map<String, List<Reading>>,
+    /**
+     * 漢字 1 文字ごとの読み（KANJIDIC2・D-045／AP-19 承認済み）。人名辞書に表記が無いときの最後の手段。
+     * `[事実]` KANJIDIC2 の読みの並びは五十音順で頻度順ではないため、同じ種別の読みは同じコストにしてある。
+     */
+    private val kanji: Map<String, List<Reading>> = emptyMap(),
 ) {
     /** 辞書の 1 行ぶん。[cost] は IPADIC の単語コスト（小さいほど一般的）。 */
     data class Reading(val text: String, val cost: Int)
@@ -34,6 +39,8 @@ class NameReadings(
     val familyCount: Int get() = family.size
     val givenCount: Int get() = given.size
     val readingCount: Int get() = family.values.sumOf { it.size } + given.values.sumOf { it.size }
+    val kanjiCount: Int get() = kanji.size
+    val kanjiReadingCount: Int get() = kanji.values.sumOf { it.size }
 
     /**
      * フリガナの候補 1 つ。
@@ -115,8 +122,9 @@ class NameReadings(
 
         if (out.isEmpty()) {
             // どこにも当たらない。全体を 1 文字ずつ当てる（姓の表を先に見る）
-            val whole = byChars(n, family) ?: byChars(n, given) ?: return emptyList()
-            out += Candidate(whole.text, "", whole.cost, fromDict = false, complete = false)
+            val whole = byChars(n, family, given)
+            if (whole.isEmpty()) return emptyList()
+            whole.forEach { out += Candidate(it.text, "", it.cost, fromDict = false, complete = false) }
         }
 
         // 同じ読みはコストが小さいほうだけ残し、可能性が高い順に並べる
@@ -168,22 +176,25 @@ class NameReadings(
         if (s.isEmpty()) return null
         own[s]?.let { return Found(it, true) }
         other[s]?.let { return Found(it, true) }
-        byChars(s, own)?.let { return Found(listOf(it), false) }
-        byChars(s, other)?.let { return Found(listOf(it), false) }
+        byChars(s, own, other).takeIf { it.isNotEmpty() }?.let { return Found(it, false) }
         return null
     }
 
-    /** 1 文字ずつ辞書で引く。1 文字でも分からなければ null（半端な読みを出さない）。 */
-    private fun byChars(s: String, table: Map<String, List<Reading>>): Reading? {
-        if (s.isEmpty()) return null
-        val sb = StringBuilder()
-        var cost = 0
+    /**
+     * 1 文字ずつ辞書で引く。文字ごとに ①渡した表 ②もう一方の表 ③漢字の表（KANJIDIC2）の順に探す。
+     * 1 文字でも分からなければ空（半端な読みを出さない）。組み合わせは [PER_CHAR]・[PER_NAME] で抑える。
+     */
+    private fun byChars(s: String, primary: Map<String, List<Reading>>, secondary: Map<String, List<Reading>>): List<Reading> {
+        if (s.isEmpty()) return emptyList()
+        var acc = listOf(Reading("", 0))
         s.forEach { ch ->
-            val r = table[ch.toString()]?.minByOrNull { it.cost } ?: return null
-            sb.append(r.text)
-            cost += r.cost
+            val key = ch.toString()
+            val choices = (primary[key] ?: secondary[key] ?: kanji[key] ?: return emptyList()).take(PER_CHAR)
+            acc = acc.flatMap { a -> choices.map { c -> Reading(a.text + c.text, a.cost + c.cost) } }
+                .sortedBy { it.cost }
+                .take(PER_NAME)
         }
-        return Reading(sb.toString(), cost)
+        return acc
     }
 
     private fun isKanji(c: Char): Boolean = c in '一'..'鿿' || c == '々'
@@ -195,16 +206,26 @@ class NameReadings(
         /** 姓として切り出す長さの上限（文字）。 */
         private const val MAX_SURNAME = 4
 
+        /** 1 文字ずつ当てるときに、1 文字あたりで試す読みの数。 */
+        private const val PER_CHAR = 3
+
+        /** 1 文字ずつ当てるときに、途中で残す組み合わせの数。 */
+        private const val PER_NAME = 5
+
         /** 読めなかった側に与えるコスト。辞書に当たった候補より必ず下に来る大きさにする。 */
         private const val MISSING_COST = 30_000
 
         /** コスト欄が無い行（古い形式）のコスト。 */
         private const val DEFAULT_COST = 10_000
 
-        /** 同梱の TSV を読む。`s`＝姓・`g`＝名。4 列目のコストは無くてもよい。読めない行は捨てる。 */
+        /**
+         * 同梱の TSV を読む。`s`＝姓・`g`＝名（name_readings.tsv）・`k`＝漢字 1 文字（kanji_readings.tsv）。
+         * 4 列目のコストは無くてもよい。読めない行は捨てる。2 つのファイルは続けて渡してよい。
+         */
         fun parse(lines: Sequence<String>): NameReadings {
             val family = HashMap<String, MutableList<Reading>>()
             val given = HashMap<String, MutableList<Reading>>()
+            val kanji = HashMap<String, MutableList<Reading>>()
             lines.forEach { line ->
                 if (line.isEmpty() || line.startsWith("#")) return@forEach
                 val cols = line.split('\t')
@@ -216,6 +237,7 @@ class NameReadings(
                 val table = when (cols[0]) {
                     "s" -> family
                     "g" -> given
+                    "k" -> kanji
                     else -> return@forEach
                 }
                 val list = table.getOrPut(surface) { ArrayList(1) }
@@ -225,6 +247,8 @@ class NameReadings(
             return NameReadings(
                 family.mapValues { (_, v) -> v.sortedBy { it.cost } },
                 given.mapValues { (_, v) -> v.sortedBy { it.cost } },
+                // 漢字の表は種別（名乗り→音→訓）の順に作ってあるので、コストの安定ソートで並びを保つ
+                kanji.mapValues { (_, v) -> v.sortedBy { it.cost } },
             )
         }
     }

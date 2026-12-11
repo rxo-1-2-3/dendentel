@@ -411,6 +411,24 @@ private fun SettingsSection(container: AppContainer) {
         style = MaterialTheme.typography.bodySmall,
     )
 
+    // 通話中に選んだタグの扱い（D-046・2026-12-11 ユーザー要望）
+    SectionTitle("通話中のタグ")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("通話中に選んだタグで、切ったらそのまま記録する", style = MaterialTheme.typography.bodyMedium)
+        Switch(
+            checked = settings.submitTagOnHangUp,
+            onCheckedChange = { on -> container.settings.update { it.copy(submitTagOnHangUp = on) } },
+            modifier = Modifier.testTag("switch_submit_tag"),
+        )
+    }
+    Text(
+        "自動発信の通話中に、相手のタグ（アポ成立・不在・現使 など）をその場で選べます。通話中の小窓と「自動発信」の画面の両方に出ます。" +
+            "オンなら電話を切った時点でその結果で記録して次に進むので、通話後の入力がいりません。" +
+            "オフなら結果入力の画面に、選んだタグが選ばれた状態で出ます。" +
+            "タグを選んでいないときは、どちらでもこれまでどおり結果入力の画面で待ちます。間違えたときは履歴から直せます。",
+        style = MaterialTheme.typography.bodySmall,
+    )
+
     FuriganaSection(container)
 
     PermissionsSection(container, refreshKey, refresh, request)
