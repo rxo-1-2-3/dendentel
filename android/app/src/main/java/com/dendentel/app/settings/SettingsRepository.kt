@@ -59,6 +59,15 @@ data class AppSettings(
      * `CallCardFields.spec()` の文字列。空は初期の並び、`-` は名前と電話番号だけ。
      */
     val autoDialFields: String = "",
+    /** 通話中にワンタップで開くアプリ（D-048）。空なら出さない。 */
+    val externalAppPackage: String = "",
+    /** そのアプリの名前（ボタンに出す。取れなかったときはパッケージ名）。 */
+    val externalAppLabel: String = "",
+    /**
+     * スピーカー越しに読み上げるガイダンスの文（D-050・試験）。
+     * `[要検証]` 相手に聞こえるかは端末次第（エコーキャンセルで消される可能性がある）。
+     */
+    val guidanceText: String = "",
 )
 
 enum class ThemeMode(val label: String) {
@@ -138,6 +147,9 @@ class SettingsRepository(context: Context) {
             guessFurigana = prefs.getBoolean("guessFurigana", d.guessFurigana),
             submitTagOnHangUp = prefs.getBoolean("submitTagOnHangUp", d.submitTagOnHangUp),
             autoDialFields = prefs.getString("autoDialFields", d.autoDialFields) ?: d.autoDialFields,
+            externalAppPackage = prefs.getString("externalAppPackage", d.externalAppPackage) ?: d.externalAppPackage,
+            externalAppLabel = prefs.getString("externalAppLabel", d.externalAppLabel) ?: d.externalAppLabel,
+            guidanceText = prefs.getString("guidanceText", d.guidanceText) ?: d.guidanceText,
         )
     }
 
@@ -172,6 +184,9 @@ class SettingsRepository(context: Context) {
             .putBoolean("guessFurigana", s.guessFurigana)
             .putBoolean("submitTagOnHangUp", s.submitTagOnHangUp)
             .putString("autoDialFields", s.autoDialFields)
+            .putString("externalAppPackage", s.externalAppPackage)
+            .putString("externalAppLabel", s.externalAppLabel)
+            .putString("guidanceText", s.guidanceText)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()

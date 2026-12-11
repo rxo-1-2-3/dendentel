@@ -38,12 +38,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
 import com.dendentel.app.automation.AutoDialController
 import com.dendentel.app.automation.CallCardFields
+import com.dendentel.app.external.ExternalApps
 import com.dendentel.app.automation.AutomationPolicy
 import com.dendentel.app.data.CallMethod
 import com.dendentel.app.data.CallResult
@@ -532,6 +536,8 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                     "通話中は電話の画面が前に出ます。このアプリに切り替えるか、通知の「メモを書く」からメモできます。",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                // 通話中に使う道具：ほかのアプリを開く（D-048）／ガイダンスを読み上げる（D-050・試験）
+                InCallTools(container)
                 // 通話中に結果タグを選ぶ（D-046・2026-12-11 ユーザー要望）。押しても記録はせず、切った時点で結果にする
                 Spacer(Modifier.height(8.dp))
                 InCallTagPicker(
@@ -569,6 +575,8 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                     }
                 }
                 MemoField(value = memo, onValueChange = { editMemo(it) }, label = "メモ（任意・通話中メモも入っています）", minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
+                // 通話が終わったあとに、声でメモを入れる（D-049）。通話中は端末がマイクを渡さないので出さない
+                VoiceMemoButton { said -> editMemo(if (memo.isBlank()) said else memo.trimEnd() + "\n" + said) }
                 // 次回の約束（D-034）。アポイント・再度TEL のときに入れる。SMS テンプレートの {予定} に入る。
                 if (picked == CallResult.APPOINTMENT || picked == CallResult.CALLBACK) {
                     OutlinedTextField(
@@ -731,6 +739,76 @@ private fun CurrentTargetFields(
             color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.testTag(tag),
         )
+    }
+}
+
+/**
+ * 通話が終わったあとに、声でメモを入れる（D-049・2026-12-11 ユーザー要望「文字起こし」の現実的な代わり）。
+ *
+ * `[事実]` 通話中の音声はこのアプリに渡らない（C-22〜C-26）。一方、**通話が終わったあと**なら
+ * 端末の音声入力がそのまま使える。要点を自分の声で言えば文字になるので、打ち込む手間が省ける。
+ * 端末の音声入力（`RecognizerIntent`）に任せるので、このアプリはマイクの権限を取らない。
+ * 出典 <https://developer.android.com/reference/android/speech/RecognizerIntent>（確認日 2026-12-12）
+ */
+@Composable
+private fun VoiceMemoButton(onResult: (String) -> Unit) {
+    val context = LocalContext.current
+    var error by remember { mutableStateOf("") }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!said.isNullOrBlank()) onResult(said)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(
+            onClick = {
+                error = ""
+                val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                    )
+                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
+                    putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "メモを話してください")
+                }
+                val ok = runCatching { launcher.launch(intent); true }.getOrDefault(false)
+                if (!ok) error = "この端末では音声入力が使えません（音声入力アプリが入っていません）。"
+            },
+            modifier = Modifier.testTag("voice_memo"),
+        ) { Text("声でメモを入れる") }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(error, style = MaterialTheme.typography.bodySmall, color = WarnColor)
+        }
+    }
+}
+
+/**
+ * 通話中に使う道具（D-048／D-050・2026-12-11 ユーザー要望）。
+ * - 選んだアプリをワンタップで開く（録音アプリ・メモアプリなど）。通話は切れない。
+ * - ガイダンスの文をスピーカーから読み上げる（試験・`[要検証]` 相手に聞こえるかは端末次第）。
+ */
+@Composable
+private fun InCallTools(container: AppContainer) {
+    val context = LocalContext.current
+    val settings = container.settings.state.collectAsState().value
+    val appReady = remember(settings.externalAppPackage) {
+        ExternalApps.available(context, settings.externalAppPackage)
+    }
+    if (!appReady && settings.guidanceText.isBlank()) return
+    Spacer(Modifier.height(8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (appReady) {
+            OutlinedButton(
+                onClick = { ExternalApps.launch(context, settings.externalAppPackage) },
+                modifier = Modifier.testTag("incall_open_app"),
+            ) { Text("${settings.externalAppLabel} を開く") }
+        }
+        if (settings.guidanceText.isNotBlank()) {
+            OutlinedButton(
+                onClick = { container.announcer.speakAloud(settings.guidanceText) },
+                modifier = Modifier.testTag("incall_guidance"),
+            ) { Text("ガイダンスを読み上げる") }
+        }
     }
 }
 

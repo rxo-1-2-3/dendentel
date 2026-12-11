@@ -1,8 +1,25 @@
 # change_report — 変更レポート
 
-更新：2026-12-11。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
+更新：2026-12-12。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
 
 ---
+
+## 2026-12-12 / ブランチ feature/external-app-voice-memo（v0.9.19・D-048〜D-051）
+
+**種別**：調査（通話音声の制限）＋ feature（外部アプリ起動・声でメモ・ガイダンス試験）
+**調査の結論**：別のアプリを起動しても通話音声は使えるようにならない。制限は音声の経路にかかっており、起動元が誰かは関係しない（C-33〜C-35・出典と確認日は `docs/review_findings.md` §J）。
+**変更**：
+- `external/ExternalApps.kt`（新規）：開けるアプリの一覧（`<queries>` の MAIN/LAUNCHER 経由）・名前順（日本語の Collator）・絞り込み・起動・存在確認。
+- `AndroidManifest.xml`：`<queries>`（MAIN/LAUNCHER・RecognitionService・RECOGNIZE_SPEECH）。`QUERY_ALL_PACKAGES` は使わない。
+- `settings/SettingsRepository.kt`：`externalAppPackage`・`externalAppLabel`・`guidanceText`。
+- `effects/CallAnnouncer.kt`：`speakAloud()`（メディアの音で読み上げ・D-050）。`say()` は毎回 USAGE_ASSISTANCE_SONIFICATION を指定し直す（切り替わりの取りこぼし防止）。
+- `effects/CallerOverlay.kt`：小窓に「▶ {アプリ名} を開く」。
+- `ui/AutoDialScreen.kt`：`InCallTools`（アプリを開く／ガイダンスを読み上げる）、`VoiceMemoButton`（通話後のメモを声で・`RecognizerIntent`）。
+- `ui/ManageScreen.kt`：`ExternalAppSection`（アプリ選択ダイアログ・検索つき）、`GuidanceSection`（文の保存・いま読み上げて試す）。
+- テスト：`ExternalAppsTest`（4 件・新規）。
+
+**テスト**：単体 267 件 PASS（45 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：アプリ一覧が端末ごとにどこまで出るか（`[要検証]`）、ガイダンスが相手に聞こえるか（`[要検証]`・C-37）。
 
 ## 2026-12-11 / ブランチ feature/auto-dial-card-fields（v0.9.18・D-047）
 

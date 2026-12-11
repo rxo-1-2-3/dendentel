@@ -18,6 +18,7 @@ import android.widget.TextView
 import com.dendentel.app.MainActivity
 import com.dendentel.app.automation.AutoDialController
 import com.dendentel.app.data.CallResult
+import com.dendentel.app.external.ExternalApps
 import com.dendentel.app.data.SheetStatus
 import com.dendentel.app.settings.SettingsRepository
 import com.dendentel.app.telephony.CallStateMonitor
@@ -153,6 +154,7 @@ class CallerOverlay(
                 if (info.email.isNotBlank()) addView(text("✉ " + info.email, 14f, color = sub))
                 if (info.note.isNotBlank()) addView(text(info.note, 13f, color = accent))
                 if (info.tags) addView(tagPicker(::dp, dark, main, sub, hint))
+                externalAppRow(::dp, main)?.let { addView(it) }
                 addView(text("タップでメモ／上下に動かせます", 11f, color = hint))
             }
             val lp = WindowManager.LayoutParams(
@@ -264,6 +266,25 @@ class CallerOverlay(
             },
         )
         return box
+    }
+
+    /**
+     * 選んだアプリをワンタップで開く行（D-048）。選んでいなければ出さない。
+     * `[事実]` 開いた先が通話音声を録れるようになるわけではない（`ExternalApps` のコメントに出典）。
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun externalAppRow(dp: (Int) -> Int, main: Int): View? {
+        val pkg = settings.current.externalAppPackage
+        if (pkg.isBlank() || !ExternalApps.available(context, pkg)) return null
+        val label = settings.current.externalAppLabel.ifBlank { pkg }
+        return TextView(context).apply {
+            text = "▶ $label を開く"
+            setTextColor(main)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(0, dp(6), 0, 0)
+            isClickable = true
+            setOnClickListener { ExternalApps.launch(context, pkg) }
+        }
     }
 
     fun hide() {
