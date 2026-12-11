@@ -259,6 +259,9 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
       <li><a href="#furigana">フリガナの予想</a></li>
       <li><a href="#incall-tags">通話中のタグ</a></li>
       <li><a href="#voice">読み上げと音</a></li>
+      <li><a href="#external-app">通話中に別のアプリを開く</a></li>
+      <li><a href="#voice-memo">声でメモを入れる</a></li>
+      <li><a href="#guidance">ガイダンス（試験）</a></li>
     </ul>
 
     <h3>リファレンス</h3>
@@ -281,7 +284,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
   <main>
     <div class="banner">
       <span aria-hidden="true">⚠</span>
-      <div>このアプリは開発中（v0.9.18・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
+      <div>このアプリは開発中（v0.9.19・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
     </div>
 
     <div class="crumbs">
@@ -289,7 +292,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
 
     <h1 id="top">すごい電話帳 リファレンスマニュアル</h1>
-    <p class="subtitle">dendentel · Android · v0.9.18（versionCode 56）· 2026-12-11 時点</p>
+    <p class="subtitle">dendentel · Android · v0.9.19（versionCode 57）· 2026-12-11 時点</p>
     <div class="meta-row">
       <p class="kv">対象：リポジトリ <code>rxo-1-2-3/dendentel</code>（既定ブランチ <code>TEL</code>）</p>
       <button class="btn">フィードバックを送信</button>
@@ -605,7 +608,27 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
       </tbody>
     </table>
     <aside class="caution">
-      <p><strong>未対応:</strong> ボイスチェンジャー、通話中の自動ガイダンス再生、通話音声の自動認識（「現在使われておりません」等の判別）は、通常のアプリでは実現できません。通話音声の取得（<code>VOICE_CALL</code> / <code>REMOTE_SUBMIX</code>）には <code>CAPTURE_AUDIO_OUTPUT</code> が必要で、これはシステム（プリインストール）アプリ専用です。通話に音声を流し込む公開 API もありません。<span class="tag fact">事実</span> 出典：developer.android.com（確認日 2026-12-09）。</p>
+      <p><strong>未対応:</strong> ボイスチェンジャー、通話音声の録音・自動認識（「現在使われておりません」等の判別）は、通常のアプリでは実現できません。通話音声の取得（<code>VOICE_CALL</code> / <code>REMOTE_SUBMIX</code>）には <code>CAPTURE_AUDIO_OUTPUT</code> が必要で、これはシステム（プリインストール）アプリ専用です。通話に音声を流し込む公開 API もありません。<span class="tag fact">事実</span> 出典：developer.android.com（確認日 2026-12-09）。</p>
+      <p><strong>別のアプリを起動しても同じです。</strong><span class="tag fact">事実</span> Android 10 以降、マイク入力は優先順位で 1 つのアプリに渡され、プリインストールで役割を持つアプリ（privileged）が優先されます。普通のアプリは通話中に無音を受け取ります。起動した元がこのアプリでも結果は変わりません。ユーザー補助を使う抜け道も 2022-05-11 の Google Play ポリシーで禁止されています（確認日 2026-12-12）。実際に録音できるのは、端末メーカーの電話アプリが対応している場合か root 済み端末です。</p>
+    </aside>
+
+    <h3 id="external-app">通話中に別のアプリを開く</h3>
+    <p>設定 →「通話中に開くアプリ」で 1 つ選ぶと、通話中の小窓と「自動発信」の画面にボタンが出ます。通話は切れません。手で切り替える手間を省くためのショートカットです。</p>
+    <aside class="note">
+      <p><strong>注:</strong> ここから開いても、そのアプリが通話の音声を録れるようになるわけではありません（上の「未対応」を参照）。アプリの一覧は端末によって出ないものがあります。</p>
+    </aside>
+
+    <h3 id="voice-memo">声でメモを入れる</h3>
+    <p>通話が終わったあとの結果入力に「声でメモを入れる」があります。要点を話すと文字になり、メモ欄に入ります。</p>
+    <ul class="body">
+      <li>通話中の音声は取れませんが、<strong>通話が終わったあと</strong>なら端末の音声入力がそのまま使えます。</li>
+      <li>端末の音声入力に任せるので、このアプリはマイクの権限を取りません。音声入力アプリが無い端末では使えません。</li>
+    </ul>
+
+    <h3 id="guidance">ガイダンスの読み上げ（試験）</h3>
+    <p>設定 →「ガイダンスの読み上げ（試験）」で文を決めると、通話中のボタンでスピーカーから読み上げます。スピーカー通話にしていれば、マイクが拾った分が相手に届く可能性があります。</p>
+    <aside class="caution">
+      <p><strong>相手に聞こえるかは端末次第です。</strong><span class="tag todo">要検証</span> 通話の音声に直接音を流し込む方法は Android にありません。通話のエコーキャンセルは「自分のスピーカーから出た音をマイクから消す」仕組みなので、消される端末があり得ます。設定の「いま読み上げて試す」で確かめてください。自動では鳴りません（押したときだけ）。</p>
     </aside>
 
     <h2 id="reference">リファレンス</h2>
@@ -651,6 +674,8 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
         <tr><td><code>guessFurigana</code></td><td><code>false</code></td><td>氏名からフリガナを予想して表示する。</td></tr>
         <tr><td><code>submitTagOnHangUp</code></td><td><code>true</code></td><td>通話中に選んだタグで、切ったらそのまま記録して次に進む。</td></tr>
         <tr><td><code>autoDialFields</code></td><td>空（＝初期の並び）</td><td>自動発信の「現在の相手」に出す項目と順番。<code>-</code> は名前と電話番号だけ。</td></tr>
+        <tr><td><code>externalAppPackage</code> / <code>externalAppLabel</code></td><td>空</td><td>通話中にワンタップで開くアプリ。</td></tr>
+        <tr><td><code>guidanceText</code></td><td>空</td><td>スピーカーから読み上げるガイダンスの文（試験）。</td></tr>
         <tr><td><code>sortByName</code></td><td><code>false</code></td><td>連絡先を名前順に並べる。</td></tr>
         <tr><td><code>themeMode</code></td><td><code>SYSTEM</code></td><td>端末に合わせる／ライト／ダーク。</td></tr>
         <tr><td><code>lineId</code></td><td><code>null</code></td><td>発信に使う回線（<code>null</code> は端末の既定）。</td></tr>
@@ -703,7 +728,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
         <tr><td>外部 API・AI 専用 MCP（F20）</td><td>認証・権限分離・承認・監査の基盤が未構築</td><td>—</td></tr>
         <tr><td>相手の端末（Android / iPhone）推定（F12）</td><td>番号から機種・OS を調べる公開 API がない</td><td>断定せず「不明」とする</td></tr>
         <tr><td>本人番号の認証（F13 の一部）</td><td>SMS 認証では番号通知の権限は得られない</td><td>回線は端末の SIM のみ</td></tr>
-        <tr><td>ボイスチェンジャー・ガイダンス再生・通話音声の認識</td><td>通話音声の取得・注入は通常のアプリでは不可</td><td><a href="#voice">読み上げと音</a>（自分の端末だけ）</td></tr>
+        <tr><td>ボイスチェンジャー・通話音声の録音と認識</td><td>通話音声の取得・注入は通常のアプリでは不可。別のアプリを起動しても同じ</td><td><a href="#external-app">別のアプリを開く</a>（端末が対応していれば）／<a href="#voice-memo">声でメモ</a>／<a href="#guidance">ガイダンス（試験）</a></td></tr>
       </tbody>
     </table>
 
@@ -741,7 +766,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
 
     <h2 id="sources">出典と表記</h2>
     <ul class="body">
-      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.18 / versionCode 56）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
+      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.19 / versionCode 57）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
       <li>番号帯マスターの出典：総務省「電気通信番号指定状況」（CC BY／総務省・e-Gov データポータル）。</li>
       <li>フリガナ辞書の出典：mecab-ipadic の人名データ。ライセンス表示はアプリ内に同梱しています。</li>
       <li>通話音声に関する制約の出典：developer.android.com（確認日 2026-12-09）。</li>
@@ -799,7 +824,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
     <div class="license">
       <p>番号帯データは総務省「電気通信番号指定状況」（CC BY）を加工して作成しています。フリガナ辞書は mecab-ipadic の人名データを使用し、ライセンス表示をアプリに同梱しています。</p>
-      <p>最終更新日 2026-12-10（JST）。対象バージョン v0.9.18（versionCode 56）。</p>
+      <p>最終更新日 2026-12-10（JST）。対象バージョン v0.9.19（versionCode 57）。</p>
     </div>
   </div>
   <div class="utility">

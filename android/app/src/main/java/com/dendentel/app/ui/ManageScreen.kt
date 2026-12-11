@@ -52,6 +52,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
+import com.dendentel.app.external.ExternalApps
+import androidx.compose.foundation.layout.heightIn
 import com.dendentel.app.automation.CallCardFields
 import com.dendentel.app.data.GroupEntity
 import com.dendentel.app.data.TemplateEntity
@@ -414,6 +416,10 @@ private fun SettingsSection(container: AppContainer) {
 
     AutoDialFieldsSection(container)
 
+    ExternalAppSection(container)
+
+    GuidanceSection(container)
+
     // 通話中に選んだタグの扱い（D-046・2026-12-11 ユーザー要望）
     SectionTitle("通話中のタグ")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -563,5 +569,121 @@ private fun AutoDialFieldsSection(container: AppContainer) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { save(CallCardFields.DEFAULT) }, modifier = Modifier.testTag("fields_reset")) { Text("初期の並びに戻す") }
         TextButton(onClick = { save(emptyList()) }, modifier = Modifier.testTag("fields_clear")) { Text("全部外す") }
+    }
+}
+
+/**
+ * 通話中にワンタップで開くアプリを選ぶ（D-048・2026-12-11 ユーザー要望
+ * 「バックグラウンドで違うアプリを起動させて使えるようにする」）。
+ *
+ * `[事実]` ここから開いたアプリが通話音声を取れるようになるわけではない（`ExternalApps` のコメントに出典）。
+ * 画面にもそう書いて、誤解したまま使われないようにする。
+ */
+@Composable
+private fun ExternalAppSection(container: AppContainer) {
+    val context = LocalContext.current
+    val settings = container.settings.state.collectAsState().value
+    var show by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val apps = remember(show) { if (show) ExternalApps.installed(context) else emptyList() }
+
+    SectionTitle("通話中に開くアプリ")
+    Text(
+        if (settings.externalAppPackage.isBlank()) "選んでいません" else "いま選んでいるアプリ：${settings.externalAppLabel}",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.testTag("external_app_current"),
+    )
+    Text(
+        "選んだアプリを、通話中の小窓と「自動発信」の画面からワンタップで開けます。手で切り替える手間を省くためのものです。\n" +
+            "注意：ここから開いても、そのアプリが通話の音声を録れるようになるわけではありません。" +
+            "Android 10 以降、通話の音声はプリインストールの電話アプリなど限られたアプリにしか渡されず、" +
+            "起動した元がこのアプリでも同じです。録音できるかは端末メーカーの電話アプリが対応しているかどうかで決まります。",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { show = true; query = "" }, modifier = Modifier.testTag("external_app_pick")) { Text("アプリを選ぶ") }
+        if (settings.externalAppPackage.isNotBlank()) {
+            TextButton(
+                onClick = { container.settings.update { it.copy(externalAppPackage = "", externalAppLabel = "") } },
+                modifier = Modifier.testTag("external_app_clear"),
+            ) { Text("やめる") }
+        }
+    }
+    if (show) {
+        AlertDialog(
+            onDismissRequest = { show = false },
+            title = { Text("通話中に開くアプリ") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("アプリ名で探す") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("external_app_search"),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val list = ExternalApps.filter(apps, query)
+                    if (list.isEmpty()) {
+                        Text("見つかりません。端末によっては一覧に出ないアプリがあります。", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        list.take(200).forEach { app ->
+                            TextButton(
+                                onClick = {
+                                    container.settings.update {
+                                        it.copy(externalAppPackage = app.packageName, externalAppLabel = app.label)
+                                    }
+                                    show = false
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("external_app_${app.packageName}"),
+                            ) { Text(app.label, modifier = Modifier.fillMaxWidth()) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { show = false }) { Text("閉じる") } },
+        )
+    }
+}
+
+/**
+ * スピーカー越しのガイダンス（D-050・試験・2026-12-11 ユーザー要望）。
+ *
+ * `[事実]` 通話の音声に音を流し込む公開 API は無い（C-24）。これは端末のスピーカーから鳴らすだけで、
+ * スピーカー通話ならマイクが拾った分が相手に届く可能性がある、という仕組み。
+ * `[要検証]` 相手に聞こえるかは端末次第（通話のエコーキャンセルで消されることが十分あり得る）。
+ * そのため「試す」ボタンを置いて、実機で相手に確かめてもらう。
+ */
+@Composable
+private fun GuidanceSection(container: AppContainer) {
+    val settings = container.settings.state.collectAsState().value
+    var text by remember(settings.guidanceText) { mutableStateOf(settings.guidanceText) }
+
+    SectionTitle("ガイダンスの読み上げ（試験）")
+    Text(
+        "通話中に、決めた文をスピーカーから読み上げます。スピーカー通話にしていれば、マイクが拾った分が相手に届く可能性があります。\n" +
+            "ただし、通話の音声に直接音を流し込む方法は Android にありません。" +
+            "通話のエコーキャンセルは「自分のスピーカーから出た音をマイクから消す」仕組みなので、" +
+            "相手に聞こえない端末もあります。まず自分でかけて、相手に聞こえるか確かめてください。" +
+            "自動では鳴らしません（押したときだけ）。",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it.take(200) },
+        label = { Text("ガイダンスの文（200 文字まで）") },
+        modifier = Modifier.fillMaxWidth().testTag("guidance_text"),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(
+            onClick = { container.settings.update { it.copy(guidanceText = text.trim()) } },
+            modifier = Modifier.testTag("guidance_save"),
+        ) { Text("保存") }
+        OutlinedButton(
+            onClick = { container.announcer.speakAloud(text.trim()) },
+            enabled = text.isNotBlank(),
+            modifier = Modifier.testTag("guidance_try"),
+        ) { Text("いま読み上げて試す") }
     }
 }
