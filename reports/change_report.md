@@ -1,8 +1,27 @@
 # change_report — 変更レポート
 
-更新：2026-12-10。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
+更新：2026-12-11。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
 
 ---
+
+## 2026-12-11 / ブランチ feature/furigana-candidates（v0.9.16・D-043／D-044）
+
+**種別**：feature（フリガナの候補を全部・割合つきで出す）＋ fix（一覧のスクロール位置）
+**変更**：
+- `tools/build_name_readings.py`：同じ表記の読みを**全部**、IPADIC の単語コストつきで書き出す（4 列目にコスト）。
+- `assets/name_readings.tsv`：作り直し（姓 12,133 表記＝13,021 読み／名 17,876 表記＝18,980 読み・約 830KB・32,009 行）。`ipadic_license.txt` は変更なし。
+- `furigana/NameReadings.kt`：読みを `List<Reading>`（表記→読みとコスト）で持つ。`candidates(name, limit)` を追加（可能性が高い順・最大 5 件）。
+  姓／名の片方が自分の表に無いときはもう一方の表 → 1 文字ずつ、の順に探す（`readingsOf`）。全体が辞書にある表記はその読みだけ返す（切り方の候補を混ぜない）。
+  `Candidate.missing`（NONE／FAMILY／GIVEN）で、どちら側が辞書に無かったかを持つ。
+- `furigana/NameReadings.kt`（`Furigana`）：`ranked()` を追加。`exp(-(cost-最小cost)/LAMBDA)`（LAMBDA=2000）で重みにし、合計 100% になるよう配分（端数は大きい順）。
+  `Display` に `percent`・`missing` を追加。候補 1 件のときは割合を出さない。
+- `ui/ContactsScreen.kt`：`FuriganaCandidates` を追加（1. 2. 3. ＋ % ＋「入れる」／「これにする」）。編集中だけでなく、本人のフリガナが無く候補が 2 件以上あるときは詳細画面にもそのまま出す。
+  一覧の `LazyListState` を `ContactsScreen` の先頭に移し、`LazyColumn` に渡した（戻ったときに位置が残る）。
+- `ui/FuriganaSection.kt`・`furigana/NameDict.kt`：説明文と辞書の情報表示を更新（読みの通り数）。
+- `NameReadingsTest`：11 件追加（候補の順位・割合の合計 100・候補 1 件は割合なし・両方にフリガナ・もう一方の表を見る・実辞書での確認・辞書に無い側の表示）。テスト用辞書にコストと複数読みを追加。
+
+**テスト**：単体 246 件 PASS（42 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：割合の計算式と定数 2000（`[推測]`・C-29）、候補 5 件まで、画面の文言。第 2 辞書の追加は **AP-19**（ユーザー判断待ち）。
 
 ## 2026-12-10 / ブランチ change/header-only-columns（v0.9.14・D-042）
 

@@ -13,7 +13,9 @@
 #
 # 注意（AGENTS.md §3）：
 # - 辞書に書かれている読みをそのまま写すだけで、読みを創作しない。
-# - 同じ表記に複数の読みがある場合は、辞書のコスト（小さいほど一般的）が最小のものを 1 つだけ採用する。
+# - 同じ表記に複数の読みがある場合は、**辞書にある読みをすべて**コストとともに書き出す（D-043）。
+#   コストは IPADIC の単語コスト（小さいほど一般的）をそのまま写す。アプリ側はこのコストから
+#   候補の順位と「目安」の割合を出す。割合は確率ではなく `[推測]` の目安で、画面にもそう出す。
 #   これは「予想」であり正解ではない。アプリ側でも必ず「予想」と明示する。
 
 import csv
@@ -30,9 +32,9 @@ KATAKANA = re.compile(r"^[ァ-ヶー]+$")
 
 
 def read_entries(path: Path):
-    """IPADIC の人名辞書を読む。戻り値：(姓, 名, 1 文字の姓, 1 文字の名)。値は (読み, コスト)。"""
-    family: dict[str, tuple[str, int]] = {}
-    given: dict[str, tuple[str, int]] = {}
+    """IPADIC の人名辞書を読む。戻り値：(姓, 名)。値は {読み: 最小コスト}。"""
+    family: dict[str, dict[str, int]] = {}
+    given: dict[str, dict[str, int]] = {}
     with path.open(encoding="euc_jp", errors="replace", newline="") as f:
         for row in csv.reader(f):
             if len(row) < 12:
@@ -47,10 +49,18 @@ def read_entries(path: Path):
             table = family if kind == "姓" else given if kind == "名" else None
             if table is None:
                 continue
-            cur = table.get(surface)
-            if cur is None or c < cur[1]:
-                table[surface] = (reading, c)
+            cur = table.setdefault(surface, {})
+            if reading not in cur or c < cur[reading]:
+                cur[reading] = c
     return family, given
+
+
+def rows(table: dict[str, dict[str, int]]) -> int:
+    return sum(len(v) for v in table.values())
+
+
+def multi(table: dict[str, dict[str, int]]) -> int:
+    return sum(1 for v in table.values() if len(v) > 1)
 
 
 def main() -> None:
@@ -75,16 +85,18 @@ def main() -> None:
         "# copyright\tCopyright 2000-2003 Nara Institute of Science and Technology. All Rights Reserved.",
         f"# license\t{OUT_LICENSE}（使用・複製・再配布は可。著作権表示と NO WARRANTY の添付が条件）",
         f"# counts\t姓 {len(family)}・名 {len(given)}（1 文字：姓 {len(one_family)}・名 {len(one_given)}）",
-        "# format\ts=姓 / g=名 のあとに 表記 と 読み（カタカナ）",
+        "# format\ts=姓 / g=名 のあとに 表記・読み（カタカナ）・コスト（IPADIC の単語コスト／小さいほど一般的）",
+        f"# readings\t姓 {rows(family)}・名 {rows(given)}（同じ表記に複数の読み：姓 {multi(family)}・名 {multi(given)}）",
     ]
-    for surface, (reading, _) in sorted(family.items()):
-        lines.append(f"s\t{surface}\t{reading}")
-    for surface, (reading, _) in sorted(given.items()):
-        lines.append(f"g\t{surface}\t{reading}")
+    for kind, table in (("s", family), ("g", given)):
+        for surface, readings in sorted(table.items()):
+            for reading, cost in sorted(readings.items(), key=lambda kv: (kv[1], kv[0])):
+                lines.append(f"{kind}\t{surface}\t{reading}\t{cost}")
 
     (out_dir / OUT_TSV).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(
-        f"→ {out_dir / OUT_TSV}（姓 {len(family)} / 名 {len(given)}、1 文字：姓 {len(one_family)} / 名 {len(one_given)}）",
+        f"→ {out_dir / OUT_TSV}（姓 {len(family)} / 名 {len(given)}、読み 姓 {rows(family)} / 名 {rows(given)}、"
+        f"1 文字：姓 {len(one_family)} / 名 {len(one_given)}）",
         file=sys.stderr,
     )
     print(f"→ {out_dir / OUT_LICENSE}", file=sys.stderr)

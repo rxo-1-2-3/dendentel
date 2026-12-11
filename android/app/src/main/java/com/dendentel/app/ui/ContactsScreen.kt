@@ -70,6 +70,9 @@ fun ContactsScreen(container: AppContainer) {
     var selectedId by remember { mutableStateOf<Long?>(null) }
     var showImport by remember { mutableStateOf(false) }
     var showReview by remember { mutableStateOf(false) }
+    // 一覧のスクロール位置。詳細を開くと一覧の表示をやめるので、位置はここで持っておく。
+    // こうしないと、戻ったときに一番上に跳ねる（2026-12-11 ユーザー報告 D-044）。
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
 
     if (!granted) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -173,7 +176,7 @@ fun ContactsScreen(container: AppContainer) {
                 )
                 val unknownCount = remember(st.contacts, metaMap) { com.dendentel.app.consent.ConsentReview.unknownCount(st.contacts, metaMap) }
                 // 絞り込み・ボタンは一覧と一緒にスクロールする（グループが多いと一覧が見えなくなり動かせなかった・2026-12-02 実機報告）
-                LazyColumn(Modifier.fillMaxSize().testTag("contact_list")) {
+                LazyColumn(Modifier.fillMaxSize().testTag("contact_list"), state = listState) {
                     item(key = "controls") {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
@@ -293,12 +296,17 @@ private fun ContactDetail(
         Text(contact.displayName, style = MaterialTheme.typography.headlineSmall)
         // フリガナ（D-036／D-037）。優先順位：人が直したもの ＞ 取り込んだ・端末のフリガナ ＞ 辞書の予想。
         // 直したフリガナはこのアプリの中だけに持ち、端末の電話帳は書き換えない。
+        val dict = if (settings.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null
         val shown = com.dendentel.app.furigana.Furigana.of(
             contact.displayName,
             meta.furigana,
             contact.furigana,
-            if (settings.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
+            dict,
         )
+        // 予想の候補（可能性が高い順・割合は目安／D-043）
+        val candidates = remember(contact.displayName, dict) {
+            com.dendentel.app.furigana.Furigana.ranked(contact.displayName, dict)
+        }
         if (editingFurigana) {
             OutlinedTextField(
                 value = furiganaInput,
@@ -307,14 +315,12 @@ private fun ContactDetail(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("furigana_input"),
             )
+            FuriganaCandidates(candidates, actionLabel = "入れる") { furiganaInput = it }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(onClick = {
                     save(meta.copy(furigana = furiganaInput.trim()))
                     editingFurigana = false
                 }, modifier = Modifier.testTag("furigana_save")) { Text("保存") }
-                shown?.takeIf { it.guessed }?.let { g ->
-                    TextButton(onClick = { furiganaInput = g.text }) { Text("予想を入れる") }
-                }
                 if (meta.furigana.isNotBlank()) {
                     TextButton(onClick = {
                         save(meta.copy(furigana = ""))
@@ -337,6 +343,10 @@ private fun ContactDetail(
                     furiganaInput = meta.furigana.ifBlank { shown?.text.orEmpty() }
                     editingFurigana = true
                 }, modifier = Modifier.testTag("furigana_edit")) { Text("直す") }
+            }
+            // 本人のフリガナが無く、予想が 2 つ以上あるときは、その場で選べるように全部出す（D-043）
+            if (meta.furigana.isBlank() && candidates.size > 1) {
+                FuriganaCandidates(candidates, actionLabel = "これにする") { save(meta.copy(furigana = it)) }
             }
         }
         val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
@@ -536,6 +546,49 @@ private fun ContactDetail(
             onDone = { msg -> smsTarget = null; if (msg != null) info = msg },
             requestPermission = { request(arrayOf(Manifest.permission.SEND_SMS)) },
         )
+    }
+}
+
+/**
+ * フリガナの予想の候補を、可能性が高い順に出す（2026-12-11 ユーザー要望 D-043）。
+ * 横の割合は `[推測]` 辞書のコストから出した**目安**で、確率ではない。
+ */
+@Composable
+private fun FuriganaCandidates(
+    candidates: List<com.dendentel.app.furigana.Furigana.Ranked>,
+    actionLabel: String,
+    onPick: (String) -> Unit,
+) {
+    if (candidates.isEmpty()) return
+    Spacer(Modifier.height(4.dp))
+    Text(
+        "フリガナの予想（可能性が高い順・割合は目安です）",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("furigana_cand_title"),
+    )
+    candidates.forEachIndexed { i, c ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().testTag("furigana_cand_$i"),
+        ) {
+            Text("${i + 1}.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(22.dp))
+            Text(
+                c.text + c.note,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${c.percent}%",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(46.dp),
+            )
+            TextButton(
+                onClick = { onPick(c.text) },
+                modifier = Modifier.testTag("furigana_cand_use_$i"),
+            ) { Text(actionLabel) }
+        }
     }
 }
 

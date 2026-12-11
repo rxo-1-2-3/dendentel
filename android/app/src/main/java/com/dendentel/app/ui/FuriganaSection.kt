@@ -49,7 +49,9 @@ fun FuriganaSection(container: AppContainer) {
     Text(
         "フリガナが入っていない連絡先に、氏名から予想したフリガナを表示します（「（予想）」と付きます）。" +
             "読み方が分かれる名前は外れることがあります。予想した読みは保存せず、並べ替えにも使いません。" +
-            "取り込んだフリガナ列や端末の電話帳のフリガナがあるときは、そのまま表示します。",
+            "取り込んだフリガナ列や端末の電話帳のフリガナがあるときは、そのまま表示します。" +
+            "読み方が複数ある名前は、連絡先詳細に候補を可能性が高い順に出します。" +
+            "横の割合は辞書のコストから計算した目安で、確率ではありません。",
         style = MaterialTheme.typography.bodySmall,
     )
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
