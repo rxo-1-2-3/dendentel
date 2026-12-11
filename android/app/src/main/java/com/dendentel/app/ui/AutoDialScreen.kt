@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
 import com.dendentel.app.automation.AutoDialController
+import com.dendentel.app.automation.CallCardFields
 import com.dendentel.app.automation.AutomationPolicy
 import com.dendentel.app.data.CallMethod
 import com.dendentel.app.data.CallResult
@@ -504,51 +505,10 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text("現在の相手", style = MaterialTheme.typography.labelMedium)
+                // 名前と電話番号はいつも出す。その下に出す項目と順番は設定で変えられる（D-047）
                 Text(s.current?.name ?: "-", style = MaterialTheme.typography.headlineSmall)
                 Text(s.current?.number ?: "", style = MaterialTheme.typography.titleMedium)
-                // 顧客ID（電話番号ごと・D-030）
-                val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
-                s.current?.number?.let { com.dendentel.app.customers.CustomerIds.label(customerMap, listOf(it)) }?.let {
-                    Text("顧客ID：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_customer_id"))
-                }
-                s.current?.email?.takeIf { it.isNotBlank() }?.let {
-                    Text("メール：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_email"))
-                }
-                // フリガナ（D-036／D-037）。人が直したものがあればそれを出し、無ければ設定がオンのときだけ予想。
-                run {
-                    val corrected = metas.firstOrNull { it.contactId == s.current?.contactId }?.furigana.orEmpty()
-                    s.current?.name?.let { n ->
-                        com.dendentel.app.furigana.Furigana.of(
-                            n,
-                            corrected,
-                            "",
-                            if (container.settings.current.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
-                        )
-                    }?.let { f ->
-                        Text(
-                            f.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("current_furigana"),
-                        )
-                    }
-                }
-                // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。契約中の事業者ではない。
-                s.current?.number?.let {
-                    com.dendentel.app.screening.NumberScreener
-                        .screen(it, com.dendentel.app.screening.NumberBands.current()).summary(withArea = true)
-                }
-                    ?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("current_screening"))
-                    }
-                s.current?.company?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                // 取り込んだシートの項目（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など・D-024）
-                s.current?.info?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("current_info"))
-                }
-                Spacer(Modifier.height(6.dp))
-                Text("次の相手：${s.next?.name ?: "なし"}", style = MaterialTheme.typography.bodySmall)
-                Text("回線：${s.line?.label ?: "端末の既定"}", style = MaterialTheme.typography.bodySmall)
+                CurrentTargetFields(container, s, metas)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -676,6 +636,103 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
 
 /** 開始前の対象一覧に最初に出す件数（残りは「全件を見る」で選ぶ）。 */
 private const val PREVIEW_ROWS = 30
+
+/**
+ * 「現在の相手」の欄に出す項目（D-047・2026-12-11 ユーザー要望「連絡する人の情報をカスタマイズできる機能」）。
+ * 名前と電話番号は呼び出し側でいつも出す。ここは設定で選んだ項目を、選んだ順に出す。
+ * 値が空の項目は行を作らない（空の「メール：」だけが並ぶのを避ける）。
+ */
+@Composable
+private fun CurrentTargetFields(
+    container: AppContainer,
+    s: AutoDialController.Session,
+    metas: List<com.dendentel.app.data.ContactMeta>,
+) {
+    val fields = CallCardFields.parse(container.settings.state.collectAsState().value.autoDialFields)
+    if (fields.isEmpty()) return
+    val t = s.current
+    val meta = remember(metas, t?.contactId) { metas.firstOrNull { it.contactId == t?.contactId } }
+
+    // 使う項目だけ読む（10 万件でも無駄な購読をしない）
+    val customerMap by if (CallCardFields.Field.CUSTOMER_ID in fields) {
+        remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
+    } else remember { mutableStateOf(emptyMap<String, Int>()) }
+    val groupNames: Map<Long, String>
+    val memberOf: Map<Long, List<String>>
+    if (CallCardFields.Field.GROUP in fields) {
+        val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
+        val members by remember { container.db.groups().observeMembers() }.collectAsState(initial = emptyList())
+        groupNames = remember(groups) { groups.associate { it.id to it.name } }
+        memberOf = remember(members, groupNames) {
+            members.groupBy({ it.contactId }, { groupNames[it.groupId] }).mapValues { (_, v) -> v.filterNotNull() }
+        }
+    } else {
+        groupNames = emptyMap()
+        memberOf = emptyMap()
+    }
+    val lastLabel: String? = if (CallCardFields.Field.LAST_CALL in fields && t != null) {
+        val latest by remember { container.db.calls().observeLatestResults() }.collectAsState(initial = emptyList())
+        val byNumber = remember(latest) { com.dendentel.app.automation.CallHistoryIndex.lastByNumber(latest) }
+        remember(byNumber, t.number) {
+            byNumber[com.dendentel.app.automation.CallHistoryIndex.key(t.number)]
+                ?.let { com.dendentel.app.automation.CallHistoryIndex.label(it, com.dendentel.app.stats.DayRange.JST) }
+        }
+    } else null
+
+    Spacer(Modifier.height(4.dp))
+    fields.forEach { f ->
+        val (text, tag, accent) = when (f) {
+            CallCardFields.Field.CUSTOMER_ID ->
+                t?.number?.let { com.dendentel.app.customers.CustomerIds.label(customerMap, listOf(it)) }
+                    ?.let { Triple("顧客ID：$it", "current_customer_id", false) }
+            CallCardFields.Field.EMAIL ->
+                t?.email?.takeIf { it.isNotBlank() }?.let { Triple("メール：$it", "current_email", false) }
+            CallCardFields.Field.FURIGANA -> t?.name?.let { n ->
+                com.dendentel.app.furigana.Furigana.of(
+                    n,
+                    meta?.furigana.orEmpty(),
+                    "",
+                    if (container.settings.current.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
+                )
+            }?.let { Triple(it.label, "current_furigana", false) }
+            // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。契約中の事業者ではない
+            CallCardFields.Field.SCREENING -> t?.number?.let {
+                com.dendentel.app.screening.NumberScreener
+                    .screen(it, com.dendentel.app.screening.NumberBands.current()).summary(withArea = true)
+            }?.takeIf { it.isNotBlank() }?.let { Triple(it, "current_screening", false) }
+            CallCardFields.Field.COMPANY ->
+                t?.company?.takeIf { it.isNotBlank() }?.let { Triple(it, "current_company", false) }
+            // 取り込んだシートの項目（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など・D-024）
+            CallCardFields.Field.INFO ->
+                t?.info?.takeIf { it.isNotBlank() }?.let { Triple(it, "current_info", true) }
+            CallCardFields.Field.MEMO -> meta?.memo?.takeIf { it.isNotBlank() }
+                ?.let { Triple("メモ：" + it.lineSequence().first().take(60), "current_memo", false) }
+            CallCardFields.Field.TAGS ->
+                meta?.tags?.takeIf { it.isNotBlank() }?.let { Triple("タグ：$it", "current_tags", false) }
+            CallCardFields.Field.CONSENT ->
+                Triple(
+                    "連絡許可：" + when (meta?.consent) {
+                        com.dendentel.app.data.Consent.ALLOWED -> "あり"
+                        com.dendentel.app.data.Consent.DENIED -> "拒否"
+                        else -> "未確認"
+                    },
+                    "current_consent",
+                    false,
+                )
+            CallCardFields.Field.GROUP -> t?.contactId?.let { memberOf[it] }?.takeIf { it.isNotEmpty() }
+                ?.let { Triple("グループ：" + it.joinToString("・"), "current_group", false) }
+            CallCardFields.Field.LAST_CALL -> lastLabel?.let { Triple("前回：$it", "current_last_call", false) }
+            CallCardFields.Field.NEXT -> Triple("次の相手：${s.next?.name ?: "なし"}", "current_next", false)
+            CallCardFields.Field.LINE -> Triple("回線：${s.line?.label ?: "端末の既定"}", "current_line", false)
+        } ?: return@forEach
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag(tag),
+        )
+    }
+}
 
 /**
  * 通話中に結果タグをラジオのように選ぶ（D-046・2026-12-11 ユーザー要望「入力不要の効率化」）。

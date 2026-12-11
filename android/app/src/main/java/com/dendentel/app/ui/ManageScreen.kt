@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
+import com.dendentel.app.automation.CallCardFields
 import com.dendentel.app.data.GroupEntity
 import com.dendentel.app.data.TemplateEntity
 import com.dendentel.app.data.MailTemplate
@@ -411,6 +412,8 @@ private fun SettingsSection(container: AppContainer) {
         style = MaterialTheme.typography.bodySmall,
     )
 
+    AutoDialFieldsSection(container)
+
     // 通話中に選んだタグの扱い（D-046・2026-12-11 ユーザー要望）
     SectionTitle("通話中のタグ")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -494,5 +497,71 @@ private fun AuditSection(container: AppContainer) {
     if (events.isEmpty()) Text("記録はまだありません。")
     events.forEach { e ->
         Text("${Instant.ofEpochMilli(e.at).atZone(com.dendentel.app.stats.DayRange.JST).format(f)}  ${e.action}  ${e.detail}", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * 自動発信の画面に出す相手の情報を選ぶ（D-047・2026-12-11 ユーザー要望
+ * 「自動発信の時の画面で連絡する人の情報をカスタマイズできる機能」）。
+ * 名前と電話番号はいつも出す（誰にかけているか分からなくなるのを防ぐため外せない）。
+ */
+@Composable
+private fun AutoDialFieldsSection(container: AppContainer) {
+    val spec = container.settings.state.collectAsState().value.autoDialFields
+    val shown = CallCardFields.parse(spec)
+    val rest = CallCardFields.unused(shown)
+    fun save(list: List<CallCardFields.Field>) {
+        container.settings.update { it.copy(autoDialFields = CallCardFields.spec(list)) }
+    }
+
+    SectionTitle("自動発信の画面に出す情報")
+    Text(
+        "「現在の相手」の欄に出す項目と並び順を選べます。名前と電話番号はいつも出ます。" +
+            "値が空の項目は、その人のときだけ行を出しません。",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (shown.isEmpty()) {
+        Text("いまは名前と電話番号だけです。", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("fields_none"))
+    }
+    shown.forEachIndexed { i, f ->
+        Card(Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("field_row_${f.key}")) {
+            Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${i + 1}. ${f.label}", style = MaterialTheme.typography.bodyMedium)
+                    Text(f.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(
+                    onClick = { save(CallCardFields.move(shown, f, up = true)) },
+                    enabled = i > 0,
+                    modifier = Modifier.testTag("field_up_${f.key}"),
+                ) { Text("▲") }
+                TextButton(
+                    onClick = { save(CallCardFields.move(shown, f, up = false)) },
+                    enabled = i < shown.size - 1,
+                    modifier = Modifier.testTag("field_down_${f.key}"),
+                ) { Text("▼") }
+                TextButton(
+                    onClick = { save(CallCardFields.toggle(shown, f)) },
+                    modifier = Modifier.testTag("field_off_${f.key}"),
+                ) { Text("外す") }
+            }
+        }
+    }
+    if (rest.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        Text("出していない項目（押すと一番下に足します）", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            rest.forEach { f ->
+                OutlinedButton(
+                    onClick = { save(CallCardFields.toggle(shown, f)) },
+                    modifier = Modifier.testTag("field_add_${f.key}"),
+                ) { Text("＋ ${f.label}") }
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { save(CallCardFields.DEFAULT) }, modifier = Modifier.testTag("fields_reset")) { Text("初期の並びに戻す") }
+        TextButton(onClick = { save(emptyList()) }, modifier = Modifier.testTag("fields_clear")) { Text("全部外す") }
     }
 }
