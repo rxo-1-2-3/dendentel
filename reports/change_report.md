@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-11 / ブランチ feature/incall-tags-kanjidic（v0.9.17・D-045／D-046）
+
+**種別**：feature（通話中のタグ選択）＋ feature（KANJIDIC2 の同梱）
+**変更**：
+- `tools/fetch_kanji_dict.sh`・`tools/build_kanji_readings.py`（新規）：KANJIDIC2 から漢字 1 文字の読みを生成。
+- `assets/kanji_readings.tsv`（新規・漢字 12,357・読み 33,577・約 760KB）、`assets/kanjidic2_license.txt`（新規・CC BY-SA 4.0 の本文と出典・版）。
+- `furigana/NameReadings.kt`：`kanji` 表を追加。`byChars` が文字ごとに ①渡した表 ②もう一方の表 ③漢字の表 の順に探し、組み合わせを `PER_CHAR=3`・`PER_NAME=5` で抑える。`parse` が `k` 行を読む。`kanjiCount`・`kanjiReadingCount` を追加。
+- `furigana/NameDict.kt`：2 つの assets を続けて 1 つの辞書にする。`info()` に漢字の件数、`license()` に 2 つ目の本文を追加。
+- `automation/OperationState.kt`：`Session.pendingResult` を追加。`pickResultDuringCall()`（ラジオ・再押しで解除）、`submitPendingResultIfAsked()`（通話終了時に設定がオンなら記録）。発信時に `pendingResult` をリセット。
+- `automation/TagPick.kt`（新規）：選び方の判定（Android 非依存・単体テスト対象）。
+- `data/Entities.kt`：`CallResult.SHORTLIST`（よく使う 8 個）。
+- `settings/SettingsRepository.kt`：`submitTagOnHangUp`（既定 true）＋保存・読み出し。
+- `effects/CallerOverlay.kt`：小窓にタグの列（`tagPicker`）。`Info.tags`・`tagsExpanded`・`lastInfo` を追加。`pendingResult` が変わったら描き直す。
+- `ui/AutoDialScreen.kt`：`InCallTagPicker` を追加（通話中）。結果入力は `pendingResult` を選んだ状態で開く。
+- `ui/ManageScreen.kt`：設定に「通話中に選んだタグで、切ったらそのまま記録する」。
+- `ui/FuriganaSection.kt`：2 つの辞書の説明とライセンス表示。
+- テスト：`TagPickTest`（5 件・新規）、`NameReadingsTest` に 4 件追加（KANJIDIC2 で読める・新しい名前の漢字・人名辞書が優先・ライセンス同梱）。
+
+**テスト**：単体 255 件 PASS（43 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：`submitTagOnHangUp` の初期オン（C-31）、`SHORTLIST` の中身（C-32）、KANJIDIC2 の読みの種別の優先順とコストの値（D-045・`[推測]`）。
+
 ## 2026-12-11 / ブランチ feature/furigana-candidates（v0.9.16・D-043／D-044）
 
 **種別**：feature（フリガナの候補を全部・割合つきで出す）＋ fix（一覧のスクロール位置）

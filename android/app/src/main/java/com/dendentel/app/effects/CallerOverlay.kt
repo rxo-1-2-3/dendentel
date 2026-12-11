@@ -17,6 +17,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.dendentel.app.MainActivity
 import com.dendentel.app.automation.AutoDialController
+import com.dendentel.app.data.CallResult
+import com.dendentel.app.data.SheetStatus
 import com.dendentel.app.settings.SettingsRepository
 import com.dendentel.app.telephony.CallStateMonitor
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +35,8 @@ import kotlinx.coroutines.launch
  * - v0.7.0：着信のときも、「着信の判定アプリ」に設定していれば小窓を出す（[IncomingCallScreening]）。
  * - 連絡先は端末の電話帳・Google には書き込まない。
  * - 小窓は上下にドラッグで動かせ、✕ で閉じられる。タップでこのアプリ（通話中メモ）を開く。
+ * - v0.9.17：自動発信の通話中は**結果タグをラジオのように選べる**（D-046）。押した時点では記録せず、
+ *   電話を切った時点で結果にする（設定で切り替え）。入力の手間を省くため。
  * 参考：[TYPE_APPLICATION_OVERLAY](https://developer.android.com/reference/android/view/WindowManager.LayoutParams#TYPE_APPLICATION_OVERLAY)、
  * [Settings.canDrawOverlays](https://developer.android.com/reference/android/provider/Settings#canDrawOverlays(android.content.Context))（確認日 2026-12-02）
  */
@@ -51,17 +55,28 @@ class CallerOverlay(
         /** 補足（着信時：前回の架電日時・結果・メモの 1 行目）。 */
         val note: String = "",
         val title: String = "すごい電話帳：通話中の相手",
+        /** 結果タグを選べるようにするか（自動発信の通話のときだけ・D-046）。 */
+        val tags: Boolean = false,
     )
 
     private var view: View? = null
     private var manualJob: Job? = null
 
+    /** タグの一覧を全部出しているか（小窓が高くなりすぎないよう、既定はよく使う分だけ）。 */
+    private var tagsExpanded = false
+
+    /** いま出している内容（タグの開閉で描き直すために持つ）。 */
+    private var lastInfo: Info? = null
+
     init {
         scope.launch {
-            autoDial.session.distinctUntilChangedBy { Triple(it?.id, it?.phase, it?.currentEventId) }.collect { s ->
+            // 通話中に選んだタグ（D-046）が変わったときも描き直して、選んだ印を付ける
+            autoDial.session.distinctUntilChangedBy {
+                listOf(it?.id, it?.phase, it?.currentEventId, it?.pendingResult)
+            }.collect { s ->
                 val t = s?.current
                 if (s != null && t != null && s.phase == AutoDialController.Phase.CALLING && !s.testMode) {
-                    show(Info(t.name, t.company, t.number, t.email, note = t.info))
+                    show(Info(t.name, t.company, t.number, t.email, note = t.info, tags = true))
                 } else if (manualJob?.isActive != true) {
                     hide()
                 }
@@ -137,6 +152,7 @@ class CallerOverlay(
                 addView(text(info.number, 16f))
                 if (info.email.isNotBlank()) addView(text("✉ " + info.email, 14f, color = sub))
                 if (info.note.isNotBlank()) addView(text(info.note, 13f, color = accent))
+                if (info.tags) addView(tagPicker(::dp, dark, main, sub, hint))
                 addView(text("タップでメモ／上下に動かせます", 11f, color = hint))
             }
             val lp = WindowManager.LayoutParams(
@@ -176,7 +192,78 @@ class CallerOverlay(
             }
             wm.addView(card, lp)
             view = card
+            lastInfo = info
         }
+    }
+
+    /**
+     * 結果タグをラジオのように選ぶ列（D-046・2026-12-11 ユーザー要望「通話中に相手のタグを選べるように」）。
+     * 押しても**その場では記録しない**。覚えておいて、電話を切った時点で結果にする
+     * （設定「通話中に選んだタグでそのまま記録する」がオフなら、結果入力の画面に選んだ状態で出る）。
+     * もう一度押すと選択を外せる。小窓が高くなりすぎないよう、最初はよく使う 8 個だけ出す。
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun tagPicker(dp: (Int) -> Int, dark: Boolean, main: Int, sub: Int, hint: Int): View {
+        val picked = autoDial.session.value?.pendingResult.orEmpty()
+        val codes = if (tagsExpanded) CallResult.CHOICES else CallResult.SHORTLIST
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        box.addView(
+            TextView(context).apply {
+                text = if (picked.isBlank()) "通話中にタグを選べます（切ったら記録）"
+                else "選択中：" + SheetStatus.label(picked) + "（もう一度押すと外せます）"
+                setTextColor(if (picked.isBlank()) hint else main)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            },
+        )
+        var row: LinearLayout? = null
+        var inRow = 0
+        fun newRow(): LinearLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            box.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }
+        fun chip(label: String, on: Boolean, onClick: () -> Unit): TextView = TextView(context).apply {
+            text = (if (on) "● " else "○ ") + label
+            setTextColor(if (on) (if (dark) Color.rgb(20, 20, 20) else Color.WHITE) else main)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(
+                    when {
+                        on && dark -> Color.rgb(255, 213, 128)
+                        on -> Color.rgb(25, 103, 210)
+                        dark -> Color.argb(60, 255, 255, 255)
+                        else -> Color.rgb(237, 240, 245)
+                    },
+                )
+            }
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+        // 1 行に 4 個ずつ並べる（横幅の計算をせずに済ませる）
+        codes.forEach { code ->
+            if (row == null || inRow >= 4) { row = newRow(); inRow = 0 }
+            val v = chip(SheetStatus.label(code), code == picked) { autoDial.pickResultDuringCall(code) }
+            row?.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+            inRow++
+        }
+        box.addView(
+            TextView(context).apply {
+                text = if (tagsExpanded) "▲ よく使うタグだけにする" else "▼ ほかのタグも出す（全 ${CallResult.CHOICES.size} 種）"
+                setTextColor(sub)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, dp(6), 0, 0)
+                isClickable = true
+                setOnClickListener {
+                    tagsExpanded = !tagsExpanded
+                    lastInfo?.let { show(it) }
+                }
+            },
+        )
+        return box
     }
 
     fun hide() {

@@ -163,6 +163,12 @@ object CallResult {
         ANSWERED, QUIT_STOCK, NO_FUNDS, BUSY, FAILED, UNKNOWN,
     )
 
+    /**
+     * 通話中に選ぶときに最初に出すタグ（D-046）。小窓が高くなりすぎないよう 8 個だけ。
+     * `[未確定]` どれをよく使うかはユーザーに確認して入れ替える。小窓の「ほかのタグも出す」で全部出せる。
+     */
+    val SHORTLIST = listOf(APPOINTMENT, CALLBACK, NO_ANSWER, NOT_IN_SERVICE, REJECTED, NOT_INTERESTED, CAUTION, ANSWERED)
+
     /** 「応答あり」に数える結果（相手と話せたもの）。 */
     val ANSWERED_RESULTS = setOf(ANSWERED, APPOINTMENT, NOT_INTERESTED, QUIT_STOCK, NO_FUNDS, CALLBACK, WRONG_NUMBER, HUNG_UP, CAUTION, CONTRACTED)
 

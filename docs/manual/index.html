@@ -257,6 +257,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
       <li><a href="#import">一括登録（CSV / Excel）</a></li>
       <li><a href="#screening">電話番号の判定</a></li>
       <li><a href="#furigana">フリガナの予想</a></li>
+      <li><a href="#incall-tags">通話中のタグ</a></li>
       <li><a href="#voice">読み上げと音</a></li>
     </ul>
 
@@ -280,7 +281,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
   <main>
     <div class="banner">
       <span aria-hidden="true">⚠</span>
-      <div>このアプリは開発中（v0.9.16・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
+      <div>このアプリは開発中（v0.9.17・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
     </div>
 
     <div class="crumbs">
@@ -288,7 +289,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
 
     <h1 id="top">すごい電話帳 リファレンスマニュアル</h1>
-    <p class="subtitle">dendentel · Android · v0.9.16（versionCode 54）· 2026-12-11 時点</p>
+    <p class="subtitle">dendentel · Android · v0.9.17（versionCode 55）· 2026-12-11 時点</p>
     <div class="meta-row">
       <p class="kv">対象：リポジトリ <code>rxo-1-2-3/dendentel</code>（既定ブランチ <code>TEL</code>）</p>
       <button class="btn">フィードバックを送信</button>
@@ -524,7 +525,8 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     <h2 id="furigana">フリガナの予想</h2>
     <p>設定でオンにすると、漢字の氏名から辞書でフリガナを予想して表示します（初期はオフ）。</p>
     <ul class="body">
-      <li>辞書は mecab-ipadic の人名データから生成（姓 12,133 表記 / 13,021 読み・名 17,876 表記 / 18,980 読み）。ライセンス表示はアプリ内から確認できます。</li>
+      <li>辞書は 2 つ。①mecab-ipadic の人名データ（姓 12,133 表記 / 13,021 読み・名 17,876 表記 / 18,980 読み）②KANJIDIC2 の漢字 1 文字ごとの読み（12,357 字 / 33,577 通り・名乗り・音・訓）。どちらもライセンス表示をアプリ内から確認できます。</li>
+      <li>人名辞書に名前そのままが載っていればそちらを使い、無いときだけ②から 1 文字ずつ組み立てます（候補に「（1 文字ずつ）」と付きます）。</li>
       <li><strong>姓と名の両方</strong>に読みを出します。片方が自分の表（姓／名）に無いときは、もう一方の表を見て、それでも無ければ 1 文字ずつ当てます。</li>
       <li>読み方が複数ある名前は、<strong>候補を可能性が高い順に最大 5 件</strong>並べ、横に割合を付けます。タップでそのまま入れられます。</li>
       <li>手で直したフリガナが常に優先されます。並べ替えにも反映されます。</li>
@@ -544,10 +546,28 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
       <code>exp(-(コスト - 最小コスト) / 2000)</code> で重みに直し、合計が 100% になるよう配分した値で、確率ではありません。
       定数 2000 は実測から決めた値ではありません。候補が 1 つだけのときは割合を出しません。</p>
     </aside>
+    <aside class="note">
+      <p><strong>KANJIDIC2 の候補:</strong> <span class="tag fact">事実</span> KANJIDIC2 の読みの並びは五十音順で、どれが多いかは辞書から分かりません。
+      そのため同じ種別（名乗り／音／訓）の読みは<strong>同じ割合</strong>で出ます。名乗りを先に、次に音、最後に訓の順で試します。</p>
+      <p>ライセンスは CC BY-SA 4.0（表示＋継承）。本文と出典・版をアプリに同梱しており、抜き出した表も同じ条件で配布されます。</p>
+    </aside>
     <aside class="caution">
-      <p><strong>読めない場合:</strong> 辞書は 2000〜2003 年のもので、いまの名づけに多い漢字（<code>汰</code> <code>琉</code> <code>颯</code> など）が入っていません。
-      <span class="tag fact">事実</span> 名の読みが出せないときは「（予想・姓だけ／名は辞書になし）」と表示します。読みをアプリ側で作ることはしません。
-      新しい辞書を足すかどうかはライセンスと容量の判断が必要で、未決定です（AP-19）。</p>
+      <p><strong>それでも読めない場合:</strong> どちらの辞書にも無い漢字は読みを出しません（アプリ側で読みを作ることはしません）。
+      そのときは「（予想・姓だけ／名は辞書になし）」と表示します。連絡先詳細の「直す」から手で入れてください。</p>
+    </aside>
+
+    <h2 id="incall-tags">通話中のタグ</h2>
+    <p>自動発信の通話中に、相手の結果タグをその場で 1 つだけ選べます（ラジオ型）。通話後の入力をなくすための機能です。</p>
+    <ul class="body">
+      <li>出る場所は<strong>通話中の小窓</strong>と<strong>「自動発信」の画面</strong>の両方。最初はよく使う 8 個（アポ成立・再度TEL・不在(留守)・現使・着拒・興味なし・要注意・応答）で、「ほかのタグも出す」で全 17 種。</li>
+      <li>押した時点では記録しません。通話は切れず、次の相手にも進みません。</li>
+      <li><strong>電話を切った時点で</strong>その結果として記録し、次の相手に進みます。</li>
+      <li>同じタグをもう一度押すと外せます。相手が変わると選択はリセットされます。</li>
+      <li>タグを選んでいないときは、これまでどおり結果入力の画面で待ちます。</li>
+    </ul>
+    <aside class="note">
+      <p><strong>設定:</strong> 「通話中に選んだタグで、切ったらそのまま記録する」（初期オン）。オフにすると、結果入力の画面に選んだタグが選ばれた状態で出ます。
+      押し間違えたときは<a href="#screen-history">履歴</a>から結果を直せます（<a href="#ref-results">次回から対象外</a>になるタグも、直せば対象に戻ります）。</p>
     </aside>
 
     <h2 id="voice">読み上げと音</h2>
@@ -604,6 +624,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
         <tr><td><code>speakTargets</code></td><td><code>false</code></td><td>次の相手を読み上げる。</td></tr>
         <tr><td><code>soundEffects</code></td><td><code>false</code></td><td>通話の終わり・完了・停止で音を鳴らす。</td></tr>
         <tr><td><code>guessFurigana</code></td><td><code>false</code></td><td>氏名からフリガナを予想して表示する。</td></tr>
+        <tr><td><code>submitTagOnHangUp</code></td><td><code>true</code></td><td>通話中に選んだタグで、切ったらそのまま記録して次に進む。</td></tr>
         <tr><td><code>sortByName</code></td><td><code>false</code></td><td>連絡先を名前順に並べる。</td></tr>
         <tr><td><code>themeMode</code></td><td><code>SYSTEM</code></td><td>端末に合わせる／ライト／ダーク。</td></tr>
         <tr><td><code>lineId</code></td><td><code>null</code></td><td>発信に使う回線（<code>null</code> は端末の既定）。</td></tr>
@@ -694,7 +715,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
 
     <h2 id="sources">出典と表記</h2>
     <ul class="body">
-      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.16 / versionCode 54）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
+      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.17 / versionCode 55）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
       <li>番号帯マスターの出典：総務省「電気通信番号指定状況」（CC BY／総務省・e-Gov データポータル）。</li>
       <li>フリガナ辞書の出典：mecab-ipadic の人名データ。ライセンス表示はアプリ内に同梱しています。</li>
       <li>通話音声に関する制約の出典：developer.android.com（確認日 2026-12-09）。</li>
@@ -730,6 +751,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
           <li><a href="#screen-auto">自動発信</a></li>
           <li><a href="#screen-history">履歴</a></li>
           <li><a href="#screen-manage">管理</a></li>
+          <li><a href="#incall-tags">通話中のタグ</a></li>
         </ul>
       </div>
       <div>
@@ -751,7 +773,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
     <div class="license">
       <p>番号帯データは総務省「電気通信番号指定状況」（CC BY）を加工して作成しています。フリガナ辞書は mecab-ipadic の人名データを使用し、ライセンス表示をアプリに同梱しています。</p>
-      <p>最終更新日 2026-12-10（JST）。対象バージョン v0.9.16（versionCode 54）。</p>
+      <p>最終更新日 2026-12-10（JST）。対象バージョン v0.9.17（versionCode 55）。</p>
     </div>
   </div>
   <div class="utility">
