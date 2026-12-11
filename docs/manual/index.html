@@ -609,6 +609,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </table>
     <aside class="caution">
       <p><strong>未対応:</strong> ボイスチェンジャー、通話音声の録音・自動認識（「現在使われておりません」等の判別）は、通常のアプリでは実現できません。通話音声の取得（<code>VOICE_CALL</code> / <code>REMOTE_SUBMIX</code>）には <code>CAPTURE_AUDIO_OUTPUT</code> が必要で、これはシステム（プリインストール）アプリ専用です。通話に音声を流し込む公開 API もありません。<span class="tag fact">事実</span> 出典：developer.android.com（確認日 2026-12-09）。</p>
+      <p><strong>仮想空間（VirtualApp / VirtualXposed 系）でも同じです。</strong><span class="tag fact">事実</span> 仮想空間の中のアプリはホストアプリと同じ UID で動くため、権限はホストの持ち分を超えられません。許可の判定は呼び出し元の UID に対して行われるので、仮想空間では回避できません。VMOS のような仮想マシン型はゲスト OS を root 化できますが、ゲストに通話（モデム）は見えないため、ホストの通話音声には届きません（確認日 2026-12-12）。本当の root はブートローダーのアンロックなど端末側の作業で、アプリからは実行できません。</p>
       <p><strong>別のアプリを起動しても同じです。</strong><span class="tag fact">事実</span> Android 10 以降、マイク入力は優先順位で 1 つのアプリに渡され、プリインストールで役割を持つアプリ（privileged）が優先されます。普通のアプリは通話中に無音を受け取ります。起動した元がこのアプリでも結果は変わりません。ユーザー補助を使う抜け道も 2022-05-11 の Google Play ポリシーで禁止されています（確認日 2026-12-12）。実際に録音できるのは、端末メーカーの電話アプリが対応している場合か root 済み端末です。</p>
     </aside>
 
