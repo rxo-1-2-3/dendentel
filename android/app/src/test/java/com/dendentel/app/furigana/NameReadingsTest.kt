@@ -14,16 +14,20 @@ class NameReadingsTest {
 
     private val dict = NameReadings.parse(
         """
-        # counts	テスト用
-        s	橋本	ハシモト
-        s	田中	タナカ
-        s	新谷	シンタニ
-        s	森	モリ
-        s	川	カワ
-        g	太郎	タロウ
-        g	雷汰	ライタ
-        g	仁	ジン
-        g	美	ミ
+        # counts	テスト用（4 列目は IPADIC の単語コスト／小さいほど一般的）
+        s	橋本	ハシモト	6215
+        s	田中	タナカ	3000
+        s	新谷	シンタニ	5111
+        s	新谷	シンヤ	7773
+        s	新谷	アラヤ	8155
+        s	森	モリ	8000
+        s	川	カワ	8500
+        g	太郎	タロウ	4000
+        g	雷汰	ライタ	9000
+        g	仁	ジン	9500
+        g	美	ミ	9800
+        g	優	ユウ	6731
+        g	優	スグル	9813
         """.trimIndent().lineSequence()
     )
 
@@ -88,7 +92,7 @@ class NameReadingsTest {
         val p = Furigana.of("橋本翔琉", "", dict)
         requireNotNull(p)
         assertTrue(p.partial)
-        assertEquals("ハシモト（予想・一部）", p.label)
+        assertEquals("ハシモト（予想・姓だけ／名は辞書になし）", p.label)
         // 全部読めたとき
         val full = Furigana.of("橋本 太郎", "", dict)
         requireNotNull(full)
@@ -114,6 +118,112 @@ class NameReadingsTest {
         assertTrue(g.guessed)
         // 予想をオフ（辞書なし）にすると何も出さない
         assertNull(Furigana.of("新谷 太郎", "", "", null))
+    }
+
+    // ---- D-043（2026-12-11 ユーザー要望）: 候補を全部・順位つき・割合つきで出す ----
+
+    @Test
+    fun listsEveryReadingWithTheMostLikelyFirst() {
+        val list = Furigana.ranked("新谷 太郎", dict)
+        assertEquals(listOf("シンタニ タロウ", "シンヤ タロウ", "アラヤ タロウ"), list.map { it.text })
+        // コストが小さい順＝割合が大きい順
+        assertEquals(list.map { it.percent }.sortedDescending(), list.map { it.percent })
+    }
+
+    @Test
+    fun percentagesAddUpToOneHundred() {
+        val list = Furigana.ranked("新谷 太郎", dict)
+        assertEquals(100, list.sumOf { it.percent })
+        // `[推測]` 目安。辞書のコスト差（5111 / 7773 / 8155）を LAMBDA=2000 で重みに直した値
+        assertEquals(listOf(67, 18, 15), list.map { it.percent })
+    }
+
+    @Test
+    fun listsCandidatesForANameWithoutASpace() {
+        val list = Furigana.ranked("橋本優", dict)
+        assertEquals(listOf("ハシモト ユウ", "ハシモト スグル"), list.map { it.text })
+        assertEquals(100, list.sumOf { it.percent })
+        assertTrue(list[0].percent > list[1].percent)
+    }
+
+    @Test
+    fun theSingleCandidateGetsNoPercentage() {
+        // 1 つしかないときに 100% と書くと、確かな読みだと誤解させる
+        val one = Furigana.ranked("橋本 太郎", dict)
+        assertEquals(1, one.size)
+        assertEquals("ハシモト タロウ（予想）", Furigana.of("橋本 太郎", "", dict)?.label)
+    }
+
+    @Test
+    fun theTopCandidateIsWhatTheOneLineDisplayShows() {
+        val top = Furigana.ranked("新谷 太郎", dict).first()
+        val shown = Furigana.of("新谷 太郎", "", dict)
+        requireNotNull(shown)
+        assertEquals(top.text, shown.text)
+        assertEquals("シンタニ タロウ（予想・目安 67%）", shown.label)
+    }
+
+    @Test
+    fun fillsBothTheFamilyAndTheGivenName() {
+        // 名が辞書に無いときは 1 文字ずつ当てて、姓だけで終わらせない（D-043）
+        val c = dict.candidates("田中 仁美").first()
+        assertEquals("タナカ", c.family)
+        assertEquals("ジンミ", c.given)
+        assertTrue(c.complete)
+        assertFalse("1 文字ずつ当てたものは fromDict=false", c.fromDict)
+        // 空白なしでも同じ
+        assertEquals("タナカ ジンミ", dict.guess("田中仁美")?.text)
+    }
+
+    @Test
+    fun looksInTheOtherTableWhenAPartIsMissingFromItsOwn() {
+        // 「森」は姓の表だけ、「川」も姓の表だけ。名として渡されても読みを出す（D-043）
+        val c = dict.candidates("田中 川").first()
+        assertEquals("タナカ", c.family)
+        assertEquals("カワ", c.given)
+        assertTrue(c.complete)
+    }
+
+    @Test
+    fun aNameOnItsOwnStillListsEveryReading() {
+        val list = Furigana.ranked("新谷", dict)
+        assertEquals(listOf("シンタニ", "シンヤ", "アラヤ"), list.map { it.text })
+        assertEquals(100, list.sumOf { it.percent })
+    }
+
+    @Test
+    fun theRealDictionaryFillsBothPartsForOrdinaryNames() {
+        val f = java.io.File("src/main/assets/${NameDict.ASSET}")
+        val d = f.bufferedReader().useLines { NameReadings.parse(it) }
+        listOf("新谷 翔太", "田中 仁美", "上田 優", "清水 幸", "中田 英寿", "橋本 太郎").forEach { name ->
+            val c = requireNotNull(d.candidates(name).firstOrNull()) { "予想が出ません：$name" }
+            assertTrue("姓の読みが空です：$name → ${c.text}", c.family.isNotBlank())
+            assertTrue("名の読みが空です：$name → ${c.text}", c.given.isNotBlank())
+        }
+    }
+
+    @Test
+    fun saysWhichSideIsMissingInsteadOfQuietlyShowingOnlyOneHalf() {
+        // IPADIC は 2003 年の辞書で、いまの名づけに多い漢字（汰・琉・颯 など）が入っていない。
+        // 読みを作らず、「名は辞書になし」と出して片方だけの理由が分かるようにする（2026-12-11 ユーザー報告）
+        val f = java.io.File("src/main/assets/${NameDict.ASSET}")
+        val d = f.bufferedReader().useLines { NameReadings.parse(it) }
+        val shown = Furigana.of("橋本 雷汰", "", d)
+        requireNotNull(shown)
+        assertEquals("ハシモト", shown.text)
+        assertEquals(NameReadings.Missing.GIVEN, shown.missing)
+        assertEquals("ハシモト（予想・姓だけ／名は辞書になし）", shown.label)
+        assertEquals("（名は辞書になし）", Furigana.ranked("橋本 雷汰", d).first().note)
+    }
+
+    @Test
+    fun theRealDictionaryListsTheKnownAlternativesForShintani() {
+        val f = java.io.File("src/main/assets/${NameDict.ASSET}")
+        val d = f.bufferedReader().useLines { NameReadings.parse(it) }
+        val list = Furigana.ranked("新谷", d)
+        assertEquals(listOf("シンタニ", "シンヤ", "アラヤ"), list.map { it.text })
+        assertEquals(100, list.sumOf { it.percent })
+        assertTrue("候補は ${NameReadings.MAX_CANDIDATES} 件まで", Furigana.ranked("上田", d).size <= NameReadings.MAX_CANDIDATES)
     }
 
     /** 同梱している実辞書が読めること。中身は mecab-ipadic の人名辞書。 */
