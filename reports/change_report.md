@@ -1,8 +1,42 @@
 # change_report — 変更レポート
 
-更新：2026-12-12。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
+更新：2026-12-13。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
 
 ---
+
+## 2026-12-13 / ブランチ docs/baseline-audit（コード変更なし）
+
+**種別**：docs（既存プロジェクトの完全調査・管理資料の整備・変更管理ルールの導入）
+**方針**：既存プログラムを保護する。機能・動作・データ・ファイル構成・DB・ライブラリ・起動方法を一切変えない。
+問題を見つけても直さず報告する。確認できないことは「未確認」と書き、推測で埋めない。
+
+**調査した範囲**：全フォルダ、本体 105 ファイル（Kotlin・ソースを読んだ）、テスト 48 ファイル、
+設定（Gradle・Manifest・libs.versions.toml・.gitignore・.env.example）、DB（15 エンティティ・14 DAO・移行 10 本）、
+アセット 6、CI の定義、`tools/` の 6 スクリプト、既存の資料 33 本。
+
+**実測値**：リポジトリ 3,116 ファイル（`.git` 除く）、Kotlin 178 ファイル・33,449 行、
+権限 14・Activity 1・Service 1・Receiver 2、単体テスト 45 クラス 267 件。
+
+**新規作成（22）**：`VERSION`、`docs/DOCUMENT_MAP.md`、`FILE_REFERENCE.md`、`ARCHITECTURE.md`、`TECHNICAL_REFERENCE.md`、
+`DATABASE.md`、`MIGRATIONS.md`、`CONFIGURATION.md`、`DEPENDENCIES.md`、`SCREEN_REFERENCE.md`、`FEATURES.md`、
+`PROJECT_STATUS.md`、`TEST_REPORT.md`、`API_REFERENCE.md`、`BACKUP_RESTORE.md`、`TODO.md`、`FAQ.md`、
+`TROUBLESHOOTING.md`、`USER_MANUAL.md`、`RELEASE_NOTES.md`、`PROJECT_RULES.md`。
+
+**更新（15）**：`README.md`（全面）、`docs/README.md`（全面）、`docs/feature_matrix.md`（状態の欄）、
+設計時の資料 12 本に注記（`architecture.md`・`api_catalog.md`・`screen_catalog.md`・`database_catalog.md`・`file_catalog.md`・
+`technology_stack.md`・`dependency_matrix.md`・`directory_tree.md`・`master_ledger.md`・`permissions.md`・
+`development_roadmap.md`・`preparation.md`）。
+
+**重複を避けた判断**：指示で求められた資料名のうち、すでに同じ役目の資料があるもの（CHANGELOG・DECISIONS・
+KNOWN_ISSUES・CHANGE_IMPACT・ROADMAP・SECURITY・SPECIFICATION・DEVELOPMENT・RELEASE_CHECKLIST）は
+**作らずに対応表（`DOCUMENT_MAP.md`）で紐付けた**。
+
+**テスト**：単体 267 件 PASS（2026-12-13 実行）、デバッグ APK ビルド PASS。
+計装テストは直近の CI で 1 件 FAIL（`AppFlowTest.consentReview_allowsSelectedUnknownButKeepsDenied`・競合と見られる）。
+**この作業では直していない**（`docs/TEST_REPORT.md` §2 に記録）。
+
+**既存プログラムへの変更**：無し（`git diff -- android/ .github/ tools/` が空であることを確認）。
+**未確認**：実機での動作一式（`docs/TODO.md` §2）。2026-12-08 より前の変更履歴は記録が乏しく、本調査を初期管理開始地点とする。
 
 ## 2026-12-12 / ブランチ feature/external-app-voice-memo（v0.9.19・D-048〜D-051）
 

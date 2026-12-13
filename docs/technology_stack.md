@@ -1,3 +1,7 @@
+> **【2026-12-13 注記】この文書は 2026-11-29 に作られた設計時の資料で、現在の実装とは一致しない。**
+> Python/FastAPI・PostgreSQL・React は使っていない。現行の技術は [`TECHNICAL_REFERENCE.md`](TECHNICAL_REFERENCE.md) を参照。この文書は当時の検討の記録として残す。
+> 対応表：[`DOCUMENT_MAP.md`](DOCUMENT_MAP.md)
+
 ## 14. 使用言語・技術スタック（提案）
 
 | 用途 | 言語・技術 |

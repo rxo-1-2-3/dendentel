@@ -1,3 +1,7 @@
+> **【2026-12-13 注記】この文書は 2026-11-29 に作られた設計時の資料で、現在の実装とは一致しない。**
+> サーバー（FastAPI）・PC 画面・AI 向け MCP を含む構成はいずれも未実装。現行の構成は [`ARCHITECTURE.md`](ARCHITECTURE.md) を参照。この文書は当時の検討の記録として残す。
+> 対応表：[`DOCUMENT_MAP.md`](DOCUMENT_MAP.md)
+
 ## 18. DB・API・画面の横断台帳（設計案）
 
 DB候補：contacts、contact_numbers、groups、group_members、call_events、message_events、templates、presets、operation_requests、devices、lines、device_evidence、consents、audit_events。端末間の一意ID、タイムゾーン、作成・更新時刻、削除同期、データ保持期間を設計。

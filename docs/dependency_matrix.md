@@ -1,3 +1,7 @@
+> **【2026-12-13 注記】この文書は 2026-11-29 に作られた設計時の資料で、現在の実装とは一致しない。**
+> サーバー・PC 画面の依存を含む。実際の依存は [`DEPENDENCIES.md`](DEPENDENCIES.md) を参照。この文書は当時の検討の記録として残す。
+> 対応表：[`DOCUMENT_MAP.md`](DOCUMENT_MAP.md)
+
 # dependency_matrix — 依存関係マトリクス
 
 作成：2026-11-29。各依存の用途・対象 F-ID・必要フェーズ・状態。ライブラリ版は `compatibility_matrix.md` と整合させ、

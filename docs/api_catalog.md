@@ -1,3 +1,7 @@
+> **【2026-12-13 注記】この文書は 2026-11-29 に作られた設計時の資料で、現在の実装とは一致しない。**
+> REST API・MCP は実装していない（公開 API は無い）。現行の外部とのやり取りは [`API_REFERENCE.md`](API_REFERENCE.md) を参照。この文書は当時の検討の記録として残す。
+> 対応表：[`DOCUMENT_MAP.md`](DOCUMENT_MAP.md)
+
 # api_catalog — API / MCP エンドポイント台帳
 
 作成：2026-11-29。出典：requirements.md §7 / architecture.md。**設計案（未実装・未確定）**。
