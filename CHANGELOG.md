@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### Docs（2026-12-13・既存プロジェクトの完全調査と管理資料の整備）
+- 実装を一から調査し、**現在動いているものに一致した管理資料**を整備しました。**アプリのコードは 1 行も変えていません。**
+- 新規：`VERSION`、`docs/DOCUMENT_MAP.md`（資料の対応表）、`docs/FILE_REFERENCE.md`（全ファイル台帳）、`docs/ARCHITECTURE.md`、`docs/TECHNICAL_REFERENCE.md`、`docs/DATABASE.md`、`docs/MIGRATIONS.md`、`docs/CONFIGURATION.md`、`docs/DEPENDENCIES.md`、`docs/SCREEN_REFERENCE.md`、`docs/FEATURES.md`、`docs/PROJECT_STATUS.md`、`docs/TEST_REPORT.md`、`docs/API_REFERENCE.md`、`docs/BACKUP_RESTORE.md`、`docs/TODO.md`、`docs/FAQ.md`、`docs/TROUBLESHOOTING.md`、`docs/USER_MANUAL.md`、`docs/RELEASE_NOTES.md`、`docs/PROJECT_RULES.md`（資料の更新ルール）。
+- 更新：`README.md`（2 行 → 概要・ビルド・資料索引）、`docs/README.md`、`docs/feature_matrix.md`（状態の欄を実態に合わせた）。
+- 2026-11-29 に作られた設計時の資料 12 本（`architecture.md`・`api_catalog.md`・`screen_catalog.md`・`database_catalog.md`・`file_catalog.md`・`technology_stack.md`・`dependency_matrix.md`・`directory_tree.md`・`master_ledger.md`・`permissions.md`・`development_roadmap.md`・`preparation.md`）は現行と食い違っていたため、冒頭に注記を付け、現行資料への案内を入れました（消さずに記録として残す）。
+- 調査時点の実測：Kotlin 178 ファイル・33,449 行、本体 105 ファイル、DB 15 テーブル・version 11・移行 10 本、権限 14、単体テスト 45 クラス 267 件 PASS。
+- **CI の計装テストが 1 件落ちていることを発見**しました（`AppFlowTest.consentReview_...`）。この作業ではコードを変えないため、`docs/TEST_REPORT.md` §2 に記録し報告に留めます。
+
 ### Added（2026-12-12・v0.9.19・通話中に別アプリを開く／声でメモ／ガイダンス試験・D-048〜D-051）
 - **通話中に、選んだアプリをワンタップで開ける**ようにしました（設定 →「通話中に開くアプリ」）。通話中の小窓と「自動発信」の画面にボタンが出ます。通話は切れません。
   - ただし**ここから開いても、そのアプリが通話の音声を録れるようになるわけではありません**。Android 10 以降、通話の音声はプリインストールの電話アプリなど限られたアプリにしか渡らず、起動した元がこのアプリでも同じでした（調べた結果・出典は `docs/review_findings.md` §J）。手で切り替える手間を省くショートカットとしてお使いください。
