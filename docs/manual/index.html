@@ -247,6 +247,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
       <li><a href="#screen-auto">自動発信</a></li>
       <li><a href="#screen-history">履歴</a></li>
       <li><a href="#screen-messages">メッセージ</a></li>
+      <li><a href="#screen-report">日報</a></li>
       <li><a href="#screen-manage">管理</a></li>
       <li><a href="#screen-dialpad">ダイヤル</a></li>
     </ul>
@@ -284,7 +285,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
   <main>
     <div class="banner">
       <span aria-hidden="true">⚠</span>
-      <div>このアプリは開発中（v0.9.19・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
+      <div>このアプリは開発中（v0.9.20・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
     </div>
 
     <div class="crumbs">
@@ -292,7 +293,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
 
     <h1 id="top">すごい電話帳 リファレンスマニュアル</h1>
-    <p class="subtitle">dendentel · Android · v0.9.19（versionCode 57）· 2026-12-11 時点</p>
+    <p class="subtitle">dendentel · Android · v0.9.20（versionCode 58）· 2026-12-14 時点</p>
     <div class="meta-row">
       <p class="kv">対象：リポジトリ <code>rxo-1-2-3/dendentel</code>（既定ブランチ <code>TEL</code>）</p>
       <button class="btn">フィードバックを送信</button>
@@ -360,7 +361,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </table>
 
     <h2 id="screens">画面の構成</h2>
-    <p>下部のタブで 6 画面を切り替えます。ホーム・電話帳・履歴では、右下のボタンから<strong>ダイヤル</strong>を開けます。</p>
+    <p>下部のタブで 7 画面を切り替えます。ホーム・電話帳・履歴では、右下のボタンから<strong>ダイヤル</strong>を開けます。</p>
     <table>
       <thead><tr><th>タブ</th><th>画面</th><th>主な内容</th></tr></thead>
       <tbody>
@@ -368,6 +369,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
         <tr><td>👤</td><td><a href="#screen-contacts">電話帳</a></td><td>検索・連絡先詳細・連絡許可・フリガナ・一括登録の入口</td></tr>
         <tr><td>📞</td><td><a href="#screen-auto">自動発信</a></td><td>対象の確認・開始・停止・通話結果の入力</td></tr>
         <tr><td>🕘</td><td><a href="#screen-history">履歴</a></td><td>発着信・メッセージ・アポイント・再度TEL・日次集計・CSV</td></tr>
+        <tr><td>📝</td><td><a href="#screen-report">日報</a></td><td>日報の入力フォームと文面のコピー</td></tr>
         <tr><td>✉</td><td><a href="#screen-messages">メッセージ</a></td><td>SMS / MMS の送信・予約</td></tr>
         <tr><td>⚙</td><td><a href="#screen-manage">管理</a></td><td>アポイント一覧・グループ・テンプレート・設定・未対応機能・操作ログ</td></tr>
       </tbody>
@@ -440,6 +442,37 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
       <li><strong>再度TEL</strong>：結果が「再度TEL」の相手の一覧。</li>
     </ul>
     <p>CSV は端末の画面で保存先を選びます。個人情報を含むため共有先に注意してください。</p>
+
+    <h3 id="screen-report">日報</h3>
+    <p>毎日の報告を入力フォームで作り、テキストでコピーします。区分は【アポ📞】【契約🤝】【現客】の 3 つ。</p>
+    <div class="codebox">
+      <button class="copy" type="button">コピー</button>
+      <pre><code>12/14
+
+【アポ📞】
+山田様　エルメ登録済
+
+【契約🤝】
+佐藤様　入金
+
+【現客】
+鈴木様　16時に電話　営業立花
+高橋様　◯日午前中→営業〇〇が対応「15日・立花」</code></pre>
+    </div>
+    <ul class="body">
+      <li><strong>「＋ 行を足す」</strong>で人を増やし、お名前を入れてタグを選びます。「様」は自動で付きます。</li>
+      <li>タグは 1 行に何個でも並べられます（何時に電話 → 担当、など）。もう一度押すと外れます。</li>
+      <li>タグの横の<strong>「…」</strong>で入れ子にできます（<code>親「子」</code>）。補足・担当名・時間を入れるときに使います。</li>
+      <li><strong>「＋ タグ」</strong>でその区分に新しいタグを足せます。「－タグ名」で消せます。</li>
+      <li>1 行目の日付は <code>12/14</code>／<code>2026/12/14</code>／日時指定から選べます。</li>
+      <li><strong>「今日の結果から入れる」</strong>で、その日の架電結果から名前を拾って行を作ります（アポ成立→アポ、契約者→契約、相手と話せた結果→現客）。</li>
+      <li><strong>「文面をコピー」</strong>でそのままコピーできます。</li>
+    </ul>
+    <aside class="note">
+      <p><strong>最初に入っているタグ:</strong> アポ＝エルメ未登録／エルメ登録済。契約＝未入金／入金。
+      現客＝◯日午前中→営業〇〇が対応／営業立花／明日再度／一週間がご多忙／再度クロージング／他社の損失を切る／余力次第／不在／今週銘柄提供／利益確約済み。
+      消したタグを勝手に戻すことはしません。日報はこの端末の中だけに保存します。</p>
+    </aside>
 
     <h3 id="screen-messages">メッセージ</h3>
     <ul class="body">
@@ -767,7 +800,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
 
     <h2 id="sources">出典と表記</h2>
     <ul class="body">
-      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.19 / versionCode 57）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
+      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.20 / versionCode 58）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
       <li>番号帯マスターの出典：総務省「電気通信番号指定状況」（CC BY／総務省・e-Gov データポータル）。</li>
       <li>フリガナ辞書の出典：mecab-ipadic の人名データ。ライセンス表示はアプリ内に同梱しています。</li>
       <li>通話音声に関する制約の出典：developer.android.com（確認日 2026-12-09）。</li>
@@ -825,7 +858,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
     <div class="license">
       <p>番号帯データは総務省「電気通信番号指定状況」（CC BY）を加工して作成しています。フリガナ辞書は mecab-ipadic の人名データを使用し、ライセンス表示をアプリに同梱しています。</p>
-      <p>最終更新日 2026-12-10（JST）。対象バージョン v0.9.19（versionCode 57）。</p>
+      <p>最終更新日 2026-12-10（JST）。対象バージョン v0.9.20（versionCode 58）。</p>
     </div>
   </div>
   <div class="utility">

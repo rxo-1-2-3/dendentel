@@ -514,3 +514,35 @@ data class CustomerIdEntry(
     val customerNo: Int,
     val createdAt: Long = System.currentTimeMillis(),
 )
+
+/**
+ * 日報の 1 行（2026-12-14 ユーザー要望 D-053）。
+ * `（名前）様　「タグ」「タグ」…` の形で、区分（アポ・契約・現客）ごとに並べる。
+ * タグは `ラベル` か `ラベル「サブ」`（入れ子）を `\u0001` でつないで 1 列に入れる。
+ */
+@Entity(tableName = "report_entries")
+data class ReportEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 日報の日付（`yyyy-MM-dd`）。 */
+    val day: String,
+    /** 区分（`appo` / `contract` / `current`）。 */
+    val section: String,
+    val name: String,
+    /** タグの並び。区切りと入れ子の形は `DailyReport.encodeTags` / `decodeTags` が決める。 */
+    val tags: String = "",
+    /** 同じ区分の中の並び順。 */
+    val position: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * 日報で選べるタグ（D-053）。区分ごとに持ち、ユーザーが足したり消したりできる。
+ * 初期値は `DailyReport.DEFAULT_TAGS`（初回に入れる）。
+ */
+@Entity(tableName = "report_tags")
+data class ReportTag(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val section: String,
+    val label: String,
+    val position: Int = 0,
+)

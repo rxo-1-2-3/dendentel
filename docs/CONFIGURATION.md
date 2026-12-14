@@ -1,6 +1,6 @@
 # CONFIGURATION — 設定項目
 
-作成：2026-12-13。出典：`settings/SettingsRepository.kt` を読んで作成。対象：v0.9.19。
+作成：2026-12-13。出典：`settings/SettingsRepository.kt` を読んで作成。対象：v0.9.20。
 
 保存先は端末の SharedPreferences（アプリ内）。設定ファイルや環境変数は使わない。
 画面は **管理タブ →「設定」**。初期値は「安全側」に寄せてある（新しい機能は原則オフ）。

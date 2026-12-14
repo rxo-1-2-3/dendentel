@@ -1,8 +1,23 @@
 # change_report — 変更レポート
 
-更新：2026-12-13。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
+更新：2026-12-14。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
 
 ---
+
+## 2026-12-14 / ブランチ feature/daily-report（v0.9.20・D-053）
+
+**種別**：feature（日報の入力フォームとテキストのコピー）
+**変更**：
+- `report/DailyReport.kt`（新規・Android 非依存）：3 区分・`（名前）様　「タグ」`・入れ子（`親「子」`）・敬称の自動付与・日付の書き方 3 種・初期タグ 14・保存用の文字列化（`encodeTags` / `decodeTags`）。
+- `data/Entities.kt`：`ReportEntry`・`ReportTag` を追加。`data/Daos.kt`：`ReportDao`。
+- `data/AppDatabase.kt`：**version 12**・`MIGRATION_11_12`（テーブル 2 つと `day` の索引を足すだけ。既存テーブルに触れない）・`reports()` を登録。
+- `ui/DailyReportScreen.kt`（新規）：日付・行の追加／削除・名前・タグ選択・入れ子の入力・タグの追加／削除・今日の結果からの取り込み・プレビュー・コピー。
+- `ui/AppRoot.kt`：下タブに `REPORT`（📝 日報）を追加（7 つ目）。
+- `CommunicationApp.kt`：初回だけ初期タグを入れる（1 つでもあれば何もしない）。
+- テスト：`DailyReportTest`（12 件・新規。文面の形・敬称・入れ子・複数タグ・空行の除去・区分の順番・保存の往復・初期タグ・キーの固定）。
+
+**テスト**：単体 279 件 PASS（46 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：タブに置くこと（7 つ目で横幅が狭くなる）・初期タグの中身・「今日の結果から入れる」の振り分け。使ってみて調整する。
 
 ## 2026-12-13 / ブランチ docs/baseline-audit（コード変更なし）
 

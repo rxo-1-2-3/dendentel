@@ -401,3 +401,40 @@ interface CustomerIdDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(items: List<CustomerIdEntry>)
 }
+
+/** 日報（D-053）。 */
+@Dao
+interface ReportDao {
+    @Query("SELECT * FROM report_entries WHERE day = :day ORDER BY section, position, id")
+    fun observeDay(day: String): Flow<List<ReportEntry>>
+
+    @Query("SELECT * FROM report_entries WHERE day = :day ORDER BY section, position, id")
+    suspend fun day(day: String): List<ReportEntry>
+
+    @Query("SELECT DISTINCT day FROM report_entries ORDER BY day DESC LIMIT 60")
+    fun observeDays(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: ReportEntry): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<ReportEntry>)
+
+    @Query("DELETE FROM report_entries WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM report_entries WHERE day = :day")
+    suspend fun clearDay(day: String)
+
+    @Query("SELECT * FROM report_tags ORDER BY section, position, id")
+    fun observeTags(): Flow<List<ReportTag>>
+
+    @Query("SELECT COUNT(*) FROM report_tags")
+    suspend fun tagCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTags(tags: List<ReportTag>)
+
+    @Query("DELETE FROM report_tags WHERE id = :id")
+    suspend fun deleteTag(id: Long)
+}

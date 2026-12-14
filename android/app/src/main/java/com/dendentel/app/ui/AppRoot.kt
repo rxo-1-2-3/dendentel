@@ -27,6 +27,7 @@ enum class AppTab(val label: String, val icon: String) {
     CONTACTS("電話帳", "👤"),
     AUTO("自動発信", "📞"),
     HISTORY("履歴", "🕘"),
+    REPORT("日報", "📝"),
     MESSAGES("メッセージ", "✉"),
     MANAGE("管理", "⚙"),
 }
@@ -80,6 +81,7 @@ fun AppRoot(container: AppContainer) {
                 AppTab.CONTACTS -> ContactsScreen(container)
                 AppTab.AUTO -> AutoDialScreen(container)
                 AppTab.HISTORY -> HistoryScreen(container)
+                AppTab.REPORT -> DailyReportScreen(container)
                 AppTab.MESSAGES -> MessagesScreen(container)
                 AppTab.MANAGE -> ManageScreen(container)
             }

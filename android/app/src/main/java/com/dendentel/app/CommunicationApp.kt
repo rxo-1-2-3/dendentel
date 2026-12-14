@@ -59,6 +59,19 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
         scope.launch(Dispatchers.IO) { runCatching { scheduler.refresh() } }
         // 前から入っているリスト・電話した記録の番号にも顧客ID を振る（すでにある番号は変えない）
         scope.launch(Dispatchers.IO) { runCatching { customerIds.backfill() } }
+        // 日報のタグを初回だけ入れる（D-053）。消した分を勝手に戻さないよう、1 つでもあれば何もしない
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                if (db.reports().tagCount() == 0) {
+                    val seeds = com.dendentel.app.report.DailyReport.DEFAULT_TAGS.flatMap { (section, labels) ->
+                        labels.mapIndexed { i, label ->
+                            com.dendentel.app.data.ReportTag(section = section.key, label = label, position = i)
+                        }
+                    }
+                    db.reports().insertTags(seeds)
+                }
+            }
+        }
         // v0.9.9 までに保存した「追加の項目」を作り直す（読み戻せない形で保存されていた不具合の修復・D-038）。直したら一覧を読み直す
         scope.launch(Dispatchers.IO) {
             runCatching { if (importer.repairExtras() > 0 && contacts.state.value is ContactsStore.State.Loaded) contacts.refresh() }
