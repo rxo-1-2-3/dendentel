@@ -30,6 +30,7 @@
 | `speakTargets` | Boolean | `false` | 次の相手を読み上げる（自分の端末だけ） |
 | `soundEffects` | Boolean | `false` | 通話の終わり・完了・停止で音を鳴らす |
 | `reportTagSlots` | Int | `2` | 日報の 1 行に出すタグ欄の数。1〜7 に丸める（D-055） |
+| `reportTagsRev` | Int | `0` | 日報の初期タグをどの版まで入れたか（D-057）。`DailyReport.TAGS_REV` 未満なら、足した分だけを一度入れる |
 
 ## 3. 外部連携
 

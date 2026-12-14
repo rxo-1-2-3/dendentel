@@ -4,6 +4,27 @@
 
 ---
 
+## 2026-12-15 / ブランチ feature/staff-tags（v0.9.22・D-057）
+
+**きっかけ**：ユーザー指示「担当タグ 立花／成瀬／水元／小野田 追加して」。
+
+**変えたもの**
+
+| ファイル | 変更 |
+|---|---|
+| `report/DailyReport.kt` | `STAFF_TAGS`（立花・成瀬・水元・小野田）・`TAGS_REV`・`TAG_REVISIONS`・`tagsToSeed()` を追加 |
+| `settings/SettingsRepository.kt` | `reportTagsRev`（既定 0）を追加 |
+| `data/Daos.kt` | `ReportDao.allTags()` を追加 |
+| `CommunicationApp.kt` | タグの投入を「初回だけ」から「版ごとに一度だけ」に変更。同じ名前は入れない |
+| `app/build.gradle.kts`・`VERSION` | 0.9.21/59 → **0.9.22/60** |
+| 資料 | `CHANGELOG.md`・`docs/decision_log.md`（D-057）・`docs/FEATURES.md`・`docs/CONFIGURATION.md`・`docs/PROJECT_STATUS.md`・`docs/TEST_REPORT.md`・`README.md`・`docs/manual/index.html` |
+
+**変えていないもの**：DB のかたち（version 12 のまま）、既存のタグ（現客の「営業立花」も残している）、既存の行。
+
+**テスト**：単体 **288 件 PASS**（46 クラス・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施。
+
+**残り**：「営業立花」と「立花」が並ぶ。要らない方を消すかはユーザー判断。
+
 ## 2026-12-15 / ブランチ feature/report-slots（v0.9.21・D-054〜D-056）
 
 **きっかけ**：ユーザー指示「先にタブが 7 つになって横幅を解消できるように／タグを１～７まで表示の数を決めれるようにして／名前を入れた人はこちらが削除するまで残して／次の日にまたアポが追加の時は消すまで残し続けて／すべてつなげてテキストベースでコピーできるように／今日だけのコピーと日時指定コピーと全期間コピーってこと」。

@@ -70,6 +70,8 @@ data class AppSettings(
     val guidanceText: String = "",
     /** 日報の 1 行に出すタグ欄の数（1〜7・D-055）。 */
     val reportTagSlots: Int = 2,
+    /** 日報の初期タグをどの版まで入れたか（D-057）。0＝まだ入れていない。 */
+    val reportTagsRev: Int = 0,
 )
 
 enum class ThemeMode(val label: String) {
@@ -153,6 +155,7 @@ class SettingsRepository(context: Context) {
             externalAppLabel = prefs.getString("externalAppLabel", d.externalAppLabel) ?: d.externalAppLabel,
             guidanceText = prefs.getString("guidanceText", d.guidanceText) ?: d.guidanceText,
             reportTagSlots = prefs.getInt("reportTagSlots", d.reportTagSlots),
+            reportTagsRev = prefs.getInt("reportTagsRev", d.reportTagsRev),
         )
     }
 
@@ -191,6 +194,7 @@ class SettingsRepository(context: Context) {
             .putString("externalAppLabel", s.externalAppLabel)
             .putString("guidanceText", s.guidanceText)
             .putInt("reportTagSlots", s.reportTagSlots)
+            .putInt("reportTagsRev", s.reportTagsRev)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()
@@ -204,6 +208,7 @@ class SettingsRepository(context: Context) {
             dailySmsLimit = s.dailySmsLimit.coerceIn(0, 500),
             skipRecentDays = s.skipRecentDays.coerceIn(0, 365),
             reportTagSlots = s.reportTagSlots.coerceIn(1, 7),
+            reportTagsRev = s.reportTagsRev.coerceAtLeast(0),
         )
     }
 }

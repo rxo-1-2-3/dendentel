@@ -59,16 +59,29 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
         scope.launch(Dispatchers.IO) { runCatching { scheduler.refresh() } }
         // 前から入っているリスト・電話した記録の番号にも顧客ID を振る（すでにある番号は変えない）
         scope.launch(Dispatchers.IO) { runCatching { customerIds.backfill() } }
-        // 日報のタグを初回だけ入れる（D-053）。消した分を勝手に戻さないよう、1 つでもあれば何もしない
+        // 日報のタグを入れる（D-053・D-057）。版ごとに一度だけ足し、ユーザーが消したタグは戻さない
         scope.launch(Dispatchers.IO) {
             runCatching {
-                if (db.reports().tagCount() == 0) {
-                    val seeds = com.dendentel.app.report.DailyReport.DEFAULT_TAGS.flatMap { (section, labels) ->
+                val report = com.dendentel.app.report.DailyReport
+                val rev = settings.state.value.reportTagsRev
+                if (rev < report.TAGS_REV) {
+                    val existing = db.reports().allTags()
+                    val have = existing.groupBy({ it.section }, { it.label })
+                    val tail = existing.groupBy { it.section }.mapValues { (_, v) -> v.maxOf { it.position } + 1 }
+                    // はじめて入れるときは版 0 から、すでにタグがあるなら控えてある版から足す
+                    val since = if (existing.isEmpty()) 0 else rev
+                    val seeds = report.tagsToSeed(
+                        since = since,
+                        existing = com.dendentel.app.report.DailyReport.Section.entries
+                            .associateWith { have[it.key].orEmpty() },
+                    ).flatMap { (section, labels) ->
+                        val start = tail[section.key] ?: 0
                         labels.mapIndexed { i, label ->
-                            com.dendentel.app.data.ReportTag(section = section.key, label = label, position = i)
+                            com.dendentel.app.data.ReportTag(section = section.key, label = label, position = start + i)
                         }
                     }
-                    db.reports().insertTags(seeds)
+                    if (seeds.isNotEmpty()) db.reports().insertTags(seeds)
+                    settings.update { it.copy(reportTagsRev = report.TAGS_REV) }
                 }
             }
         }
