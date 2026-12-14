@@ -4,7 +4,7 @@ Android 向けの電話帳・架電支援アプリ。端末の電話帳と取り
 発信は端末の回線（SIM）を使い、データは端末の中だけに保存する（同期サーバーは未実装）。
 
 - リポジトリ：`rxo-1-2-3/dendentel`（既定ブランチ `TEL`）
-- バージョン：**0.9.20（versionCode 58）** — `VERSION` と `android/app/build.gradle.kts` に記載。正本は build.gradle.kts
+- バージョン：**0.9.21（versionCode 59）** — `VERSION` と `android/app/build.gradle.kts` に記載。正本は build.gradle.kts
 - 状態：**開発中。デバッグ APK のみ。署名 APK の配布は未了（F22・AP-05）**
 - 調査・資料整備の基準日：2026-12-13（この README を含む管理資料一式の初期ベースライン）
 
@@ -14,7 +14,7 @@ Android 向けの電話帳・架電支援アプリ。端末の電話帳と取り
 
 ```sh
 cd android
-./gradlew testDebugUnitTest      # 単体テスト（279 件）
+./gradlew testDebugUnitTest      # 単体テスト（284 件）
 ./gradlew assembleDebug          # デバッグ APK
 # 出力: android/app/build/outputs/apk/debug/app-debug.apk
 ```

@@ -10,7 +10,7 @@
 
 | 項目 | 結果 | 証拠 |
 |---|---|---|
-| 単体テスト（JVM） | **PASS** | 2026-12-13 に `./gradlew testDebugUnitTest` を実行。**45 クラス・267 件・失敗 0・エラー 0・skip 0** |
+| 単体テスト（JVM） | **PASS** | 2026-12-15 に `./gradlew testDebugUnitTest` を実行。**46 クラス・284 件・失敗 0・エラー 0・skip 0** |
 | デバッグ APK のビルド | **PASS** | 同日 `./gradlew assembleDebug` が BUILD SUCCESSFUL。`app-debug.apk` 約 12.8MB |
 | CI の `build`（単体テスト＋APK） | **PASS** | GitHub Actions。直近の成功：`3b310fd`（2026-12-11）ほか |
 | CI の `emulator-test`（計装・実発信なし） | **FAIL**（直近） | 下の §2 |
@@ -64,7 +64,7 @@
 
 | 実施内容 | 日時 | 結果 |
 |---|---|---|
-| 単体テストの実行 | 2026-12-13 | PASS（267 件） |
+| 単体テストの実行 | 2026-12-15 | PASS（284 件） |
 | デバッグ APK のビルド | 2026-12-13 | PASS |
 | CI の直近実行の確認 | 2026-12-13 | `build` PASS・`emulator-test` FAIL（§2） |
 | ソースコードの通読（105 ファイル・本体） | 2026-12-13 | 資料へ反映（[`FILE_REFERENCE.md`](FILE_REFERENCE.md)） |

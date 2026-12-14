@@ -99,6 +99,34 @@ object DailyReport {
         return sb.toString().trimEnd('\n') + "\n"
     }
 
+    /**
+     * 複数の日をつなげて 1 つの文面にする（D-056・2026-12-15 ユーザー要望「すべてつなげてコピー」）。
+     * 日ごとに「日付＋3 区分」の固まりを作り、空行ではさんで並べる。古い日から新しい日の順。
+     *
+     * @param days 「1 行目に出す日付」と「その日の行」の組を、出したい順に並べたもの
+     * @param includeEmptySections 行が無い区分の見出しも出すか
+     * @param skipEmptyDays 1 行も無い日を飛ばすか（既定：飛ばす）
+     */
+    fun renderDays(
+        days: List<Pair<String, Map<Section, List<Entry>>>>,
+        includeEmptySections: Boolean = true,
+        skipEmptyDays: Boolean = true,
+    ): String {
+        val blocks = days.mapNotNull { (header, entries) ->
+            val any = entries.values.any { rows -> rows.any { it.name.isNotBlank() } }
+            if (!any && skipEmptyDays) null
+            else render(header, entries, includeEmptySections)
+        }
+        return blocks.joinToString("\n")
+    }
+
+    /** 1 行に出すタグ欄の数（D-055）。1〜7。 */
+    const val MIN_SLOTS = 1
+    const val MAX_SLOTS = 7
+
+    /** 欄の数に合わせてタグを切り詰める。 */
+    fun fitSlots(tags: List<Tag>, slots: Int): List<Tag> = tags.take(slots.coerceIn(MIN_SLOTS, MAX_SLOTS))
+
     // ---- 保存のための文字列化（DB には 1 列で入れる） ----
 
     /** タグどうしの区切り。本文に出ない制御文字を使う。 */

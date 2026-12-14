@@ -134,4 +134,77 @@ class DailyReportTest {
         assertEquals(Section.APPO, Section.of("appo"))
         assertEquals(null, Section.of("nope"))
     }
+
+    // ---- D-055／D-056（2026-12-15 ユーザー要望） ----
+
+    @Test
+    fun limitsTheTagsToTheNumberOfSlots() {
+        val tags = listOf(Tag("あ"), Tag("い"), Tag("う"), Tag("え"))
+        assertEquals(1, DailyReport.fitSlots(tags, 1).size)
+        assertEquals(3, DailyReport.fitSlots(tags, 3).size)
+        assertEquals(4, DailyReport.fitSlots(tags, 7).size)
+        // 範囲の外は丸める
+        assertEquals(1, DailyReport.fitSlots(tags, 0).size)
+        assertEquals(4, DailyReport.fitSlots(tags, 99).size)
+        assertEquals(1, DailyReport.MIN_SLOTS)
+        assertEquals(7, DailyReport.MAX_SLOTS)
+    }
+
+    @Test
+    fun joinsEveryDayIntoOneText() {
+        val out = DailyReport.renderDays(
+            days = listOf(
+                "12/13" to mapOf(Section.APPO to listOf(Entry("山田", listOf(Tag("エルメ登録済"))))),
+                "12/14" to mapOf(Section.CURRENT to listOf(Entry("鈴木", listOf(Tag("不在"))))),
+            ),
+            includeEmptySections = false,
+        )
+        assertEquals(
+            """
+            12/13
+
+            【アポ📞】
+            山田様　エルメ登録済
+
+            12/14
+
+            【現客】
+            鈴木様　不在
+            """.trimIndent() + "\n",
+            out,
+        )
+    }
+
+    @Test
+    fun skipsDaysWithNoRows() {
+        val out = DailyReport.renderDays(
+            days = listOf(
+                "12/13" to emptyMap(),
+                "12/14" to mapOf(Section.APPO to listOf(Entry("山田"))),
+            ),
+            includeEmptySections = false,
+        )
+        assertEquals("12/14\n\n【アポ📞】\n山田様\n", out)
+        // 飛ばさない指定なら見出しだけの日も出る
+        val keep = DailyReport.renderDays(
+            days = listOf("12/13" to emptyMap()),
+            includeEmptySections = false,
+            skipEmptyDays = false,
+        )
+        assertEquals("12/13\n", keep)
+    }
+
+    @Test
+    fun oneDayLooksTheSameWhetherJoinedOrNot() {
+        val entries = mapOf(Section.APPO to listOf(Entry("山田", listOf(Tag("入金")))))
+        assertEquals(
+            DailyReport.render("12/14", entries),
+            DailyReport.renderDays(listOf("12/14" to entries)),
+        )
+    }
+
+    @Test
+    fun anEmptyRangeGivesAnEmptyText() {
+        assertEquals("", DailyReport.renderDays(emptyList()))
+    }
 }

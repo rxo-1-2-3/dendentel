@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-15 / ブランチ feature/report-slots（v0.9.21・D-054〜D-056）
+
+**きっかけ**：ユーザー指示「先にタブが 7 つになって横幅を解消できるように／タグを１～７まで表示の数を決めれるようにして／名前を入れた人はこちらが削除するまで残して／次の日にまたアポが追加の時は消すまで残し続けて／すべてつなげてテキストベースでコピーできるように／今日だけのコピーと日時指定コピーと全期間コピーってこと」。
+
+**変えたもの**
+
+| ファイル | 変更 |
+|---|---|
+| `ui/AppRoot.kt` | `AppTab` に短縮名 `short` を追加（自動発信→発信、メッセージ→SMS）。タブの文字を `labelSmall`・`maxLines = 1`・折り返しなしに（D-054） |
+| `settings/SettingsRepository.kt` | `reportTagSlots`（既定 2）を追加。`sanitize` で 1〜7 に丸める（D-055） |
+| `report/DailyReport.kt` | `renderDays()`（日ごとの固まりをつなげる）・`MIN_SLOTS` / `MAX_SLOTS` / `fitSlots()` を追加 |
+| `data/Daos.kt` | `ReportDao` に `observeAll()`・`allRows()`・`clearAll()` を追加 |
+| `ui/DailyReportScreen.kt` | 作り直し。コピー範囲（今日だけ／期間を決めて／全部）・タグ欄 1〜7・行ごとの日付表示・タグ選択ダイアログ |
+| `app/build.gradle.kts`・`VERSION` | 0.9.20/58 → **0.9.21/59** |
+| 資料 | `CHANGELOG.md`・`docs/decision_log.md`（D-054〜D-056）・`docs/FEATURES.md`・`docs/SCREEN_REFERENCE.md`・`docs/CONFIGURATION.md`・`docs/PROJECT_STATUS.md`・`docs/TEST_REPORT.md`・`README.md`・`docs/manual/index.html` |
+
+**変えていないもの**：DB のかたち（version 12 のまま。`report_entries` は元から日付を持っていた）、既存のデータ、発信まわりの動き。
+
+**テスト**：単体 **284 件 PASS**（46 クラス・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施。
+
+**残り**：実機でタブ 7 つの見え方を確認（`[要検証]`）。行をまとめて消す操作は付けていない（要るなら追加）。
+
 ## 2026-12-14 / ブランチ feature/daily-report（v0.9.20・D-053）
 
 **種別**：feature（日報の入力フォームとテキストのコピー）
