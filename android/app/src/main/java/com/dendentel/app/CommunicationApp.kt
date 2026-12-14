@@ -81,6 +81,10 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
                         }
                     }
                     if (seeds.isNotEmpty()) db.reports().insertTags(seeds)
+                    // 版で消すことにしたタグ（D-058）。書いた行の文字は消さない
+                    report.tagsToRemove(since).forEach { (section, labels) ->
+                        labels.forEach { db.reports().deleteTagByLabel(section.key, it) }
+                    }
                     settings.update { it.copy(reportTagsRev = report.TAGS_REV) }
                 }
             }
