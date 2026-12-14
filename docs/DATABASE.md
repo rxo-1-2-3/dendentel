@@ -4,8 +4,8 @@
 旧 [`database_catalog.md`](database_catalog.md) は設計案（TBL-01〜14）で、テーブル名も構成も実装とは別物。
 
 - 種類：Room（SQLite）／ファイル名 `dendentel.db`／端末の中だけ（外部に出さない）
-- **version = 11**・`exportSchema = false`・移行は 10 本（[`MIGRATIONS.md`](MIGRATIONS.md)）
-- テーブル 15・DAO 14（`AppDatabase.kt`）
+- **version = 12**・`exportSchema = false`・移行は 11 本（[`MIGRATIONS.md`](MIGRATIONS.md)）
+- テーブル 17・DAO 15（`AppDatabase.kt`）
 
 ## 1. テーブル一覧
 
@@ -26,6 +26,8 @@
 | `customer_profiles` | `CustomerProfile` | 取り込んだ営業情報（担当・他社利用・信用・余力など） |
 | `scheduled_messages` | `ScheduledMessage` | SMS の送信予約 |
 | `customer_ids` | `CustomerIdEntry` | 電話番号ごとの顧客ID（`C000123` の番号） |
+| `report_entries` | `ReportEntry` | 日報の 1 行（日付・区分・名前・タグ・並び順） |
+| `report_tags` | `ReportTag` | 日報で選べるタグ（区分ごと・ユーザーが足せる） |
 
 ## 2. 主な列
 
@@ -61,6 +63,11 @@
 `phones`・`emails`（複数をまとめて 1 列に格納）、`sheetStatus`（取り込んだ架電ステータス）、
 `extras`（追加項目を「見出し→値」でまとめた文字列）、`rawRow`（元の行）、`layoutId`。
 
+### `report_entries`（日報の 1 行・D-053）
+
+`day`（`yyyy-MM-dd`）・`section`（`appo` / `contract` / `current`）・`name`・`tags`・`position`・`updatedAt`。
+`tags` はタグの並びを 1 列に入れたもので、区切りと入れ子の形は `DailyReport.encodeTags` / `decodeTags` が決める（本文に出ない制御文字を使う）。
+
 ### そのほか
 
 - `appointments`：`scheduledAt`（次回の約束・文字列）・`place`・`detail`・`person`・`email`・`address`。
@@ -74,6 +81,7 @@
 |---|---|
 | `appointments.callEventId` | **UNIQUE**（通話 1 件につきアポイント 1 つ） |
 | `app_contacts.batchId` | 索引（一括登録の取り消し・グループ分けを速くするため） |
+| `report_entries.day` | 索引（その日の行を引くため） |
 | `group_members` | 複合主キー（`groupId`・`contactId`） |
 | `contact_meta.contactId` | 主キー |
 | `customer_ids.numberKey` | 主キー |

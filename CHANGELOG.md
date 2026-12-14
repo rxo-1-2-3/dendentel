@@ -6,6 +6,17 @@
 
 ## [Unreleased]
 
+### Added（2026-12-14・v0.9.20・日報・D-053）
+- **日報**のタブ（📝）を追加しました。毎日書いている形を、入力フォームで作ってそのままコピーできます。
+  - 区分は【アポ📞】【契約🤝】【現客】の 3 つ。「＋ 行を足す」で人を増やし、お名前を入れてタグを選びます（「様」は自動で付きます）。
+  - タグは 1 行に何個でも並べられます（例：`鈴木様　16時に電話　営業立花`）。
+  - タグの横の「…」で**入れ子**にできます（`◯日午前中→営業〇〇が対応「15日・立花」`）。
+  - タグは区分ごとに足せます・消せます。最初に入っているのはご指定の 14 個（アポ 2・契約 2・現客 10）。消した分を勝手に戻すことはしません。
+  - 1 行目の日付は `12/14` / `2026/12/14` / 日時指定（自由入力を付け足せる）から選べます。前の日・今日・次の日のボタンもあります。
+  - **「今日の結果から入れる」** で、その日の架電結果から名前を拾って行を作ります（アポ成立→アポ、契約者→契約、相手と話せた結果→現客）。同じ区分の同じ名前は重ねません。
+  - 「文面をコピー」でテキストとしてコピーできます。保存はこの端末の中だけです。
+- DB を version 12 に上げました（`report_entries`・`report_tags` の追加のみ。既存のデータはそのまま）。
+
 ### Docs（2026-12-13・既存プロジェクトの完全調査と管理資料の整備）
 - 実装を一から調査し、**現在動いているものに一致した管理資料**を整備しました。**アプリのコードは 1 行も変えていません。**
 - 新規：`VERSION`、`docs/DOCUMENT_MAP.md`（資料の対応表）、`docs/FILE_REFERENCE.md`（全ファイル台帳）、`docs/ARCHITECTURE.md`、`docs/TECHNICAL_REFERENCE.md`、`docs/DATABASE.md`、`docs/MIGRATIONS.md`、`docs/CONFIGURATION.md`、`docs/DEPENDENCIES.md`、`docs/SCREEN_REFERENCE.md`、`docs/FEATURES.md`、`docs/PROJECT_STATUS.md`、`docs/TEST_REPORT.md`、`docs/API_REFERENCE.md`、`docs/BACKUP_RESTORE.md`、`docs/TODO.md`、`docs/FAQ.md`、`docs/TROUBLESHOOTING.md`、`docs/USER_MANUAL.md`、`docs/RELEASE_NOTES.md`、`docs/PROJECT_RULES.md`（資料の更新ルール）。

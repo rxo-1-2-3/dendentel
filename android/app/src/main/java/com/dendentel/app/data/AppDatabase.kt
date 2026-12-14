@@ -24,8 +24,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomerProfile::class,
         ScheduledMessage::class,
         CustomerIdEntry::class,
+        ReportEntry::class,
+        ReportTag::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -43,6 +45,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun customerProfiles(): CustomerProfileDao
     abstract fun scheduledMessages(): ScheduledMessageDao
     abstract fun customerIds(): CustomerIdDao
+    abstract fun reports(): ReportDao
 
     companion object {
         /** v1 → v2：一括登録の取り消し用テーブルを追加（既存データは保持）。 */
@@ -148,6 +151,24 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** 人が直したフリガナの列を足す（D-037）。 */
+        /** v12：日報（D-053）。`report_entries` と `report_tags` を足す。既存のデータはそのまま。 */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS report_entries (" +
+                        "id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, " +
+                        "day TEXT NOT NULL, section TEXT NOT NULL, name TEXT NOT NULL, " +
+                        "tags TEXT NOT NULL, position INTEGER NOT NULL, updatedAt INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_report_entries_day ON report_entries (day)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS report_tags (" +
+                        "id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, " +
+                        "section TEXT NOT NULL, label TEXT NOT NULL, position INTEGER NOT NULL)",
+                )
+            }
+        }
+
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `contact_meta` ADD COLUMN `furigana` TEXT NOT NULL DEFAULT ''")
@@ -160,7 +181,7 @@ abstract class AppDatabase : RoomDatabase() {
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, "dendentel.db")
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build()
         }
     }
 }
