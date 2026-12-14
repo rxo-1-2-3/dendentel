@@ -167,4 +167,37 @@ object DailyReport {
             "利益確約済み",
         ),
     )
+
+    /** 担当のタグ（2026-12-15 ユーザー要望・D-057）。どの区分でも使うので 3 区分すべてに入れる。 */
+    val STAFF_TAGS: List<String> = listOf("立花", "成瀬", "水元", "小野田")
+
+    /**
+     * 初期タグの版。足したタグを**一度だけ**入れるために使う。
+     * 設定 `reportTagsRev` に入れた版を控え、それより後の版で足した分だけを入れる
+     * （ユーザーが消したタグを勝手に戻さないため）。
+     */
+    const val TAGS_REV = 2
+
+    /** 版ごとに足したタグ。1＝最初の 14 個（D-053）、2＝担当 4 人（D-057）。 */
+    private val TAG_REVISIONS: Map<Int, Map<Section, List<String>>> = mapOf(
+        1 to DEFAULT_TAGS,
+        2 to Section.entries.associateWith { STAFF_TAGS },
+    )
+
+    /**
+     * [since] より後の版で足されたタグのうち、[existing]（いま入っているタグ）に無いものを返す。
+     * 同じ名前は入れない。戻り値が空なら足すものは無い。
+     */
+    fun tagsToSeed(since: Int, existing: Map<Section, List<String>>): Map<Section, List<String>> {
+        val out = LinkedHashMap<Section, MutableList<String>>()
+        TAG_REVISIONS.keys.sorted().filter { it > since }.forEach { rev ->
+            TAG_REVISIONS.getValue(rev).forEach { (section, labels) ->
+                labels.forEach { label ->
+                    val have = existing[section].orEmpty() + out[section].orEmpty()
+                    if (label !in have) out.getOrPut(section) { mutableListOf() }.add(label)
+                }
+            }
+        }
+        return out.filterValues { it.isNotEmpty() }
+    }
 }

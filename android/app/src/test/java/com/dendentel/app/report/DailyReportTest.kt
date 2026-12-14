@@ -207,4 +207,37 @@ class DailyReportTest {
     fun anEmptyRangeGivesAnEmptyText() {
         assertEquals("", DailyReport.renderDays(emptyList()))
     }
+
+    // ---- D-057 担当タグ（2026-12-15 ユーザー要望） ----
+
+    @Test
+    fun addsTheStaffTagsToEverySection() {
+        val seed = DailyReport.tagsToSeed(since = 1, existing = emptyMap())
+        Section.entries.forEach { s ->
+            assertEquals(listOf("立花", "成瀬", "水元", "小野田"), seed[s])
+        }
+    }
+
+    @Test
+    fun seedsEverythingFromScratch() {
+        val seed = DailyReport.tagsToSeed(since = 0, existing = emptyMap())
+        // 最初の 14 個＋担当 4 人 × 3 区分
+        assertEquals(listOf("エルメ未登録", "エルメ登録済", "立花", "成瀬", "水元", "小野田"), seed[Section.APPO])
+        assertEquals(14 + 12, seed.values.sumOf { it.size })
+        assertEquals(2, DailyReport.TAGS_REV)
+    }
+
+    @Test
+    fun doesNotAddATagThatIsAlreadyThere() {
+        val seed = DailyReport.tagsToSeed(
+            since = 1,
+            existing = mapOf(Section.CURRENT to listOf("立花", "不在")),
+        )
+        assertEquals(listOf("成瀬", "水元", "小野田"), seed[Section.CURRENT])
+    }
+
+    @Test
+    fun addsNothingWhenTheRevisionIsCurrent() {
+        assertEquals(emptyMap<Section, List<String>>(), DailyReport.tagsToSeed(DailyReport.TAGS_REV, emptyMap()))
+    }
 }

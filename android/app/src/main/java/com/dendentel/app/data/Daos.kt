@@ -442,6 +442,10 @@ interface ReportDao {
     @Query("SELECT COUNT(*) FROM report_tags")
     suspend fun tagCount(): Int
 
+    /** いま入っているタグ（足すタグが重ならないか見るため・D-057）。 */
+    @Query("SELECT * FROM report_tags ORDER BY section, position, id")
+    suspend fun allTags(): List<ReportTag>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTags(tags: List<ReportTag>)
 
