@@ -4,6 +4,24 @@
 
 ---
 
+## 2026-12-15 / ブランチ feature/drop-eigyo-tachibana（v0.9.23・D-058）
+
+**きっかけ**：ユーザー判断「立花だけでいい」。
+
+**変えたもの**
+
+| ファイル | 変更 |
+|---|---|
+| `report/DailyReport.kt` | 初期タグから「営業立花」を削除。`TAG_REMOVALS`・`tagsToRemove()` を追加、`TAGS_REV` を 2 → 3 |
+| `data/Daos.kt` | `ReportDao.deleteTagByLabel()` を追加 |
+| `CommunicationApp.kt` | 版で消すことにしたタグを一度だけ消す処理を追加 |
+| `app/build.gradle.kts`・`VERSION` | 0.9.22/60 → **0.9.23/61** |
+| 資料 | `CHANGELOG.md`・`docs/decision_log.md`（D-058）・`docs/FEATURES.md`・`docs/CONFIGURATION.md`・`docs/PROJECT_STATUS.md`・`docs/TEST_REPORT.md`・`README.md`・`docs/manual/index.html` |
+
+**変えていないもの**：すでに書いた行の文字（`営業立花` と入っている過去の行はそのまま）、ほかのタグ、DB のかたち（version 12）。
+
+**テスト**：単体 **289 件 PASS**（46 クラス・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施。
+
 ## 2026-12-15 / ブランチ feature/staff-tags（v0.9.22・D-057）
 
 **きっかけ**：ユーザー指示「担当タグ 立花／成瀬／水元／小野田 追加して」。

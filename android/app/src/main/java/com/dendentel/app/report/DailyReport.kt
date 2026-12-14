@@ -15,7 +15,7 @@ package com.dendentel.app.report
  * 佐藤様　入金
  *
  * 【現客】
- * 鈴木様　14時に電話　営業立花
+ * 鈴木様　14時に電話　立花
  * 高橋様　◯日午前中→営業〇〇が対応「補足」
  * ```
  *
@@ -156,7 +156,6 @@ object DailyReport {
         Section.CONTRACT to listOf("未入金", "入金"),
         Section.CURRENT to listOf(
             "◯日午前中→営業〇〇が対応",
-            "営業立花",
             "明日再度",
             "一週間がご多忙",
             "再度クロージング",
@@ -176,13 +175,34 @@ object DailyReport {
      * 設定 `reportTagsRev` に入れた版を控え、それより後の版で足した分だけを入れる
      * （ユーザーが消したタグを勝手に戻さないため）。
      */
-    const val TAGS_REV = 2
+    const val TAGS_REV = 3
 
     /** 版ごとに足したタグ。1＝最初の 14 個（D-053）、2＝担当 4 人（D-057）。 */
     private val TAG_REVISIONS: Map<Int, Map<Section, List<String>>> = mapOf(
         1 to DEFAULT_TAGS,
         2 to Section.entries.associateWith { STAFF_TAGS },
     )
+
+    /**
+     * 版ごとに**消す**タグ（D-058）。3＝現客の「営業立花」（担当の「立花」と二重のため・ユーザー判断）。
+     * 消すのは選べるタグだけで、すでに書いた行の文字はそのまま残す。
+     */
+    private val TAG_REMOVALS: Map<Int, Map<Section, List<String>>> = mapOf(
+        3 to mapOf(Section.CURRENT to listOf("営業立花")),
+    )
+
+    /** [since] より後の版で消すことにしたタグを返す。 */
+    fun tagsToRemove(since: Int): Map<Section, List<String>> {
+        val out = LinkedHashMap<Section, MutableList<String>>()
+        TAG_REMOVALS.keys.sorted().filter { it > since }.forEach { rev ->
+            TAG_REMOVALS.getValue(rev).forEach { (section, labels) ->
+                labels.forEach { label ->
+                    if (label !in out[section].orEmpty()) out.getOrPut(section) { mutableListOf() }.add(label)
+                }
+            }
+        }
+        return out.filterValues { it.isNotEmpty() }
+    }
 
     /**
      * [since] より後の版で足されたタグのうち、[existing]（いま入っているタグ）に無いものを返す。

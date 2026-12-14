@@ -451,4 +451,8 @@ interface ReportDao {
 
     @Query("DELETE FROM report_tags WHERE id = :id")
     suspend fun deleteTag(id: Long)
+
+    /** 名前で消す（初期タグの入れ替え用・D-058）。書いた行の文字はそのまま。 */
+    @Query("DELETE FROM report_tags WHERE section = :section AND label = :label")
+    suspend fun deleteTagByLabel(section: String, label: String)
 }

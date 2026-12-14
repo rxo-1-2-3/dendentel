@@ -122,7 +122,8 @@ class DailyReportTest {
         assertEquals(listOf("エルメ未登録", "エルメ登録済"), DailyReport.DEFAULT_TAGS[Section.APPO])
         assertEquals(listOf("未入金", "入金"), DailyReport.DEFAULT_TAGS[Section.CONTRACT])
         val current = DailyReport.DEFAULT_TAGS.getValue(Section.CURRENT)
-        assertEquals(10, current.size)
+        // 「営業立花」は担当の「立花」と二重なので外した（D-058）ので 10 → 9
+        assertEquals(9, current.size)
         assertTrue("不在" in current)
         assertTrue("利益確約済み" in current)
         assertTrue("◯日午前中→営業〇〇が対応" in current)
@@ -221,10 +222,10 @@ class DailyReportTest {
     @Test
     fun seedsEverythingFromScratch() {
         val seed = DailyReport.tagsToSeed(since = 0, existing = emptyMap())
-        // 最初の 14 個＋担当 4 人 × 3 区分
+        // 最初の 13 個（営業立花を外した・D-058）＋担当 4 人 × 3 区分
         assertEquals(listOf("エルメ未登録", "エルメ登録済", "立花", "成瀬", "水元", "小野田"), seed[Section.APPO])
-        assertEquals(14 + 12, seed.values.sumOf { it.size })
-        assertEquals(2, DailyReport.TAGS_REV)
+        assertEquals(13 + 12, seed.values.sumOf { it.size })
+        assertEquals(3, DailyReport.TAGS_REV)
     }
 
     @Test
@@ -239,5 +240,16 @@ class DailyReportTest {
     @Test
     fun addsNothingWhenTheRevisionIsCurrent() {
         assertEquals(emptyMap<Section, List<String>>(), DailyReport.tagsToSeed(DailyReport.TAGS_REV, emptyMap()))
+    }
+
+    @Test
+    fun dropsTheDuplicateStaffTag() {
+        // 現客の「営業立花」は担当の「立花」と二重なので消す（D-058）
+        assertEquals(listOf("営業立花"), DailyReport.tagsToRemove(since = 2)[Section.CURRENT])
+        assertEquals(1, DailyReport.tagsToRemove(2).values.sumOf { it.size })
+        // 版が追いついていれば消すものは無い
+        assertEquals(emptyMap<Section, List<String>>(), DailyReport.tagsToRemove(DailyReport.TAGS_REV))
+        // 初期タグにももう入っていない
+        assertEquals(false, DailyReport.DEFAULT_TAGS.getValue(Section.CURRENT).contains("営業立花"))
     }
 }
