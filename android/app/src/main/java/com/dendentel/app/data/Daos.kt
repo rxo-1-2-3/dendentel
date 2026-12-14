@@ -411,6 +411,16 @@ interface ReportDao {
     @Query("SELECT * FROM report_entries WHERE day = :day ORDER BY section, position, id")
     suspend fun day(day: String): List<ReportEntry>
 
+    /** 消すまで残す（D-056）。日付をまたいで全部出す。 */
+    @Query("SELECT * FROM report_entries ORDER BY day, section, position, id")
+    fun observeAll(): Flow<List<ReportEntry>>
+
+    @Query("SELECT * FROM report_entries ORDER BY day, section, position, id")
+    suspend fun allRows(): List<ReportEntry>
+
+    @Query("DELETE FROM report_entries")
+    suspend fun clearAll()
+
     @Query("SELECT DISTINCT day FROM report_entries ORDER BY day DESC LIMIT 60")
     fun observeDays(): Flow<List<String>>
 

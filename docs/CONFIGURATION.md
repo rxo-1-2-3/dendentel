@@ -29,6 +29,7 @@
 | `autoDialFields` | String | `""` | 自動発信の「現在の相手」に出す項目と順番（D-047）。空＝初期の並び、`-`＝名前と電話番号だけ |
 | `speakTargets` | Boolean | `false` | 次の相手を読み上げる（自分の端末だけ） |
 | `soundEffects` | Boolean | `false` | 通話の終わり・完了・停止で音を鳴らす |
+| `reportTagSlots` | Int | `2` | 日報の 1 行に出すタグ欄の数。1〜7 に丸める（D-055） |
 
 ## 3. 外部連携
 
