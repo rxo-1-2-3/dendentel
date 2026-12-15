@@ -56,3 +56,4 @@ Thumbs.db
 desktop.ini
 *.swp
 *~
+web/dist/
