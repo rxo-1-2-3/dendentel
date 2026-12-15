@@ -48,6 +48,30 @@ data class AppSettings(
      * 予想なので当たらないことがある。本人のデータとして保存はしない。
      */
     val guessFurigana: Boolean = false,
+    /**
+     * 通話中に選んだ結果タグで、電話を切ったあとそのまま記録して次に進む（D-046・2026-12-11 ユーザー要望）。
+     * タグを選んでいないときは、これまでどおり結果入力の画面で待つ（既定の流れは変えない）。
+     * 間違って押したときは履歴から直せる。
+     */
+    val submitTagOnHangUp: Boolean = true,
+    /**
+     * 自動発信の画面の「現在の相手」に出す項目と順番（D-047・2026-12-11 ユーザー要望）。
+     * `CallCardFields.spec()` の文字列。空は初期の並び、`-` は名前と電話番号だけ。
+     */
+    val autoDialFields: String = "",
+    /** 通話中にワンタップで開くアプリ（D-048）。空なら出さない。 */
+    val externalAppPackage: String = "",
+    /** そのアプリの名前（ボタンに出す。取れなかったときはパッケージ名）。 */
+    val externalAppLabel: String = "",
+    /**
+     * スピーカー越しに読み上げるガイダンスの文（D-050・試験）。
+     * `[要検証]` 相手に聞こえるかは端末次第（エコーキャンセルで消される可能性がある）。
+     */
+    val guidanceText: String = "",
+    /** 日報の 1 行に出すタグ欄の数（1〜7・D-055）。 */
+    val reportTagSlots: Int = 2,
+    /** 日報の初期タグをどの版まで入れたか（D-057）。0＝まだ入れていない。 */
+    val reportTagsRev: Int = 0,
 )
 
 enum class ThemeMode(val label: String) {
@@ -125,6 +149,13 @@ class SettingsRepository(context: Context) {
             speakTargets = prefs.getBoolean("speakTargets", d.speakTargets),
             soundEffects = prefs.getBoolean("soundEffects", d.soundEffects),
             guessFurigana = prefs.getBoolean("guessFurigana", d.guessFurigana),
+            submitTagOnHangUp = prefs.getBoolean("submitTagOnHangUp", d.submitTagOnHangUp),
+            autoDialFields = prefs.getString("autoDialFields", d.autoDialFields) ?: d.autoDialFields,
+            externalAppPackage = prefs.getString("externalAppPackage", d.externalAppPackage) ?: d.externalAppPackage,
+            externalAppLabel = prefs.getString("externalAppLabel", d.externalAppLabel) ?: d.externalAppLabel,
+            guidanceText = prefs.getString("guidanceText", d.guidanceText) ?: d.guidanceText,
+            reportTagSlots = prefs.getInt("reportTagSlots", d.reportTagSlots),
+            reportTagsRev = prefs.getInt("reportTagsRev", d.reportTagsRev),
         )
     }
 
@@ -162,6 +193,13 @@ class SettingsRepository(context: Context) {
             .putBoolean("speakTargets", s.speakTargets)
             .putBoolean("soundEffects", s.soundEffects)
             .putBoolean("guessFurigana", s.guessFurigana)
+            .putBoolean("submitTagOnHangUp", s.submitTagOnHangUp)
+            .putString("autoDialFields", s.autoDialFields)
+            .putString("externalAppPackage", s.externalAppPackage)
+            .putString("externalAppLabel", s.externalAppLabel)
+            .putString("guidanceText", s.guidanceText)
+            .putInt("reportTagSlots", s.reportTagSlots)
+            .putInt("reportTagsRev", s.reportTagsRev)
             .putString("themeMode", s.themeMode.name)
             .putLong("lastAutoSource", s.lastAutoSource)
             .apply()
@@ -177,6 +215,8 @@ class SettingsRepository(context: Context) {
             intervalSec = s.intervalSec.coerceIn(5, 3600),
             dailySmsLimit = s.dailySmsLimit.coerceIn(0, 500),
             skipRecentDays = s.skipRecentDays.coerceIn(0, 365),
+            reportTagSlots = s.reportTagSlots.coerceIn(1, 7),
+            reportTagsRev = s.reportTagsRev.coerceAtLeast(0),
         )
     }
 }

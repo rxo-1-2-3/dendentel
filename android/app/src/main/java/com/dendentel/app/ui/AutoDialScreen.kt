@@ -34,14 +34,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.dendentel.app.AppContainer
 import com.dendentel.app.automation.AutoDialController
+import com.dendentel.app.automation.CallCardFields
+import com.dendentel.app.external.ExternalApps
 import com.dendentel.app.automation.AutomationPolicy
 import com.dendentel.app.data.CallMethod
 import com.dendentel.app.data.CallResult
@@ -489,7 +495,11 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
     var memo by remember(s.index, s.currentEventId) { mutableStateOf(callMemo) }
     LaunchedEffect(callMemo) { if (callMemo != memo) memo = callMemo } // 通知から足された分を反映
     fun editMemo(v: String) { memo = v; container.autoDial.setCallMemo(v) }
+    // 通話中に選んだタグ（D-046）があれば、結果入力でもそれを選んだ状態にする
     var picked by remember(s.index) { mutableStateOf<String?>(null) }
+    LaunchedEffect(s.index, s.pendingResult) {
+        if (s.pendingResult.isNotBlank() && picked == null) picked = s.pendingResult
+    }
     // 次回の約束（アポイント・再度TEL のとき・D-034）
     var schedule by remember(s.index) { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -499,51 +509,10 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text("現在の相手", style = MaterialTheme.typography.labelMedium)
+                // 名前と電話番号はいつも出す。その下に出す項目と順番は設定で変えられる（D-047）
                 Text(s.current?.name ?: "-", style = MaterialTheme.typography.headlineSmall)
                 Text(s.current?.number ?: "", style = MaterialTheme.typography.titleMedium)
-                // 顧客ID（電話番号ごと・D-030）
-                val customerMap by remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
-                s.current?.number?.let { com.dendentel.app.customers.CustomerIds.label(customerMap, listOf(it)) }?.let {
-                    Text("顧客ID：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_customer_id"))
-                }
-                s.current?.email?.takeIf { it.isNotBlank() }?.let {
-                    Text("メール：$it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("current_email"))
-                }
-                // フリガナ（D-036／D-037）。人が直したものがあればそれを出し、無ければ設定がオンのときだけ予想。
-                run {
-                    val corrected = metas.firstOrNull { it.contactId == s.current?.contactId }?.furigana.orEmpty()
-                    s.current?.name?.let { n ->
-                        com.dendentel.app.furigana.Furigana.of(
-                            n,
-                            corrected,
-                            "",
-                            if (container.settings.current.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
-                        )
-                    }?.let { f ->
-                        Text(
-                            f.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("current_furigana"),
-                        )
-                    }
-                }
-                // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。契約中の事業者ではない。
-                s.current?.number?.let {
-                    com.dendentel.app.screening.NumberScreener
-                        .screen(it, com.dendentel.app.screening.NumberBands.current()).summary(withArea = true)
-                }
-                    ?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("current_screening"))
-                    }
-                s.current?.company?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                // 取り込んだシートの項目（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など・D-024）
-                s.current?.info?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("current_info"))
-                }
-                Spacer(Modifier.height(6.dp))
-                Text("次の相手：${s.next?.name ?: "なし"}", style = MaterialTheme.typography.bodySmall)
-                Text("回線：${s.line?.label ?: "端末の既定"}", style = MaterialTheme.typography.bodySmall)
+                CurrentTargetFields(container, s, metas)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -566,6 +535,15 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                 Text(
                     "通話中は電話の画面が前に出ます。このアプリに切り替えるか、通知の「メモを書く」からメモできます。",
                     style = MaterialTheme.typography.bodySmall,
+                )
+                // 通話中に使う道具：ほかのアプリを開く（D-048）／ガイダンスを読み上げる（D-050・試験）
+                InCallTools(container)
+                // 通話中に結果タグを選ぶ（D-046・2026-12-11 ユーザー要望）。押しても記録はせず、切った時点で結果にする
+                Spacer(Modifier.height(8.dp))
+                InCallTagPicker(
+                    picked = s.pendingResult,
+                    submitOnHangUp = container.settings.state.collectAsState().value.submitTagOnHangUp,
+                    onPick = { container.autoDial.pickResultDuringCall(it) },
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = { container.autoDial.markCallEnded() }, modifier = Modifier.fillMaxWidth()) { Text("通話終了（結果入力へ）") }
@@ -597,6 +575,8 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                     }
                 }
                 MemoField(value = memo, onValueChange = { editMemo(it) }, label = "メモ（任意・通話中メモも入っています）", minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth().testTag("result_memo"))
+                // 通話が終わったあとに、声でメモを入れる（D-049）。通話中は端末がマイクを渡さないので出さない
+                VoiceMemoButton { said -> editMemo(if (memo.isBlank()) said else memo.trimEnd() + "\n" + said) }
                 // 次回の約束（D-034）。アポイント・再度TEL のときに入れる。SMS テンプレートの {予定} に入る。
                 if (picked == CallResult.APPOINTMENT || picked == CallResult.CALLBACK) {
                     OutlinedTextField(
@@ -664,6 +644,210 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
 
 /** 開始前の対象一覧に最初に出す件数（残りは「全件を見る」で選ぶ）。 */
 private const val PREVIEW_ROWS = 30
+
+/**
+ * 「現在の相手」の欄に出す項目（D-047・2026-12-11 ユーザー要望「連絡する人の情報をカスタマイズできる機能」）。
+ * 名前と電話番号は呼び出し側でいつも出す。ここは設定で選んだ項目を、選んだ順に出す。
+ * 値が空の項目は行を作らない（空の「メール：」だけが並ぶのを避ける）。
+ */
+@Composable
+private fun CurrentTargetFields(
+    container: AppContainer,
+    s: AutoDialController.Session,
+    metas: List<com.dendentel.app.data.ContactMeta>,
+) {
+    val fields = CallCardFields.parse(container.settings.state.collectAsState().value.autoDialFields)
+    if (fields.isEmpty()) return
+    val t = s.current
+    val meta = remember(metas, t?.contactId) { metas.firstOrNull { it.contactId == t?.contactId } }
+
+    // 使う項目だけ読む（10 万件でも無駄な購読をしない）
+    val customerMap by if (CallCardFields.Field.CUSTOMER_ID in fields) {
+        remember { container.customerIds.observeMap() }.collectAsState(initial = emptyMap())
+    } else remember { mutableStateOf(emptyMap<String, Int>()) }
+    val groupNames: Map<Long, String>
+    val memberOf: Map<Long, List<String>>
+    if (CallCardFields.Field.GROUP in fields) {
+        val groups by remember { container.db.groups().observeAll() }.collectAsState(initial = emptyList())
+        val members by remember { container.db.groups().observeMembers() }.collectAsState(initial = emptyList())
+        groupNames = remember(groups) { groups.associate { it.id to it.name } }
+        memberOf = remember(members, groupNames) {
+            members.groupBy({ it.contactId }, { groupNames[it.groupId] }).mapValues { (_, v) -> v.filterNotNull() }
+        }
+    } else {
+        groupNames = emptyMap()
+        memberOf = emptyMap()
+    }
+    val lastLabel: String? = if (CallCardFields.Field.LAST_CALL in fields && t != null) {
+        val latest by remember { container.db.calls().observeLatestResults() }.collectAsState(initial = emptyList())
+        val byNumber = remember(latest) { com.dendentel.app.automation.CallHistoryIndex.lastByNumber(latest) }
+        remember(byNumber, t.number) {
+            byNumber[com.dendentel.app.automation.CallHistoryIndex.key(t.number)]
+                ?.let { com.dendentel.app.automation.CallHistoryIndex.label(it, com.dendentel.app.stats.DayRange.JST) }
+        }
+    } else null
+
+    Spacer(Modifier.height(4.dp))
+    fields.forEach { f ->
+        val (text, tag, accent) = when (f) {
+            CallCardFields.Field.CUSTOMER_ID ->
+                t?.number?.let { com.dendentel.app.customers.CustomerIds.label(customerMap, listOf(it)) }
+                    ?.let { Triple("顧客ID：$it", "current_customer_id", false) }
+            CallCardFields.Field.EMAIL ->
+                t?.email?.takeIf { it.isNotBlank() }?.let { Triple("メール：$it", "current_email", false) }
+            CallCardFields.Field.FURIGANA -> t?.name?.let { n ->
+                com.dendentel.app.furigana.Furigana.of(
+                    n,
+                    meta?.furigana.orEmpty(),
+                    "",
+                    if (container.settings.current.guessFurigana) com.dendentel.app.furigana.NameDict.current() else null,
+                )
+            }?.let { Triple(it.label, "current_furigana", false) }
+            // 番号の種別と、番号帯の指定を受けた事業者（F23 第 1 段階・D-032）。契約中の事業者ではない
+            CallCardFields.Field.SCREENING -> t?.number?.let {
+                com.dendentel.app.screening.NumberScreener
+                    .screen(it, com.dendentel.app.screening.NumberBands.current()).summary(withArea = true)
+            }?.takeIf { it.isNotBlank() }?.let { Triple(it, "current_screening", false) }
+            CallCardFields.Field.COMPANY ->
+                t?.company?.takeIf { it.isNotBlank() }?.let { Triple(it, "current_company", false) }
+            // 取り込んだシートの項目（ステータス・他社利用・余力・信用・繋がりやすい時間帯 など・D-024）
+            CallCardFields.Field.INFO ->
+                t?.info?.takeIf { it.isNotBlank() }?.let { Triple(it, "current_info", true) }
+            CallCardFields.Field.MEMO -> meta?.memo?.takeIf { it.isNotBlank() }
+                ?.let { Triple("メモ：" + it.lineSequence().first().take(60), "current_memo", false) }
+            CallCardFields.Field.TAGS ->
+                meta?.tags?.takeIf { it.isNotBlank() }?.let { Triple("タグ：$it", "current_tags", false) }
+            CallCardFields.Field.CONSENT ->
+                Triple(
+                    "連絡許可：" + when (meta?.consent) {
+                        com.dendentel.app.data.Consent.ALLOWED -> "あり"
+                        com.dendentel.app.data.Consent.DENIED -> "拒否"
+                        else -> "未確認"
+                    },
+                    "current_consent",
+                    false,
+                )
+            CallCardFields.Field.GROUP -> t?.contactId?.let { memberOf[it] }?.takeIf { it.isNotEmpty() }
+                ?.let { Triple("グループ：" + it.joinToString("・"), "current_group", false) }
+            CallCardFields.Field.LAST_CALL -> lastLabel?.let { Triple("前回：$it", "current_last_call", false) }
+            CallCardFields.Field.NEXT -> Triple("次の相手：${s.next?.name ?: "なし"}", "current_next", false)
+            CallCardFields.Field.LINE -> Triple("回線：${s.line?.label ?: "端末の既定"}", "current_line", false)
+        } ?: return@forEach
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag(tag),
+        )
+    }
+}
+
+/**
+ * 通話が終わったあとに、声でメモを入れる（D-049・2026-12-11 ユーザー要望「文字起こし」の現実的な代わり）。
+ *
+ * `[事実]` 通話中の音声はこのアプリに渡らない（C-22〜C-26）。一方、**通話が終わったあと**なら
+ * 端末の音声入力がそのまま使える。要点を自分の声で言えば文字になるので、打ち込む手間が省ける。
+ * 端末の音声入力（`RecognizerIntent`）に任せるので、このアプリはマイクの権限を取らない。
+ * 出典 <https://developer.android.com/reference/android/speech/RecognizerIntent>（確認日 2026-12-12）
+ */
+@Composable
+private fun VoiceMemoButton(onResult: (String) -> Unit) {
+    val context = LocalContext.current
+    var error by remember { mutableStateOf("") }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val said = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!said.isNullOrBlank()) onResult(said)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(
+            onClick = {
+                error = ""
+                val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                    )
+                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
+                    putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "メモを話してください")
+                }
+                val ok = runCatching { launcher.launch(intent); true }.getOrDefault(false)
+                if (!ok) error = "この端末では音声入力が使えません（音声入力アプリが入っていません）。"
+            },
+            modifier = Modifier.testTag("voice_memo"),
+        ) { Text("声でメモを入れる") }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(error, style = MaterialTheme.typography.bodySmall, color = WarnColor)
+        }
+    }
+}
+
+/**
+ * 通話中に使う道具（D-048／D-050・2026-12-11 ユーザー要望）。
+ * - 選んだアプリをワンタップで開く（録音アプリ・メモアプリなど）。通話は切れない。
+ * - ガイダンスの文をスピーカーから読み上げる（試験・`[要検証]` 相手に聞こえるかは端末次第）。
+ */
+@Composable
+private fun InCallTools(container: AppContainer) {
+    val context = LocalContext.current
+    val settings = container.settings.state.collectAsState().value
+    val appReady = remember(settings.externalAppPackage) {
+        ExternalApps.available(context, settings.externalAppPackage)
+    }
+    if (!appReady && settings.guidanceText.isBlank()) return
+    Spacer(Modifier.height(8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (appReady) {
+            OutlinedButton(
+                onClick = { ExternalApps.launch(context, settings.externalAppPackage) },
+                modifier = Modifier.testTag("incall_open_app"),
+            ) { Text("${settings.externalAppLabel} を開く") }
+        }
+        if (settings.guidanceText.isNotBlank()) {
+            OutlinedButton(
+                onClick = { container.announcer.speakAloud(settings.guidanceText) },
+                modifier = Modifier.testTag("incall_guidance"),
+            ) { Text("ガイダンスを読み上げる") }
+        }
+    }
+}
+
+/**
+ * 通話中に結果タグをラジオのように選ぶ（D-046・2026-12-11 ユーザー要望「入力不要の効率化」）。
+ * 押した時点では記録しない。電話を切った時点で結果にする（設定でオフにすると結果入力の画面で待つ）。
+ * 同じものをもう一度押すと外せる。最初はよく使う 8 個、「ほかのタグも出す」で全部出す。
+ */
+@Composable
+private fun InCallTagPicker(picked: String, submitOnHangUp: Boolean, onPick: (String) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val codes = if (expanded) CallResult.CHOICES else CallResult.SHORTLIST
+    SectionTitle("通話中のタグ")
+    Text(
+        if (picked.isBlank()) {
+            if (submitOnHangUp) "いま選んでおくと、電話を切った時点でその結果で記録して次に進みます（入力は不要）。"
+            else "いま選んでおくと、通話後の結果入力で選んだ状態になります。"
+        } else {
+            "選択中：${com.dendentel.app.export.CsvExporter.resultLabel(picked)}" +
+                if (submitOnHangUp) "（切ったらこの結果で記録します。もう一度押すと外せます）"
+                else "（もう一度押すと外せます）"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("incall_tag_state"),
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        codes.forEach { r ->
+            FilterChip(
+                selected = picked == r,
+                onClick = { onPick(r) },
+                label = { Text(com.dendentel.app.export.CsvExporter.resultLabel(r)) },
+                modifier = Modifier.testTag("incall_tag_$r"),
+            )
+        }
+    }
+    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("incall_tag_more")) {
+        Text(if (expanded) "よく使うタグだけにする" else "ほかのタグも出す（全 ${CallResult.CHOICES.size} 種）")
+    }
+}
 
 @Composable
 private fun TargetRow(t: AutomationPolicy.Target, isStart: Boolean, onClick: (AutomationPolicy.Target) -> Unit, lastMark: String? = null, history: String? = null) {

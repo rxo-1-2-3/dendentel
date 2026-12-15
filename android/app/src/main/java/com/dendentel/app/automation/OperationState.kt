@@ -66,6 +66,11 @@ class AutoDialController(
         val completed: Int = 0,
         /** グループを選んで始めたときのグループ ID（通話記録に残す）。 */
         val groupId: Long? = null,
+        /**
+         * 通話中に選んだ結果タグ（D-046・2026-12-11 ユーザー要望「通話中に相手のタグを選べるように」）。
+         * 空なら選んでいない。通話が終わったときに、これを結果として使う（設定で切り替え）。
+         */
+        val pendingResult: String = "",
     ) {
         /** 通話の長さから出す「アナウンスかもしれない」の目安（D-033）。結果は人が選ぶ。 */
         val outcomeHint: CallOutcomeHint.Hint?
@@ -177,11 +182,35 @@ class AutoDialController(
         advance(s)
     }
 
+    /**
+     * 通話中に結果タグを選ぶ（D-046）。通話中は記録せず、覚えておくだけ（切った時点で使う）。
+     * 同じタグをもう一度押すと選択を外す（ラジオと同じで、常に 1 つだけ選ばれている状態にする）。
+     */
+    fun pickResultDuringCall(result: String) {
+        val s = _session.value ?: return
+        if (s.phase != Phase.CALLING && s.phase != Phase.AWAITING_RESULT) return
+        update { it.copy(pendingResult = TagPick.next(it.pendingResult, result)) }
+    }
+
+    /**
+     * 通話が終わったときに、通話中に選んだタグでそのまま記録する（D-046）。
+     * 設定「通話中に選んだタグでそのまま記録する」がオンで、タグが選ばれているときだけ動く。
+     * 何も選んでいなければ、これまでどおり結果入力の画面で待つ。
+     */
+    private fun submitPendingResultIfAsked() {
+        val s = _session.value ?: return
+        if (s.phase != Phase.AWAITING_RESULT) return
+        val tag = s.pendingResult
+        if (tag.isBlank() || !settings.current.submitTagOnHangUp) return
+        submitResult(tag, "")
+    }
+
     /** 通話終了を自動検知できない場合の手動操作。 */
     fun markCallEnded() {
         if (_session.value?.phase == Phase.CALLING) {
             watchJob?.cancel()
             update { it.copy(phase = Phase.AWAITING_RESULT, callEndedAt = now(), message = "通話結果を選んでください") }
+            submitPendingResultIfAsked()
         }
     }
 
@@ -269,6 +298,7 @@ class AutoDialController(
             _session.value = s.copy(
                 phase = Phase.AWAITING_RESULT,
                 currentEventId = eventId,
+                pendingResult = "",
                 callStartedAt = t,
                 offHookAt = 0,
                 callEndedAt = 0, // テストモードは実際に通話していないので、アナウンスの目安は出さない
@@ -286,6 +316,8 @@ class AutoDialController(
                     callStartedAt = t,
                     offHookAt = 0,
                     callEndedAt = 0,
+                    // 新しい相手なので、前の相手で選んだタグは持ち越さない（D-046）
+                    pendingResult = "",
                     message = if (canDetect) "発信中…通話が終わると結果入力に進みます"
                     else "通話終了を自動検知できません。通話後に「通話終了」を押してください",
                 )
@@ -315,6 +347,8 @@ class AutoDialController(
                 if (sawActive && st == CallStateMonitor.State.IDLE) {
                     update { it.copy(phase = Phase.AWAITING_RESULT, callEndedAt = now(), message = "通話が終了しました。結果を選んでください") }
                     watchJob?.cancel()
+                    // 通話中にタグを選んでいれば、そのまま記録して次に進む（D-046）
+                    submitPendingResultIfAsked()
                 }
             }
         }

@@ -1,8 +1,217 @@
 # change_report — 変更レポート
 
-更新：2026-12-10。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
+更新：2026-12-14。コミット単位の変更記録。差分の要約は `CHANGELOG.md` と同期。
 
 ---
+
+## 2026-12-15 / ブランチ feature/backup-restore-merged（v0.9.24・D-059）
+
+**きっかけ**：ユーザー指示「バックアップ機能をマージして」。2026-12-10 に出していた PR #20（バックアップと復元）が未マージのまま残っていたため、現行の TEL（v0.9.23）に合わせて取り込んだ。
+
+**取り込んだもの**（PR #20 の中身。新規 1,800 行ほど）
+
+| ファイル | 内容 |
+|---|---|
+| `backup/BackupFormat.kt` | ファイルの形（表・行・設定の書き出しと読み込み、検査） |
+| `backup/BackupCrypto.kt` | パスワード付きの形式（PBKDF2-HMAC-SHA256 60 万回＋AES-256-GCM）。読む側のみ画面から使う |
+| `backup/AppBackup.kt` | DB の全部の表と設定の保存・復元（1 トランザクション） |
+| `backup/DeviceLinks.kt` | 端末の電話帳との照らし合わせ（番号・名前） |
+| `ui/BackupSection.kt` | 管理 →「バックアップ」の画面 |
+| `ManageScreen.kt`・`CommunicationApp.kt`・`SettingsRepository.kt` | 画面の組み込みと設定 |
+| テスト | `BackupFormatTest`（18）・`DeviceLinksTest`（6）・計装 `BackupRestoreTest`・`AppFlowTest` に 1 件 |
+
+**取り込みで直したもの**
+
+- `D-043` の**番号の衝突**。PR #20 は D-043 を使っていたが、同じ番号が 12/11 のフリガナの決定に使われていたため、**D-059** に振り直した（`decision_log.md`・`BackupSection.kt`・`AppBackup.kt`・`implementation_status.md`・`test_plan.md`）。
+- 版を 0.9.16/54（PR 作成時）から **0.9.24/62** に付け直した。
+- `CHANGELOG.md`・`docs/decision_log.md`・`android/app/build.gradle.kts` の競合を解消した。
+- 12/13 の調査で作った資料に反映：`docs/BACKUP_RESTORE.md` を**全面的に書き直した**（「専用のバックアップ機能は無い」→ 現行の仕様）、`docs/FEATURES.md`・`docs/SCREEN_REFERENCE.md`・`docs/TODO.md`（積み残しから削除）・`docs/PROJECT_STATUS.md`・`docs/TEST_REPORT.md`・`README.md`・`docs/manual/index.html`（バックアップの節を追加）。
+
+**テスト**：単体 **313 件 PASS**（48 クラス・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施。計装テスト（`BackupRestoreTest`）は CI で実行。
+
+**残り**：実機で保存・復元を確認（`[要検証]`）。パスワード付きで保存する画面を出すかは未決定。
+
+## 2026-12-15 / ブランチ feature/drop-eigyo-tachibana（v0.9.23・D-058）
+
+**きっかけ**：ユーザー判断「立花だけでいい」。
+
+**変えたもの**
+
+| ファイル | 変更 |
+|---|---|
+| `report/DailyReport.kt` | 初期タグから「営業立花」を削除。`TAG_REMOVALS`・`tagsToRemove()` を追加、`TAGS_REV` を 2 → 3 |
+| `data/Daos.kt` | `ReportDao.deleteTagByLabel()` を追加 |
+| `CommunicationApp.kt` | 版で消すことにしたタグを一度だけ消す処理を追加 |
+| `app/build.gradle.kts`・`VERSION` | 0.9.22/60 → **0.9.23/61** |
+| 資料 | `CHANGELOG.md`・`docs/decision_log.md`（D-058）・`docs/FEATURES.md`・`docs/CONFIGURATION.md`・`docs/PROJECT_STATUS.md`・`docs/TEST_REPORT.md`・`README.md`・`docs/manual/index.html` |
+
+**変えていないもの**：すでに書いた行の文字（`営業立花` と入っている過去の行はそのまま）、ほかのタグ、DB のかたち（version 12）。
+
+**テスト**：単体 **289 件 PASS**（46 クラス・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施。
+
+## 2026-12-15 / ブランチ feature/staff-tags（v0.9.22・D-057）
+
+**きっかけ**：ユーザー指示「担当タグ 立花／成瀬／水元／小野田 追加して」。
+
+**変えたもの**
+
+| ファイル | 変更 |
+|---|---|
+| `report/DailyReport.kt` | `STAFF_TAGS`（立花・成瀬・水元・小野田）・`TAGS_REV`・`TAG_REVISIONS`・`tagsToSeed()` を追加 |
+| `settings/SettingsRepository.kt` | `reportTagsRev`（既定 0）を追加 |
+| `data/Daos.kt` | `ReportDao.allTags()` を追加 |
+| `CommunicationApp.kt` | タグの投入を「初回だけ」から「版ごとに一度だけ」に変更。同じ名前は入れない |
+| `app/build.gradle.kts`・`VERSION` | 0.9.21/59 → **0.9.22/60** |
+| 資料 | `CHANGELOG.md`・`docs/decision_log.md`（D-057）・`docs/FEATURES.md`・`docs/CONFIGURATION.md`・`docs/PROJECT_STATUS.md`・`docs/TEST_REPORT.md`・`README.md`・`docs/manual/index.html` |
+
+**変えていないもの**：DB のかたち（version 12 のまま）、既存のタグ（現客の「営業立花」も残している）、既存の行。
+
+**テスト**：単体 **288 件 PASS**（46 クラス・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施。
+
+**残り**：「営業立花」と「立花」が並ぶ。要らない方を消すかはユーザー判断。
+
+## 2026-12-15 / ブランチ feature/report-slots（v0.9.21・D-054〜D-056）
+
+**きっかけ**：ユーザー指示「先にタブが 7 つになって横幅を解消できるように／タグを１～７まで表示の数を決めれるようにして／名前を入れた人はこちらが削除するまで残して／次の日にまたアポが追加の時は消すまで残し続けて／すべてつなげてテキストベースでコピーできるように／今日だけのコピーと日時指定コピーと全期間コピーってこと」。
+
+**変えたもの**
+
+| ファイル | 変更 |
+|---|---|
+| `ui/AppRoot.kt` | `AppTab` に短縮名 `short` を追加（自動発信→発信、メッセージ→SMS）。タブの文字を `labelSmall`・`maxLines = 1`・折り返しなしに（D-054） |
+| `settings/SettingsRepository.kt` | `reportTagSlots`（既定 2）を追加。`sanitize` で 1〜7 に丸める（D-055） |
+| `report/DailyReport.kt` | `renderDays()`（日ごとの固まりをつなげる）・`MIN_SLOTS` / `MAX_SLOTS` / `fitSlots()` を追加 |
+| `data/Daos.kt` | `ReportDao` に `observeAll()`・`allRows()`・`clearAll()` を追加 |
+| `ui/DailyReportScreen.kt` | 作り直し。コピー範囲（今日だけ／期間を決めて／全部）・タグ欄 1〜7・行ごとの日付表示・タグ選択ダイアログ |
+| `app/build.gradle.kts`・`VERSION` | 0.9.20/58 → **0.9.21/59** |
+| 資料 | `CHANGELOG.md`・`docs/decision_log.md`（D-054〜D-056）・`docs/FEATURES.md`・`docs/SCREEN_REFERENCE.md`・`docs/CONFIGURATION.md`・`docs/PROJECT_STATUS.md`・`docs/TEST_REPORT.md`・`README.md`・`docs/manual/index.html` |
+
+**変えていないもの**：DB のかたち（version 12 のまま。`report_entries` は元から日付を持っていた）、既存のデータ、発信まわりの動き。
+
+**テスト**：単体 **284 件 PASS**（46 クラス・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施。
+
+**残り**：実機でタブ 7 つの見え方を確認（`[要検証]`）。行をまとめて消す操作は付けていない（要るなら追加）。
+
+## 2026-12-14 / ブランチ feature/daily-report（v0.9.20・D-053）
+
+**種別**：feature（日報の入力フォームとテキストのコピー）
+**変更**：
+- `report/DailyReport.kt`（新規・Android 非依存）：3 区分・`（名前）様　「タグ」`・入れ子（`親「子」`）・敬称の自動付与・日付の書き方 3 種・初期タグ 14・保存用の文字列化（`encodeTags` / `decodeTags`）。
+- `data/Entities.kt`：`ReportEntry`・`ReportTag` を追加。`data/Daos.kt`：`ReportDao`。
+- `data/AppDatabase.kt`：**version 12**・`MIGRATION_11_12`（テーブル 2 つと `day` の索引を足すだけ。既存テーブルに触れない）・`reports()` を登録。
+- `ui/DailyReportScreen.kt`（新規）：日付・行の追加／削除・名前・タグ選択・入れ子の入力・タグの追加／削除・今日の結果からの取り込み・プレビュー・コピー。
+- `ui/AppRoot.kt`：下タブに `REPORT`（📝 日報）を追加（7 つ目）。
+- `CommunicationApp.kt`：初回だけ初期タグを入れる（1 つでもあれば何もしない）。
+- テスト：`DailyReportTest`（12 件・新規。文面の形・敬称・入れ子・複数タグ・空行の除去・区分の順番・保存の往復・初期タグ・キーの固定）。
+
+**テスト**：単体 279 件 PASS（46 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：タブに置くこと（7 つ目で横幅が狭くなる）・初期タグの中身・「今日の結果から入れる」の振り分け。使ってみて調整する。
+
+## 2026-12-13 / ブランチ docs/baseline-audit（コード変更なし）
+
+**種別**：docs（既存プロジェクトの完全調査・管理資料の整備・変更管理ルールの導入）
+**方針**：既存プログラムを保護する。機能・動作・データ・ファイル構成・DB・ライブラリ・起動方法を一切変えない。
+問題を見つけても直さず報告する。確認できないことは「未確認」と書き、推測で埋めない。
+
+**調査した範囲**：全フォルダ、本体 105 ファイル（Kotlin・ソースを読んだ）、テスト 48 ファイル、
+設定（Gradle・Manifest・libs.versions.toml・.gitignore・.env.example）、DB（15 エンティティ・14 DAO・移行 10 本）、
+アセット 6、CI の定義、`tools/` の 6 スクリプト、既存の資料 33 本。
+
+**実測値**：リポジトリ 3,116 ファイル（`.git` 除く）、Kotlin 178 ファイル・33,449 行、
+権限 14・Activity 1・Service 1・Receiver 2、単体テスト 45 クラス 267 件。
+
+**新規作成（22）**：`VERSION`、`docs/DOCUMENT_MAP.md`、`FILE_REFERENCE.md`、`ARCHITECTURE.md`、`TECHNICAL_REFERENCE.md`、
+`DATABASE.md`、`MIGRATIONS.md`、`CONFIGURATION.md`、`DEPENDENCIES.md`、`SCREEN_REFERENCE.md`、`FEATURES.md`、
+`PROJECT_STATUS.md`、`TEST_REPORT.md`、`API_REFERENCE.md`、`BACKUP_RESTORE.md`、`TODO.md`、`FAQ.md`、
+`TROUBLESHOOTING.md`、`USER_MANUAL.md`、`RELEASE_NOTES.md`、`PROJECT_RULES.md`。
+
+**更新（15）**：`README.md`（全面）、`docs/README.md`（全面）、`docs/feature_matrix.md`（状態の欄）、
+設計時の資料 12 本に注記（`architecture.md`・`api_catalog.md`・`screen_catalog.md`・`database_catalog.md`・`file_catalog.md`・
+`technology_stack.md`・`dependency_matrix.md`・`directory_tree.md`・`master_ledger.md`・`permissions.md`・
+`development_roadmap.md`・`preparation.md`）。
+
+**重複を避けた判断**：指示で求められた資料名のうち、すでに同じ役目の資料があるもの（CHANGELOG・DECISIONS・
+KNOWN_ISSUES・CHANGE_IMPACT・ROADMAP・SECURITY・SPECIFICATION・DEVELOPMENT・RELEASE_CHECKLIST）は
+**作らずに対応表（`DOCUMENT_MAP.md`）で紐付けた**。
+
+**テスト**：単体 267 件 PASS（2026-12-13 実行）、デバッグ APK ビルド PASS。
+計装テストは直近の CI で 1 件 FAIL（`AppFlowTest.consentReview_allowsSelectedUnknownButKeepsDenied`・競合と見られる）。
+**この作業では直していない**（`docs/TEST_REPORT.md` §2 に記録）。
+
+**既存プログラムへの変更**：無し（`git diff -- android/ .github/ tools/` が空であることを確認）。
+**未確認**：実機での動作一式（`docs/TODO.md` §2）。2026-12-08 より前の変更履歴は記録が乏しく、本調査を初期管理開始地点とする。
+
+## 2026-12-12 / ブランチ feature/external-app-voice-memo（v0.9.19・D-048〜D-051）
+
+**種別**：調査（通話音声の制限）＋ feature（外部アプリ起動・声でメモ・ガイダンス試験）
+**調査の結論**：別のアプリを起動しても通話音声は使えるようにならない。制限は音声の経路にかかっており、起動元が誰かは関係しない（C-33〜C-35・出典と確認日は `docs/review_findings.md` §J）。
+**変更**：
+- `external/ExternalApps.kt`（新規）：開けるアプリの一覧（`<queries>` の MAIN/LAUNCHER 経由）・名前順（日本語の Collator）・絞り込み・起動・存在確認。
+- `AndroidManifest.xml`：`<queries>`（MAIN/LAUNCHER・RecognitionService・RECOGNIZE_SPEECH）。`QUERY_ALL_PACKAGES` は使わない。
+- `settings/SettingsRepository.kt`：`externalAppPackage`・`externalAppLabel`・`guidanceText`。
+- `effects/CallAnnouncer.kt`：`speakAloud()`（メディアの音で読み上げ・D-050）。`say()` は毎回 USAGE_ASSISTANCE_SONIFICATION を指定し直す（切り替わりの取りこぼし防止）。
+- `effects/CallerOverlay.kt`：小窓に「▶ {アプリ名} を開く」。
+- `ui/AutoDialScreen.kt`：`InCallTools`（アプリを開く／ガイダンスを読み上げる）、`VoiceMemoButton`（通話後のメモを声で・`RecognizerIntent`）。
+- `ui/ManageScreen.kt`：`ExternalAppSection`（アプリ選択ダイアログ・検索つき）、`GuidanceSection`（文の保存・いま読み上げて試す）。
+- テスト：`ExternalAppsTest`（4 件・新規）。
+
+**テスト**：単体 267 件 PASS（45 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：アプリ一覧が端末ごとにどこまで出るか（`[要検証]`）、ガイダンスが相手に聞こえるか（`[要検証]`・C-37）。
+
+## 2026-12-11 / ブランチ feature/auto-dial-card-fields（v0.9.18・D-047）
+
+**種別**：feature（自動発信の画面に出す情報のカスタマイズ）
+**変更**：
+- `automation/CallCardFields.kt`（新規）：項目の一覧（13 種）・`parse`／`spec`（保存用の文字列）・`toggle`／`move`／`unused`。Android 非依存・単体テスト対象。
+  空文字＝未設定＝`DEFAULT`（従来の並び）、`-`＝全部外した状態。
+- `settings/SettingsRepository.kt`：`autoDialFields`（既定は空文字）＋保存・読み出し。
+- `ui/AutoDialScreen.kt`：`CurrentTargetFields` を追加。名前・電話番号は固定で、その下を設定の順に出す。
+  値が空の項目は行を作らない。グループ・前回の架電は選んだときだけ DB を購読する。
+- `ui/ManageScreen.kt`：`AutoDialFieldsSection`（▲▼・外す・＋追加・初期の並びに戻す・全部外す）。
+- テスト：`CallCardFieldsTest`（8 件・新規。保存キーが変わらないことも確認）。
+
+**テスト**：単体 263 件 PASS（44 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：項目の一覧（足したい項目があれば追加）、並べ替えの UI。
+
+## 2026-12-11 / ブランチ feature/incall-tags-kanjidic（v0.9.17・D-045／D-046）
+
+**種別**：feature（通話中のタグ選択）＋ feature（KANJIDIC2 の同梱）
+**変更**：
+- `tools/fetch_kanji_dict.sh`・`tools/build_kanji_readings.py`（新規）：KANJIDIC2 から漢字 1 文字の読みを生成。
+- `assets/kanji_readings.tsv`（新規・漢字 12,357・読み 33,577・約 760KB）、`assets/kanjidic2_license.txt`（新規・CC BY-SA 4.0 の本文と出典・版）。
+- `furigana/NameReadings.kt`：`kanji` 表を追加。`byChars` が文字ごとに ①渡した表 ②もう一方の表 ③漢字の表 の順に探し、組み合わせを `PER_CHAR=3`・`PER_NAME=5` で抑える。`parse` が `k` 行を読む。`kanjiCount`・`kanjiReadingCount` を追加。
+- `furigana/NameDict.kt`：2 つの assets を続けて 1 つの辞書にする。`info()` に漢字の件数、`license()` に 2 つ目の本文を追加。
+- `automation/OperationState.kt`：`Session.pendingResult` を追加。`pickResultDuringCall()`（ラジオ・再押しで解除）、`submitPendingResultIfAsked()`（通話終了時に設定がオンなら記録）。発信時に `pendingResult` をリセット。
+- `automation/TagPick.kt`（新規）：選び方の判定（Android 非依存・単体テスト対象）。
+- `data/Entities.kt`：`CallResult.SHORTLIST`（よく使う 8 個）。
+- `settings/SettingsRepository.kt`：`submitTagOnHangUp`（既定 true）＋保存・読み出し。
+- `effects/CallerOverlay.kt`：小窓にタグの列（`tagPicker`）。`Info.tags`・`tagsExpanded`・`lastInfo` を追加。`pendingResult` が変わったら描き直す。
+- `ui/AutoDialScreen.kt`：`InCallTagPicker` を追加（通話中）。結果入力は `pendingResult` を選んだ状態で開く。
+- `ui/ManageScreen.kt`：設定に「通話中に選んだタグで、切ったらそのまま記録する」。
+- `ui/FuriganaSection.kt`：2 つの辞書の説明とライセンス表示。
+- テスト：`TagPickTest`（5 件・新規）、`NameReadingsTest` に 4 件追加（KANJIDIC2 で読める・新しい名前の漢字・人名辞書が優先・ライセンス同梱）。
+
+**テスト**：単体 255 件 PASS（43 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：`submitTagOnHangUp` の初期オン（C-31）、`SHORTLIST` の中身（C-32）、KANJIDIC2 の読みの種別の優先順とコストの値（D-045・`[推測]`）。
+
+## 2026-12-11 / ブランチ feature/furigana-candidates（v0.9.16・D-043／D-044）
+
+**種別**：feature（フリガナの候補を全部・割合つきで出す）＋ fix（一覧のスクロール位置）
+**変更**：
+- `tools/build_name_readings.py`：同じ表記の読みを**全部**、IPADIC の単語コストつきで書き出す（4 列目にコスト）。
+- `assets/name_readings.tsv`：作り直し（姓 12,133 表記＝13,021 読み／名 17,876 表記＝18,980 読み・約 830KB・32,009 行）。`ipadic_license.txt` は変更なし。
+- `furigana/NameReadings.kt`：読みを `List<Reading>`（表記→読みとコスト）で持つ。`candidates(name, limit)` を追加（可能性が高い順・最大 5 件）。
+  姓／名の片方が自分の表に無いときはもう一方の表 → 1 文字ずつ、の順に探す（`readingsOf`）。全体が辞書にある表記はその読みだけ返す（切り方の候補を混ぜない）。
+  `Candidate.missing`（NONE／FAMILY／GIVEN）で、どちら側が辞書に無かったかを持つ。
+- `furigana/NameReadings.kt`（`Furigana`）：`ranked()` を追加。`exp(-(cost-最小cost)/LAMBDA)`（LAMBDA=2000）で重みにし、合計 100% になるよう配分（端数は大きい順）。
+  `Display` に `percent`・`missing` を追加。候補 1 件のときは割合を出さない。
+- `ui/ContactsScreen.kt`：`FuriganaCandidates` を追加（1. 2. 3. ＋ % ＋「入れる」／「これにする」）。編集中だけでなく、本人のフリガナが無く候補が 2 件以上あるときは詳細画面にもそのまま出す。
+  一覧の `LazyListState` を `ContactsScreen` の先頭に移し、`LazyColumn` に渡した（戻ったときに位置が残る）。
+- `ui/FuriganaSection.kt`・`furigana/NameDict.kt`：説明文と辞書の情報表示を更新（読みの通り数）。
+- `NameReadingsTest`：11 件追加（候補の順位・割合の合計 100・候補 1 件は割合なし・両方にフリガナ・もう一方の表を見る・実辞書での確認・辞書に無い側の表示）。テスト用辞書にコストと複数読みを追加。
+
+**テスト**：単体 246 件 PASS（42 クラス・failures 0 / errors 0）。実機確認は未実施。
+**未確定**：割合の計算式と定数 2000（`[推測]`・C-29）、候補 5 件まで、画面の文言。第 2 辞書の追加は **AP-19**（ユーザー判断待ち）。
 
 ## 2026-12-10 / ブランチ change/header-only-columns（v0.9.14・D-042）
 

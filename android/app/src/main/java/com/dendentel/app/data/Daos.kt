@@ -401,3 +401,58 @@ interface CustomerIdDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(items: List<CustomerIdEntry>)
 }
+
+/** 日報（D-053）。 */
+@Dao
+interface ReportDao {
+    @Query("SELECT * FROM report_entries WHERE day = :day ORDER BY section, position, id")
+    fun observeDay(day: String): Flow<List<ReportEntry>>
+
+    @Query("SELECT * FROM report_entries WHERE day = :day ORDER BY section, position, id")
+    suspend fun day(day: String): List<ReportEntry>
+
+    /** 消すまで残す（D-056）。日付をまたいで全部出す。 */
+    @Query("SELECT * FROM report_entries ORDER BY day, section, position, id")
+    fun observeAll(): Flow<List<ReportEntry>>
+
+    @Query("SELECT * FROM report_entries ORDER BY day, section, position, id")
+    suspend fun allRows(): List<ReportEntry>
+
+    @Query("DELETE FROM report_entries")
+    suspend fun clearAll()
+
+    @Query("SELECT DISTINCT day FROM report_entries ORDER BY day DESC LIMIT 60")
+    fun observeDays(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: ReportEntry): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<ReportEntry>)
+
+    @Query("DELETE FROM report_entries WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM report_entries WHERE day = :day")
+    suspend fun clearDay(day: String)
+
+    @Query("SELECT * FROM report_tags ORDER BY section, position, id")
+    fun observeTags(): Flow<List<ReportTag>>
+
+    @Query("SELECT COUNT(*) FROM report_tags")
+    suspend fun tagCount(): Int
+
+    /** いま入っているタグ（足すタグが重ならないか見るため・D-057）。 */
+    @Query("SELECT * FROM report_tags ORDER BY section, position, id")
+    suspend fun allTags(): List<ReportTag>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTags(tags: List<ReportTag>)
+
+    @Query("DELETE FROM report_tags WHERE id = :id")
+    suspend fun deleteTag(id: Long)
+
+    /** 名前で消す（初期タグの入れ替え用・D-058）。書いた行の文字はそのまま。 */
+    @Query("DELETE FROM report_tags WHERE section = :section AND label = :label")
+    suspend fun deleteTagByLabel(section: String, label: String)
+}

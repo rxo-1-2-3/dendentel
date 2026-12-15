@@ -83,6 +83,41 @@ class CallAnnouncer(
         }
     }
 
+    /**
+     * スピーカーから読み上げる（D-050・試験・2026-12-11 ユーザー要望のガイダンス機能）。
+     *
+     * `[事実]` 通話の音声に音を流し込む公開 API は無い（C-24）。これは**端末のスピーカーから鳴らすだけ**で、
+     * スピーカー通話にしていれば、端末のマイクが拾った分だけが相手に届く可能性がある、という仕組み。
+     * `[要検証]` 相手に聞こえるかは端末次第。通話のエコーキャンセルは
+     * 「自分のスピーカーから出た音をマイクから消す」のが仕事なので、消されることが十分あり得る。
+     * 実機で相手に確認してもらうまで「使える」とは言えない。
+     *
+     * 自分の端末のメディア音量で鳴らす（通話の音量は使わない）。人が押したときだけ鳴らし、自動では鳴らさない。
+     */
+    fun speakAloud(text: String) {
+        if (text.isBlank()) return
+        lastSpoken = ""
+        val engine = tts ?: TextToSpeech(context) { status ->
+            ready = status == TextToSpeech.SUCCESS
+            if (ready) {
+                tts?.language = Locale.JAPANESE
+                runCatching { speakOnMedia(tts, text) }
+            }
+        }.also { tts = it }
+        if (ready) runCatching { speakOnMedia(engine, text) }
+    }
+
+    /** メディアの音として読み上げる（スピーカーから出す・D-050）。 */
+    private fun speakOnMedia(engine: TextToSpeech?, text: String) {
+        engine?.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build(),
+        )
+        engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dendentel-guidance")
+    }
+
     /** 同じ文を続けて読まない（画面の再描画で二重に鳴らないように）。 */
     private fun say(text: String) {
         if (text.isBlank() || text == lastSpoken) return
@@ -91,16 +126,22 @@ class CallAnnouncer(
             ready = status == TextToSpeech.SUCCESS
             if (ready) {
                 tts?.language = Locale.JAPANESE
-                tts?.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                runCatching { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dendentel") }
+                runCatching { speakOnNotification(tts, text) }
             }
         }.also { tts = it }
-        if (ready) runCatching { engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dendentel") }
+        // ガイダンス（D-050）でメディアの音に切り替わっていることがあるので、毎回ここで指定し直す
+        if (ready) runCatching { speakOnNotification(engine, text) }
+    }
+
+    /** 通知の音として読み上げる（自分の端末だけで鳴らす・既定）。 */
+    private fun speakOnNotification(engine: TextToSpeech?, text: String) {
+        engine?.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build(),
+        )
+        engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dendentel")
     }
 
     private fun beep(kind: AnnounceText.Sound) {

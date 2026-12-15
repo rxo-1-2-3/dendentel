@@ -62,6 +62,36 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
         scope.launch(Dispatchers.IO) { runCatching { scheduler.refresh() } }
         // 前から入っているリスト・電話した記録の番号にも顧客ID を振る（すでにある番号は変えない）
         scope.launch(Dispatchers.IO) { runCatching { customerIds.backfill() } }
+        // 日報のタグを入れる（D-053・D-057）。版ごとに一度だけ足し、ユーザーが消したタグは戻さない
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val report = com.dendentel.app.report.DailyReport
+                val rev = settings.state.value.reportTagsRev
+                if (rev < report.TAGS_REV) {
+                    val existing = db.reports().allTags()
+                    val have = existing.groupBy({ it.section }, { it.label })
+                    val tail = existing.groupBy { it.section }.mapValues { (_, v) -> v.maxOf { it.position } + 1 }
+                    // はじめて入れるときは版 0 から、すでにタグがあるなら控えてある版から足す
+                    val since = if (existing.isEmpty()) 0 else rev
+                    val seeds = report.tagsToSeed(
+                        since = since,
+                        existing = com.dendentel.app.report.DailyReport.Section.entries
+                            .associateWith { have[it.key].orEmpty() },
+                    ).flatMap { (section, labels) ->
+                        val start = tail[section.key] ?: 0
+                        labels.mapIndexed { i, label ->
+                            com.dendentel.app.data.ReportTag(section = section.key, label = label, position = start + i)
+                        }
+                    }
+                    if (seeds.isNotEmpty()) db.reports().insertTags(seeds)
+                    // 版で消すことにしたタグ（D-058）。書いた行の文字は消さない
+                    report.tagsToRemove(since).forEach { (section, labels) ->
+                        labels.forEach { db.reports().deleteTagByLabel(section.key, it) }
+                    }
+                    settings.update { it.copy(reportTagsRev = report.TAGS_REV) }
+                }
+            }
+        }
         // v0.9.9 までに保存した「追加の項目」を作り直す（読み戻せない形で保存されていた不具合の修復・D-038）。直したら一覧を読み直す
         scope.launch(Dispatchers.IO) {
             runCatching { if (importer.repairExtras() > 0 && contacts.state.value is ContactsStore.State.Loaded) contacts.refresh() }

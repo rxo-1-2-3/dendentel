@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -22,12 +23,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.dendentel.app.AppContainer
 
-enum class AppTab(val label: String, val icon: String) {
+/**
+ * 下タブ。[short] は下のバーに出す短い名前（7 つ並べても文字が切れないように・2026-12-15 ユーザー報告 D-054）。
+ * [label] は画面の見出しなどに使う正式な名前。
+ */
+enum class AppTab(val label: String, val icon: String, val short: String = label) {
     HOME("ホーム", "🏠"),
     CONTACTS("電話帳", "👤"),
-    AUTO("自動発信", "📞"),
+    AUTO("自動発信", "📞", "発信"),
     HISTORY("履歴", "🕘"),
-    MESSAGES("メッセージ", "✉"),
+    REPORT("日報", "📝"),
+    MESSAGES("メッセージ", "✉", "SMS"),
     MANAGE("管理", "⚙"),
 }
 
@@ -65,7 +71,15 @@ fun AppRoot(container: AppContainer) {
                         selected = i == tabIndex,
                         onClick = { tabIndex = i },
                         icon = { Text(t.icon) },
-                        label = { Text(t.label) },
+                        label = {
+                            // 7 つ並ぶので小さめ・1 行で切らずに出す（D-054）
+                            Text(
+                                t.short,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
                         modifier = Modifier.testTag("tab_${t.name}"),
                     )
                 }
@@ -80,6 +94,7 @@ fun AppRoot(container: AppContainer) {
                 AppTab.CONTACTS -> ContactsScreen(container)
                 AppTab.AUTO -> AutoDialScreen(container)
                 AppTab.HISTORY -> HistoryScreen(container)
+                AppTab.REPORT -> DailyReportScreen(container)
                 AppTab.MESSAGES -> MessagesScreen(container)
                 AppTab.MANAGE -> ManageScreen(container)
             }

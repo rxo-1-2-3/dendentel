@@ -26,6 +26,25 @@
     <!-- メッセージの送信予約を時刻どおりに送る（D-027・特別な許可「アラームとリマインダー」、端末の設定でオン）。常駐サービスは使わない -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <!--
+      ほかのアプリを一覧して開く（D-048）／通話後のメモを声で入れる（D-049）ために、
+      その種類のアプリだけ見えるようにする。[事実] Android 11（API 30）以降、ほかのアプリの一覧は既定で絞られる。
+      QUERY_ALL_PACKAGES は Google Play の承認が必要な強い権限なので使わない。
+      出典 https://developer.android.com/training/package-visibility/declaring （確認日 2026-12-12）
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- 電話機能のない端末（タブレット等）にもインストール可能にする。発信系は利用不可表示。 -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 

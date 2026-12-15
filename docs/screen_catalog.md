@@ -1,3 +1,7 @@
+> **【2026-12-13 注記】この文書は 2026-11-29 に作られた設計時の資料で、現在の実装とは一致しない。**
+> 実際の画面構成（下タブ 6 つ）と異なる。現行の画面は [`SCREEN_REFERENCE.md`](SCREEN_REFERENCE.md) を参照。この文書は当時の検討の記録として残す。
+> 対応表：[`DOCUMENT_MAP.md`](DOCUMENT_MAP.md)
+
 # screen_catalog — 画面台帳
 
 作成：2026-11-29。出典：requirements.md §2 / requirements_Q001_Q050.md §5,§12 / architecture.md。
