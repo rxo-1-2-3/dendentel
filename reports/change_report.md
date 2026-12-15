@@ -4,6 +4,33 @@
 
 ---
 
+## 2026-12-15 / ブランチ feature/backup-restore-merged（v0.9.24・D-059）
+
+**きっかけ**：ユーザー指示「バックアップ機能をマージして」。2026-12-10 に出していた PR #20（バックアップと復元）が未マージのまま残っていたため、現行の TEL（v0.9.23）に合わせて取り込んだ。
+
+**取り込んだもの**（PR #20 の中身。新規 1,800 行ほど）
+
+| ファイル | 内容 |
+|---|---|
+| `backup/BackupFormat.kt` | ファイルの形（表・行・設定の書き出しと読み込み、検査） |
+| `backup/BackupCrypto.kt` | パスワード付きの形式（PBKDF2-HMAC-SHA256 60 万回＋AES-256-GCM）。読む側のみ画面から使う |
+| `backup/AppBackup.kt` | DB の全部の表と設定の保存・復元（1 トランザクション） |
+| `backup/DeviceLinks.kt` | 端末の電話帳との照らし合わせ（番号・名前） |
+| `ui/BackupSection.kt` | 管理 →「バックアップ」の画面 |
+| `ManageScreen.kt`・`CommunicationApp.kt`・`SettingsRepository.kt` | 画面の組み込みと設定 |
+| テスト | `BackupFormatTest`（18）・`DeviceLinksTest`（6）・計装 `BackupRestoreTest`・`AppFlowTest` に 1 件 |
+
+**取り込みで直したもの**
+
+- `D-043` の**番号の衝突**。PR #20 は D-043 を使っていたが、同じ番号が 12/11 のフリガナの決定に使われていたため、**D-059** に振り直した（`decision_log.md`・`BackupSection.kt`・`AppBackup.kt`・`implementation_status.md`・`test_plan.md`）。
+- 版を 0.9.16/54（PR 作成時）から **0.9.24/62** に付け直した。
+- `CHANGELOG.md`・`docs/decision_log.md`・`android/app/build.gradle.kts` の競合を解消した。
+- 12/13 の調査で作った資料に反映：`docs/BACKUP_RESTORE.md` を**全面的に書き直した**（「専用のバックアップ機能は無い」→ 現行の仕様）、`docs/FEATURES.md`・`docs/SCREEN_REFERENCE.md`・`docs/TODO.md`（積み残しから削除）・`docs/PROJECT_STATUS.md`・`docs/TEST_REPORT.md`・`README.md`・`docs/manual/index.html`（バックアップの節を追加）。
+
+**テスト**：単体 **313 件 PASS**（48 クラス・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施。計装テスト（`BackupRestoreTest`）は CI で実行。
+
+**残り**：実機で保存・復元を確認（`[要検証]`）。パスワード付きで保存する画面を出すかは未決定。
+
 ## 2026-12-15 / ブランチ feature/drop-eigyo-tachibana（v0.9.23・D-058）
 
 **きっかけ**：ユーザー判断「立花だけでいい」。

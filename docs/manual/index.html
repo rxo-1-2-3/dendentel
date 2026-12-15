@@ -248,6 +248,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
       <li><a href="#screen-history">履歴</a></li>
       <li><a href="#screen-messages">メッセージ</a></li>
       <li><a href="#screen-report">日報</a></li>
+      <li><a href="#screen-backup">バックアップ</a></li>
       <li><a href="#screen-manage">管理</a></li>
       <li><a href="#screen-dialpad">ダイヤル</a></li>
     </ul>
@@ -285,7 +286,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
   <main>
     <div class="banner">
       <span aria-hidden="true">⚠</span>
-      <div>このアプリは開発中（v0.9.23・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
+      <div>このアプリは開発中（v0.9.24・デバッグ APK のみ）です。署名 APK の配布と実機での一部確認は未了です。</div>
     </div>
 
     <div class="crumbs">
@@ -293,7 +294,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
 
     <h1 id="top">すごい電話帳 リファレンスマニュアル</h1>
-    <p class="subtitle">dendentel · Android · v0.9.23（versionCode 61）· 2026-12-15 時点</p>
+    <p class="subtitle">dendentel · Android · v0.9.24（versionCode 62）· 2026-12-15 時点</p>
     <div class="meta-row">
       <p class="kv">対象：リポジトリ <code>rxo-1-2-3/dendentel</code>（既定ブランチ <code>TEL</code>）</p>
       <button class="btn">フィードバックを送信</button>
@@ -493,11 +494,25 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
         <tr><td>アポイント一覧</td><td>アポイントの一覧と編集。</td></tr>
         <tr><td>グループ</td><td>グループの追加・改名・削除、メンバーの連絡許可の一括変更、グループ別の SMS テンプレート。</td></tr>
         <tr><td>テンプレート</td><td>SMS（名前・本文）とメール（タイトル・件名・本文）。作成・編集・複製・削除。</td></tr>
+        <tr><td>バックアップ</td><td>アプリの中のデータを 1 ファイル（<code>.sdbk</code>）に保存し、そのファイルから戻します。保存先はご自分で選びます（アプリはどこにも送りません）。</td></tr>
         <tr><td>設定</td><td>テストモード、画面の明暗、スプレッドシート連携、重複の飛ばし方、読み上げと音、番号の判定、フリガナの予想、権限と機能。</td></tr>
         <tr><td>未対応機能</td><td>仕様書にあるが条件がそろわず使えない機能と、その理由（<a href="#unsupported">一覧</a>）。</td></tr>
         <tr><td>操作ログ</td><td>いつ・どの操作をしたかの記録（日本時間）。</td></tr>
       </tbody>
     </table>
+
+    <h3 id="screen-backup">バックアップ</h3>
+    <p>アプリの中のデータを 1 つのファイルに保存し、そのファイルから戻します。<strong>アプリの更新では消えませんが、アンインストールすると消えます。</strong>版を上げる前に保存しておくと安心です。</p>
+    <ul class="body">
+      <li><strong>「バックアップを保存する」</strong>を押すと保存先を選ぶ画面が出ます（端末の「ダウンロード」など）。ファイル名は <code>すごい電話帳_バックアップ_日時.sdbk</code> です。</li>
+      <li>入るもの：アプリ内の連絡先、通話とメッセージの記録、アポイント、タグとメモ、連絡許可、グループ、テンプレート、お客さんの詳細、SMS の送信予約、顧客ID、取り込みの列構成、操作ログ、日報、設定。</li>
+      <li>入らないもの：端末の電話帳そのもの、端末の通話履歴、端末の SMS（これらはアプリを消しても端末に残ります）。スプレッドシートの合言葉も入りません。</li>
+      <li><strong>「バックアップのファイルを選ぶ」</strong>で戻します。保存した日時と件数を見せてから確認します。<strong>今のデータは全部そのファイルの中身に置き換わります</strong>（足し合わせません）。</li>
+      <li>戻すときは、予約中だった SMS は送りません。端末の電話帳の人に付けた情報は、番号と名前で照らし合わせて同じ人と確かめられたものだけ戻します。自動発信の途中は戻せません。</li>
+    </ul>
+    <aside class="caution">
+      <p><strong>このファイルには個人情報がそのまま入っています。</strong>パスワードは付いていないので、人に渡したり共有のフォルダに置いたりしないでください。アプリがクラウドやインターネットに送ることはありません（保存先はご自分で選びます）。</p>
+    </aside>
 
     <h3 id="screen-dialpad">ダイヤル</h3>
     <ul class="body">
@@ -803,7 +818,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
 
     <h2 id="sources">出典と表記</h2>
     <ul class="body">
-      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.23 / versionCode 61）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
+      <li>本マニュアルの内容は、リポジトリ <code>rxo-1-2-3/dendentel</code> のブランチ <code>TEL</code>（v0.9.24 / versionCode 62）の実装と <code>docs/</code> から作成しました。<span class="tag fact">事実</span> 確認日 2026-12-11。</li>
       <li>番号帯マスターの出典：総務省「電気通信番号指定状況」（CC BY／総務省・e-Gov データポータル）。</li>
       <li>フリガナ辞書の出典：mecab-ipadic の人名データ。ライセンス表示はアプリ内に同梱しています。</li>
       <li>通話音声に関する制約の出典：developer.android.com（確認日 2026-12-09）。</li>
@@ -861,7 +876,7 @@ footer.site{border-top:1px solid var(--line);margin-top:48px}
     </div>
     <div class="license">
       <p>番号帯データは総務省「電気通信番号指定状況」（CC BY）を加工して作成しています。フリガナ辞書は mecab-ipadic の人名データを使用し、ライセンス表示をアプリに同梱しています。</p>
-      <p>最終更新日 2026-12-15（JST）。対象バージョン v0.9.23（versionCode 61）。</p>
+      <p>最終更新日 2026-12-15（JST）。対象バージョン v0.9.24（versionCode 62）。</p>
     </div>
   </div>
   <div class="utility">
