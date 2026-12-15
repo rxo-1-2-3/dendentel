@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>すごい電話帳 ブラウザ版</title>
+<style>/*__STYLE__*/</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>すごい電話帳</h1>
+    <span class="ver" id="web-version"></span>
+    <span class="saved" id="saved">このブラウザの中だけに保存します</span>
+  </div>
+  <nav></nav>
+</header>
+
+<main>
+  <div class="alert" id="toast" hidden></div>
+
+  <!-- 日報 -->
+  <section id="tab-report" hidden>
+    <h2>日報</h2>
+    <p class="note">入れた人は消すまで残ります（日付が変わっても消えません）。行の左に入れた日が出ます。アプリと同じ文面を作ります。</p>
+    <div id="report-body"></div>
+    <div class="card">
+      <h3 id="report-preview-title" style="margin-top:0">コピーする文面</h3>
+      <pre class="out" id="report-preview"></pre>
+      <div class="row">
+        <button class="btn primary" id="report-copy">文面をコピー</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 電話帳 -->
+  <section id="tab-contacts" hidden>
+    <h2>電話帳</h2>
+    <p class="note">このブラウザの中の一覧です。発信・SMS はブラウザからはできません（端末のアプリで行います）。</p>
+    <div id="contacts-body"></div>
+  </section>
+
+  <!-- 履歴 -->
+  <section id="tab-history" hidden>
+    <h2>履歴</h2>
+    <p class="note">バックアップから取り込んだ架電の記録と、日ごとの件数です。</p>
+    <div id="history-body"></div>
+  </section>
+
+  <!-- データ -->
+  <section id="tab-data" hidden>
+    <h2>データ</h2>
+    <p class="note">アプリとのやりとりは、バックアップ（.sdbk）・CSV・JSON・スプレッドシート貼り付けの 4 とおりです。</p>
+
+    <div class="card">
+      <h3 style="margin-top:0">バックアップ（.sdbk）</h3>
+      <p class="muted">アプリの「管理 → バックアップ」で保存したファイルを、この画面で開けます。パスワード付きも開けます。ファイルはこのブラウザの中だけで読み、どこにも送りません。</p>
+      <div class="row">
+        <button class="btn" id="pick-sdbk">バックアップのファイルを選ぶ</button>
+      </div>
+      <div id="sdbk-info" style="margin-top:10px"></div>
+      <p class="muted" style="margin-top:10px">リンクで開いた版（claude.ai のページ）では、<code>.sdbk</code> の<strong>書き戻しができません</strong>（保存できるファイルの種類が決まっているため）。読み込みはできます。書き戻しは、ダウンロードした HTML ファイル版でお使いください。</p>
+    </div>
+
+    <div class="alert warn">このファイルには個人情報がそのまま入っています。共有フォルダ・チャット・メール添付に置かないでください。書き戻したファイルをアプリで戻すと、<strong>アプリ側のデータは全部そのファイルの中身に置き換わります</strong>。</div>
+
+    <div class="card">
+      <h3 style="margin-top:0">この画面の内容（JSON）</h3>
+      <p class="muted" id="web-stats"></p>
+      <div class="row">
+        <button class="btn small" id="do-export-json">JSON で書き出す</button>
+        <button class="btn small" id="pick-json">JSON を読み込む</button>
+        <button class="btn small danger" id="do-reset">この画面の内容を全部消す</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Google スプレッドシート</h3>
+      <p class="muted">日報を 1 行 1 件の表にしてコピーします。スプレッドシートのセルに貼ると、列に分かれて入ります。</p>
+      <div class="row">
+        <button class="btn small" id="do-copy-tsv">表の形でコピー（貼り付け用）</button>
+        <button class="btn small" id="do-export-tsv">TSV で書き出す</button>
+      </div>
+      <p class="muted" style="margin-top:10px">自動で書き込みたい場合は、スプレッドシート側に次の Apps Script を置き、「ウェブアプリ」として公開した URL をこの画面から叩く形になります（URL を知っている人なら誰でも書き込めるため、公開範囲にご注意ください）。</p>
+      <pre class="out" id="gas-code">function doPost(e) {
+  var sheet = SpreadsheetApp.getActive().getSheetByName('日報') || SpreadsheetApp.getActive().insertSheet('日報');
+  var rows = JSON.parse(e.postData.contents).rows; // [[日, 区分, 名前, タグ1..7, 文面], ...]
+  if (!rows || !rows.length) return ContentService.createTextOutput('{"ok":false}');
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  return ContentService.createTextOutput('{"ok":true,"added":' + rows.length + '}');
+}</pre>
+      <div class="row"><button class="btn small copy-code" data-target="gas-code">このコードをコピー</button></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">端末どうしの自動同期</h3>
+      <p class="muted">サーバーを立てての自動同期は、置き場所・認証・保持期間が決まっていないため、まだ入れていません（アプリ側でも承認待ちの項目です）。いまは上の 4 とおりでやりとりします。</p>
+    </div>
+
+    <input type="file" id="file-sdbk" accept=".sdbk,application/octet-stream" hidden>
+    <input type="file" id="file-csv" accept=".csv,text/csv" hidden>
+    <input type="file" id="file-json" accept=".json,application/json" hidden>
+  </section>
+
+  <!-- 使い方 -->
+  <section id="tab-help" hidden>
+    <h2>使い方</h2>
+
+    <div class="card">
+      <h3 style="margin-top:0">できること</h3>
+      <table>
+        <thead><tr><th>画面</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td>日報</td><td>【アポ📞】【契約🤝】【現客】の 3 区分に <code>（名前）様　「タグ」「タグ」</code> の行を足し、文面をコピーします。タグ欄の数は 1〜7。入れた人は消すまで残ります。コピーは今日だけ／期間を決めて／全部の 3 とおり。</td></tr>
+          <tr><td>電話帳</td><td>連絡先の一覧・検索・追加・修正。CSV の読み書き。</td></tr>
+          <tr><td>履歴</td><td>バックアップから取り込んだ架電の記録と、日ごとの件数。</td></tr>
+          <tr><td>データ</td><td>バックアップ（.sdbk）の読み書き、CSV・JSON・スプレッドシート貼り付け。</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">できないこと</h3>
+      <ul>
+        <li><strong>発信・SMS の送信</strong>。ブラウザから電話はかけられません（端末のアプリで行います）。</li>
+        <li><strong>端末の電話帳の読み書き</strong>。ブラウザからは触れません。</li>
+        <li><strong>自動同期</strong>。サーバーを立てていないため、やりとりはファイルかコピー貼り付けです。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">1 日の流れ（例）</h3>
+      <ol>
+        <li>パソコンのこの画面で日報を書く（タグを押していくだけ）。</li>
+        <li>「文面をコピー」で貼り付ける。</li>
+        <li>端末側のデータも見たいときは、アプリの「管理 → バックアップ」で保存したファイルを「データ」タブで開く。</li>
+        <li>この画面で直した日報を端末に戻したいときは、「.sdbk として書き戻す」で保存し、アプリの「バックアップのファイルを選ぶ」から戻す（<strong>アプリ側は全部置き換わります</strong>）。</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">保存先</h3>
+      <p class="muted">入れた内容はこのブラウザの中（localStorage）だけに残ります。サーバーには送りません。ブラウザの履歴を消すと一緒に消えるので、大事なものは「データ」タブで JSON か .sdbk に書き出してください。別のパソコンやブラウザには自動では移りません。</p>
+    </div>
+  </section>
+</main>
+
+<footer>すごい電話帳 ブラウザ版 — 端末アプリ（rxo-1-2-3/dendentel）の日報・電話帳・バックアップをパソコンで扱うための画面です。</footer>
+
+<dialog id="dlg-ask">
+  <h3 id="dlg-ask-title">確認</h3>
+  <p id="dlg-ask-message" style="white-space:pre-wrap"></p>
+  <div id="dlg-ask-input-wrap" hidden><input id="dlg-ask-input"></div>
+  <div class="dlg-actions">
+    <button class="btn" id="dlg-ask-cancel">やめる</button>
+    <button class="btn primary" id="dlg-ask-ok">はい</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-tag">
+  <h3 id="dlg-tag-title">タグ</h3>
+  <div id="dlg-tag-body"></div>
+  <div class="dlg-actions">
+    <button class="btn" id="dlg-tag-clear">空にする</button>
+    <button class="btn" id="dlg-tag-cancel">やめる</button>
+    <button class="btn primary" id="dlg-tag-ok">入れる</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-contact">
+  <h3 id="dlg-contact-title">連絡先</h3>
+  <div id="dlg-contact-body"></div>
+  <div class="dlg-actions">
+    <button class="btn danger" id="dlg-contact-del">削除</button>
+    <button class="btn" id="dlg-contact-cancel">やめる</button>
+    <button class="btn primary" id="dlg-contact-ok">保存</button>
+  </div>
+</dialog>
+
+<script>/*__SDBK__*/</script>
+<script>/*__APP__*/</script>
+</body>
+</html>
