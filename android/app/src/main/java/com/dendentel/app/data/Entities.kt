@@ -481,6 +481,60 @@ data class ScheduledMessage(
     val doneAt: Long? = null,
 )
 
+/**
+ * 再コール予約（2026-12-19 ユーザー要望・D-061）。
+ * 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。
+ * SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、
+ * 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。
+ */
+@Entity(tableName = "callbacks", indices = [androidx.room.Index(value = ["scheduledAt"])])
+data class CallbackReservation(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 端末の連絡先は正の数、アプリ内の連絡先は負の数（-id）。分からなければ null。 */
+    val contactId: Long? = null,
+    /** もとになった通話記録（手で足したときは null）。 */
+    val callEventId: Long? = null,
+    val name: String,
+    val number: String,
+    /** かけ直す予定の時刻。 */
+    val scheduledAt: Long,
+    /** 覚え書き（話の内容・担当など）。 */
+    val note: String = "",
+    /** PENDING / NOTIFIED / DONE / CANCELLED / STOPPED（[CallbackStatus]） */
+    val status: String = CallbackStatus.PENDING,
+    val resultText: String = "",
+    /** 何回あと回しにしたか（スヌーズ）。 */
+    val snoozeCount: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val doneAt: Long? = null,
+)
+
+object CallbackStatus {
+    /** 予約中（まだ時刻が来ていない）。 */
+    const val PENDING = "PENDING"
+    /** 時刻が来て知らせた（かけ直すのを待っている）。 */
+    const val NOTIFIED = "NOTIFIED"
+    /** かけ直した・用が済んだ。 */
+    const val DONE = "DONE"
+    /** 取り消した。 */
+    const val CANCELLED = "CANCELLED"
+    /** 知らせられないまま時間が経った（止めた）。 */
+    const val STOPPED = "STOPPED"
+
+    fun label(s: String): String = when (s) {
+        PENDING -> "予約中"
+        NOTIFIED -> "お知らせ済み（未対応）"
+        DONE -> "対応済み"
+        CANCELLED -> "取り消し"
+        STOPPED -> "期限切れ"
+        else -> s
+    }
+
+    /** まだ片付いていない（一覧の上に出す）。 */
+    fun isOpen(s: String) = s == PENDING || s == NOTIFIED
+}
+
 object ScheduledStatus {
     const val PENDING = "PENDING"
     const val SENDING = "SENDING"

@@ -105,6 +105,7 @@ data class Features(
     val callerOverlay: Boolean = true,   // SYSTEM_ALERT_WINDOW：通話中、電話の画面の上に相手の名前の小窓を出す（D-018）
     val sheetSync: Boolean = false,      // INTERNET：架電結果を自分の Google スプレッドシートに反映（D-025・初期はオフ）
     val scheduledSms: Boolean = true,    // SCHEDULE_EXACT_ALARM：SMS の送信予約を時刻どおりに送る（D-027）
+    val callbackReminders: Boolean = true, // SCHEDULE_EXACT_ALARM＋通知：再コール予約の時刻を知らせる（D-061）
 )
 
 class SettingsRepository(context: Context) {
@@ -137,6 +138,7 @@ class SettingsRepository(context: Context) {
                 callerOverlay = prefs.getBoolean("f_callerOverlay", d.features.callerOverlay),
                 sheetSync = prefs.getBoolean("f_sheetSync", d.features.sheetSync),
                 scheduledSms = prefs.getBoolean("f_scheduledSms", d.features.scheduledSms),
+                callbackReminders = prefs.getBoolean("f_callbackReminders", d.features.callbackReminders),
             ),
             themeMode = ThemeMode.parse(prefs.getString("themeMode", null)),
             lastAutoSource = prefs.getLong("lastAutoSource", d.lastAutoSource),
@@ -184,6 +186,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("f_callerOverlay", s.features.callerOverlay)
             .putBoolean("f_sheetSync", s.features.sheetSync)
             .putBoolean("f_scheduledSms", s.features.scheduledSms)
+            .putBoolean("f_callbackReminders", s.features.callbackReminders)
             .putString("sheetUrl", s.sheetUrl)
             .putString("sheetKey", s.sheetKey)
             .putString("sheetTabs", s.sheetTabs)

@@ -4,6 +4,47 @@
 
 ---
 
+## 2026-12-19 / ブランチ feature/callback-reservation（v0.9.25・D-061）
+
+**きっかけ**：ユーザー指示書「03｜既存機能保護・機能追加・改修指示書」＋ 候補から「再コール予約」を選択。
+
+**作業前の調査**：`TODO.md` §4 の候補、`messaging/SmsScheduler.kt`・`SchedulePolicy.kt`（予約の作り）、`telephony/CallGateway.kt`（発信の窓口）、
+`ui/CallbackListSection.kt`（既存の「再度TEL」一覧・D-040。**生きている**ことを確認）、`backup/AppBackup.kt`（表を `sqlite_master` から拾うため新しい表も自動で入る）、
+`data/AppDatabase.kt`（v12・移行 11 本）、`permissions/PermissionCatalog.kt`（`SCHEDULE_EXACT_ALARM` は `scheduledSms` に紐付け済み）。
+
+**足したもの**
+
+| ファイル | 内容 |
+|---|---|
+| `data/Entities.kt` | `CallbackReservation`（表 `callbacks`）・`CallbackStatus` |
+| `data/Daos.kt` | `CallbackDao`（一覧・片付いていないもの・番号で引く・あと回し・状態変更） |
+| `data/AppDatabase.kt` | **v12 → v13**・`MIGRATION_12_13`（表と索引の追加のみ） |
+| `automation/CallbackPolicy.kt` | Android 非依存の判定（知らせる対象・期限切れ・次の起床時刻・目安の時刻） |
+| `telephony/CallbackScheduler.kt` | AlarmManager ＋ 通知 ＋ 通知の操作（ダイヤルを開く／15 分後／対応済み）、`CallbackReceiver` |
+| `ui/CallbackReserveDialog.kt` | 時刻を決める画面 |
+| `ui/CallbackListSection.kt` | 予約の一覧（既存の「再度TEL」一覧は**残したまま**、行に「かけ直す時刻を決める」を追加） |
+| `ui/HistoryScreen.kt`・`ui/AutoDialScreen.kt`・`ui/ManageScreen.kt` | 組み込み・結果入力からの導線・お知らせのスイッチ |
+| `settings/SettingsRepository.kt` | `features.callbackReminders`（既定オン） |
+| `AndroidManifest.xml`・`CommunicationApp.kt` | 受信の登録・起動時の合わせ直し |
+| テスト | `CallbackPolicyTest`（12・JVM）・`CallbackMigrationTest`（3・計装：移行と DAO） |
+
+**直したもの**：`AppFlowTest.consentReview_allowsSelectedUnknownButKeepsDenied`。確認の画面を待たずに押していた競合（テスト側のみ・アプリの動きは不変）。
+
+**既存機能への影響**
+
+| 対象 | 影響 | 確認 |
+|---|---|---|
+| 既存の表・データ | **なし**（追加のみの移行） | 計装テストで v12 のデータが残ることを確認 |
+| バックアップ・復元 | `callbacks` が自動で入る（表は `sqlite_master` から拾う） | コードで確認。**実機の復元は未確認** |
+| 既存の「再度TEL」一覧（D-040） | 消していない。行にボタンを 1 つ追加 | 単体 325 件・`assembleDebug` PASS |
+| SMS の送信予約（D-027） | **触っていない**。別のアラーム（要求コード 42・通知 ID 1004）を使う | コードで確認 |
+| 権限 | 追加なし（`SCHEDULE_EXACT_ALARM`・通知とも既存） | `PermissionCatalogTest` PASS |
+| 起動処理 | 起動時に 1 回、予約の合わせ直しを足した（失敗しても `runCatching` で飲む） | コードで確認 |
+
+**テスト**：単体 **325 件 PASS**（49 クラス・failures 0 / errors 0）。`assembleDebug` PASS。計装テストは CI。実機は未確認。
+
+**残り**：実機で通知が時刻どおりに出るか、遅れ幅、通知の操作（`[要検証]`）。
+
 ## 2026-12-15 / ブランチ feature/web-version（ブラウザ版 1.0.0・D-060）
 
 **きっかけ**：ユーザー指示「ブラウザ版を作成して」。範囲とデータ経路は「すべて」、渡し方は「リンク」と「HTML ファイル」の両方。

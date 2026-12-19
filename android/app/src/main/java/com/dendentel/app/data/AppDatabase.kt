@@ -26,8 +26,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomerIdEntry::class,
         ReportEntry::class,
         ReportTag::class,
+        CallbackReservation::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,6 +47,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun scheduledMessages(): ScheduledMessageDao
     abstract fun customerIds(): CustomerIdDao
     abstract fun reports(): ReportDao
+    abstract fun callbacks(): CallbackDao
 
     companion object {
         /** v1 → v2：一括登録の取り消し用テーブルを追加（既存データは保持）。 */
@@ -150,6 +152,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v13：再コール予約（D-061）。`callbacks` を足す。既存のデータはそのまま触らない。
+         * 表を足すだけなので、戻す必要が出たときは v12 のアプリでもデータは読める（この表だけが無視される）。
+         */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS callbacks (" +
+                        "id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, " +
+                        "contactId INTEGER, callEventId INTEGER, " +
+                        "name TEXT NOT NULL, number TEXT NOT NULL, scheduledAt INTEGER NOT NULL, " +
+                        "note TEXT NOT NULL, status TEXT NOT NULL, resultText TEXT NOT NULL, " +
+                        "snoozeCount INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, doneAt INTEGER)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_callbacks_scheduledAt ON callbacks (scheduledAt)")
+            }
+        }
+
         /** 人が直したフリガナの列を足す（D-037）。 */
         /** v12：日報（D-053）。`report_entries` と `report_tags` を足す。既存のデータはそのまま。 */
         val MIGRATION_11_12 = object : Migration(11, 12) {
@@ -181,7 +201,7 @@ abstract class AppDatabase : RoomDatabase() {
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, "dendentel.db")
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build()
         }
     }
 }

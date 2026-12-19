@@ -98,6 +98,11 @@ fun HistoryScreen(container: AppContainer) {
     val groupLabel = rememberGroupLabel(container)
     // 「再度TEL」のタグが付いているお客さん（今の結果が再度TEL の人を自動で並べる・D-040）
     val callbacks = rememberCallbackList(container)
+    // 日時つきの再コール予約（D-061）。上の一覧に出し、時刻が来たら通知で知らせる
+    val reservations by remember { container.db.callbacks().observeAll() }.collectAsState(initial = emptyList())
+    var reserveFor by remember { mutableStateOf<PersonRef?>(null) }
+    val exactAlarms = remember { container.callbacks.canExact() }
+    val remindersOn = container.settings.state.collectAsState().value.features.callbackReminders
 
     val p = person
     val mp = messagePerson
@@ -216,11 +221,25 @@ fun HistoryScreen(container: AppContainer) {
                         HorizontalDivider()
                     }
                 }
-                3 -> callbackItems(
-                    entries = callbacks,
-                    onOpen = { personBack = "← 履歴に戻る"; person = it },
-                    onCall = { callbackCall = it },
-                )
+                3 -> {
+                    callbackReservationItems(
+                        reservations = reservations,
+                        now = System.currentTimeMillis(),
+                        exactAlarms = exactAlarms,
+                        remindersOn = remindersOn,
+                        onCall = { callbackCall = it },
+                        onSnooze = { r -> scope.launch { container.callbacks.snooze(r.id, com.dendentel.app.automation.CallbackPolicy.SNOOZE_CHOICES.first()) } },
+                        onDone = { r -> scope.launch { container.callbacks.done(r.id) } },
+                        onCancel = { r -> scope.launch { container.callbacks.cancel(r.id) } },
+                    )
+                    callbackItems(
+                        entries = callbacks,
+                        onOpen = { personBack = "← 履歴に戻る"; person = it },
+                        onCall = { callbackCall = it },
+                        onReserve = { reserveFor = it },
+                        reservedNumbers = reservations.filter { com.dendentel.app.data.CallbackStatus.isOpen(it.status) }.map { it.number }.toSet(),
+                    )
+                }
                 else -> {
                     // アポイントのお客さん：名前などの詳細を一覧に出し、タップで情報と詳細メモを入力する
                     if (appointments.isEmpty()) item(key = "empty") {
@@ -321,7 +340,22 @@ fun HistoryScreen(container: AppContainer) {
             via = "履歴（再度TEL）から直接発信",
             onDismiss = { callbackCall = null },
             onInfo = { info = it },
-            actions = listOf("この人の詳細（今の状態・架電履歴）を見る" to { personBack = "← 履歴に戻る"; person = r }),
+            actions = listOf(
+                "この人の詳細（今の状態・架電履歴）を見る" to { personBack = "← 履歴に戻る"; person = r },
+                "かけ直す時刻を決める" to { reserveFor = r },
+            ),
+        )
+    }
+
+    // かけ直す時刻を決める（D-061）
+    reserveFor?.let { r ->
+        CallbackReserveDialog(
+            container = container,
+            name = r.name,
+            number = r.number,
+            contactId = r.contactId,
+            onDismiss = { reserveFor = null },
+            onDone = { info = it },
         )
     }
 
