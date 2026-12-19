@@ -88,5 +88,9 @@
         <receiver
             android:name=".messaging.ScheduledSmsReceiver"
             android:exported="false" />
+        <!-- 再コール予約のお知らせと、その操作を受け取る（アプリ内だけ・D-061） -->
+        <receiver
+            android:name=".telephony.CallbackReceiver"
+            android:exported="false" />
     </application>
 </manifest>

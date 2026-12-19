@@ -418,6 +418,8 @@ class AppFlowTest {
         compose.onNodeWithTag("review_select_all").performScrollTo().performClick()
         screenshot("15_consent_review")
         compose.onNodeWithTag("review_allow").performScrollTo().performClick()
+        // 確認の画面が出るのを待ってから押す（待たずに押すと、まだ出ていないことがあり CI でたまに落ちていた・2026-12-19）
+        waitText("連絡許可にする")
         compose.onNodeWithText("連絡許可にする").performClick()
         waitText("件を連絡許可にしました", substring = true)
         runBlocking {

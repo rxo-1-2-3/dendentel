@@ -497,6 +497,9 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
     fun editMemo(v: String) { memo = v; container.autoDial.setCallMemo(v) }
     // 通話中に選んだタグ（D-046）があれば、結果入力でもそれを選んだ状態にする
     var picked by remember(s.index) { mutableStateOf<String?>(null) }
+    // かけ直す時刻を決める画面を出すか（D-061）
+    var reserveCallback by remember(s.index) { mutableStateOf(false) }
+    var reserveInfo by remember(s.index) { mutableStateOf<String?>(null) }
     LaunchedEffect(s.index, s.pendingResult) {
         if (s.pendingResult.isNotBlank() && picked == null) picked = s.pendingResult
     }
@@ -595,6 +598,18 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                         color = if (needsSchedule && schedule.isBlank()) WarnColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // 再度TEL のときは、かけ直す時刻を決めて予約できる（D-061）。結果の記録とは別で、入れなくてもよい
+                if (picked == CallResult.CALLBACK) {
+                    OutlinedButton(
+                        onClick = { reserveCallback = true },
+                        modifier = Modifier.fillMaxWidth().testTag("result_reserve_callback"),
+                    ) { Text("かけ直す時刻を決める（任意）") }
+                    Text(
+                        "決めた時刻にお知らせします。お知らせから番号を入れたダイヤル画面を開けます（発信ボタンはご自分で押します）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 val r = picked
                 val hasNext = s.next != null
@@ -616,6 +631,18 @@ private fun RunningSession(container: AppContainer, s: AutoDialController.Sessio
                     TextButton(onClick = { container.autoDial.submitResult(r, memo, schedule = schedule) }, modifier = Modifier.fillMaxWidth()) {
                         Text("結果を記録して ${container.settings.current.intervalSec} 秒後に次へ")
                     }
+                }
+                reserveInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                if (reserveCallback) {
+                    CallbackReserveDialog(
+                        container = container,
+                        name = s.current?.name.orEmpty(),
+                        number = s.current?.number.orEmpty(),
+                        contactId = s.current?.contactId,
+                        callEventId = s.currentEventId,
+                        onDismiss = { reserveCallback = false },
+                        onDone = { reserveInfo = it },
+                    )
                 }
             }
             AutoDialController.Phase.WAITING -> {

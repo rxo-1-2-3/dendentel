@@ -30,6 +30,7 @@
 | `speakTargets` | Boolean | `false` | 次の相手を読み上げる（自分の端末だけ） |
 | `soundEffects` | Boolean | `false` | 通話の終わり・完了・停止で音を鳴らす |
 | `reportTagSlots` | Int | `2` | 日報の 1 行に出すタグ欄の数。1〜7 に丸める（D-055） |
+| `features.callbackReminders` | Boolean | `true` | 再コール予約の時刻を通知で知らせる（D-061）。オフでも予約は残る |
 | `reportTagsRev` | Int | `0` | 日報の初期タグをどの版まで反映したか（D-057・D-058）。`DailyReport.TAGS_REV`（現在 3）未満なら、足す分・消す分を一度だけ反映する |
 
 ## 3. 外部連携

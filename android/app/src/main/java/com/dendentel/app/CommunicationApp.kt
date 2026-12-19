@@ -43,6 +43,9 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     /** SMS の送信予約（D-027）。起動のたびに、止まった予約の表示と次のアラームを合わせる（送信はしない）。 */
     val scheduler = com.dendentel.app.messaging.SmsScheduler(appContext, db, settings, messages, lines, audit)
 
+    /** 再コール予約のお知らせ（D-061）。電話はかけない（ダイヤル画面を開くだけ）。 */
+    val callbacks = com.dendentel.app.telephony.CallbackScheduler(appContext, db, settings, audit)
+
     /** 履歴の「次の人から自動発信」の頼み（D-030）。自動発信の画面が受け取って確認画面を出す（発信はしない）。 */
     val autoDialStart = kotlinx.coroutines.flow.MutableStateFlow<com.dendentel.app.automation.StartFromHistory.Request?>(null)
 
@@ -60,6 +63,8 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
             runCatching { if (settings.current.guessFurigana) com.dendentel.app.furigana.NameDict.load(appContext) }
         }
         scope.launch(Dispatchers.IO) { runCatching { scheduler.refresh() } }
+        // 再コール予約：再起動やアプリの更新でアラームが消えるので、開いたときに合わせ直す（D-061）
+        scope.launch(Dispatchers.IO) { runCatching { callbacks.onAlarm() } }
         // 前から入っているリスト・電話した記録の番号にも顧客ID を振る（すでにある番号は変えない）
         scope.launch(Dispatchers.IO) { runCatching { customerIds.backfill() } }
         // 日報のタグを入れる（D-053・D-057）。版ごとに一度だけ足し、ユーザーが消したタグは戻さない

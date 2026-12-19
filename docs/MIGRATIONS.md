@@ -1,7 +1,7 @@
 # MIGRATIONS — データベースの移行記録
 
 作成：2026-12-13。出典：`android/app/src/main/java/com/dendentel/app/data/AppDatabase.kt` を読んで作成。
-現在のバージョンは **11**。`fallbackToDestructiveMigration` は使っていない（**データを消さずに移行する**）。
+現在のバージョンは **13**。`fallbackToDestructiveMigration` は使っていない（**データを消さずに移行する**）。
 
 ## 1. 一覧
 
@@ -17,6 +17,8 @@
 | v8 → v9 | テーブル `scheduled_messages` | 保持 | v0.9.x |
 | v9 → v10 | テーブル `customer_ids` | 保持 | v0.9.x |
 | v10 → v11 | 列 `contact_meta.furigana`（NOT NULL・既定 `''`） | 保持 | **v0.9.16（2026-12-11）** |
+| v11 → v12 | テーブル `report_entries`・`report_tags`（日報） | 保持 | v0.9.20（2026-12-14） |
+| v12 → v13 | テーブル `callbacks` ＋ `scheduledAt` の索引（再コール予約） | 保持 | **v0.9.25（2026-12-19）** |
 
 すべて `AppDatabase.getInstance()` の `addMigrations(...)` に登録済み。登録漏れがあるとアプリが起動時に落ちるため、
 **テーブルや列を足したら必ず移行を 1 本足して登録する**（[`PROJECT_RULES.md`](PROJECT_RULES.md)）。
@@ -32,10 +34,11 @@
 
 | 項目 | 状態 |
 |---|---|
-| v1 → v11 の移行コードが登録されている | **PASS**（コードで確認。`addMigrations` に 10 本） |
+| v1 → v13 の移行コードが登録されている | **PASS**（コードで確認。`addMigrations` に 12 本） |
 | 移行を通したあとアプリが起動する | **NOT TESTED**（実機・実データでの確認が未実施） |
 | v10 → v11 のあともメモ・タグ・連絡許可が残る | **NOT TESTED**（[`TODO.md`](TODO.md) の実機確認） |
 | v11 → v12 のあとも既存データが残る | **NOT TESTED**（追加のみの移行で、既存テーブルに触れない） |
+| v12 → v13 のあとも既存データが残る | **PASS**（計装テスト `CallbackMigrationTest`。v12 の表にデータを入れてから移行し、行が残ること・`callbacks` が作られること・2 回流しても壊れないことを確認。実機・実データは未確認） |
 
 `[未確認]` 過去に実機で v1 から順に上げた記録は残っていない。移行コードが入ったバージョンの APK を順に入れて確かめた形跡が
 見つからないため、ここでは「コード上は登録済み・実機未確認」とだけ書く。

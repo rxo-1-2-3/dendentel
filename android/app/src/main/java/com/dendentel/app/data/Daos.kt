@@ -391,6 +391,57 @@ interface ScheduledMessageDao {
 }
 
 @Dao
+interface CallbackDao {
+    /** 一覧（片付いていないものを時刻の早い順に、済んだものを後ろに）。 */
+    @Query("SELECT * FROM callbacks ORDER BY CASE WHEN status IN ('PENDING','NOTIFIED') THEN 0 ELSE 1 END, scheduledAt, id")
+    fun observeAll(): Flow<List<CallbackReservation>>
+
+    /** まだ片付いていないもの（予約中・お知らせ済み）。 */
+    @Query("SELECT * FROM callbacks WHERE status IN ('PENDING','NOTIFIED') ORDER BY scheduledAt, id")
+    suspend fun open(): List<CallbackReservation>
+
+    @Query("SELECT COUNT(*) FROM callbacks WHERE status IN ('PENDING','NOTIFIED')")
+    fun observeOpenCount(): Flow<Int>
+
+    /** この相手に、まだ片付いていない予約があるか（二重予約を防ぐ）。 */
+    @Query("SELECT * FROM callbacks WHERE number = :number AND status IN ('PENDING','NOTIFIED') ORDER BY scheduledAt LIMIT 1")
+    suspend fun openFor(number: String): CallbackReservation?
+
+    @Query("SELECT * FROM callbacks WHERE id = :id")
+    suspend fun get(id: Long): CallbackReservation?
+
+    @Insert
+    suspend fun insert(item: CallbackReservation): Long
+
+    @Update
+    suspend fun update(item: CallbackReservation)
+
+    /** 片付いていないものだけ状態を変える（通知の操作と画面の操作が重なっても、済んだものを戻さない）。 */
+    @Query(
+        "UPDATE callbacks SET status = :to, resultText = :text, doneAt = :at, updatedAt = :at " +
+            "WHERE id = :id AND status IN ('PENDING','NOTIFIED')",
+    )
+    suspend fun changeOpen(id: Long, to: String, text: String, at: Long?): Int
+
+    /** 知らせた印を付ける（予約中のものだけ）。 */
+    @Query("UPDATE callbacks SET status = 'NOTIFIED', updatedAt = :at WHERE id = :id AND status = 'PENDING'")
+    suspend fun markNotified(id: Long, at: Long): Int
+
+    /** あと回しにする（時刻をずらす）。 */
+    @Query(
+        "UPDATE callbacks SET scheduledAt = :at, status = 'PENDING', snoozeCount = snoozeCount + 1, updatedAt = :now " +
+            "WHERE id = :id AND status IN ('PENDING','NOTIFIED')",
+    )
+    suspend fun snooze(id: Long, at: Long, now: Long): Int
+
+    @Query("DELETE FROM callbacks WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM callbacks WHERE status NOT IN ('PENDING','NOTIFIED')")
+    suspend fun clearFinished(): Int
+}
+
+@Dao
 interface CustomerIdDao {
     @Query("SELECT * FROM customer_ids")
     fun observeAll(): Flow<List<CustomerIdEntry>>

@@ -346,6 +346,7 @@ private fun MailTemplatesSection(container: AppContainer) {
 @Composable
 private fun SettingsSection(container: AppContainer) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val settings by container.settings.state.collectAsState()
     var confirmRealMode by remember { mutableStateOf(false) }
     val (refreshKey, refresh) = rememberRefreshKey()
@@ -437,6 +438,28 @@ private fun SettingsSection(container: AppContainer) {
             "オンなら電話を切った時点でその結果で記録して次に進むので、通話後の入力がいりません。" +
             "オフなら結果入力の画面に、選んだタグが選ばれた状態で出ます。" +
             "タグを選んでいないときは、どちらでもこれまでどおり結果入力の画面で待ちます。間違えたときは履歴から直せます。",
+        style = MaterialTheme.typography.bodySmall,
+    )
+
+    // 再コール予約のお知らせ（D-061・2026-12-19 ユーザー要望）
+    SectionTitle("再コール予約")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("決めた時刻にお知らせする", style = MaterialTheme.typography.bodyMedium)
+        Switch(
+            checked = settings.features.callbackReminders,
+            onCheckedChange = { on ->
+                container.settings.updateFeatures { it.copy(callbackReminders = on) }
+                scope.launch { container.callbacks.refresh() }
+            },
+            modifier = Modifier.testTag("switch_callback_reminders"),
+        )
+    }
+    Text(
+        "「再度TEL」の相手に、かけ直す時刻を決めておけます（履歴 →「再度TEL」、または通話結果の画面から）。" +
+            "時刻になるとお知らせが出て、そこから番号を入れたダイヤル画面を開けます（発信ボタンはご自分で押します）。" +
+            "お知らせには「15 分後」「対応済み」も付きます。オフにしても予約は消えません（お知らせだけ止まります）。" +
+            "「アラームとリマインダー」（上の権限）が許可されていないと、数分〜十数分遅れることがあります。" +
+            "予定の時刻から 24 時間たつと、お知らせを止めて一覧に「期限切れ」として残します。",
         style = MaterialTheme.typography.bodySmall,
     )
 
