@@ -73,6 +73,7 @@ const emptyState = () => ({
   },
   contacts: [],
   history: [],
+  callbacks: [],
   imported: null,
   updatedAt: 0,
 });
@@ -156,26 +157,47 @@ function toast(message, kind = 'info') {
   toast.t = setTimeout(() => { box.hidden = true; }, 6000);
 }
 
+// 確認・入力の画面はひとつの <dialog> を使い回すので、順番待ちにする。
+// 続けて 2 回出すと、1 回目を閉じた知らせ（close）が 2 回目の答えとして届き、
+// 2 回目が勝手に「やめる」になってしまうため（2026-12-19 に見つけた不具合）。
+let dialogQueue = Promise.resolve();
+
+/** 画面を 1 つずつ出す。[setup] は答えが決まったら done(値) を呼ぶ。 */
+function showDialog(setup) {
+  const run = dialogQueue.then(() => new Promise((resolve) => {
+    const dlg = $('#dlg-ask');
+    let settled = false;
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      dlg.onclose = null;
+      if (dlg.open) dlg.close();
+      resolve(v);
+    };
+    setup(dlg, done);
+    dlg.onclose = () => done(undefined);
+    dlg.showModal();
+  }));
+  // 閉じた知らせが流れきってから次の画面を出す
+  dialogQueue = run.catch(() => {}).then(() => new Promise((r) => setTimeout(r, 0)));
+  return run;
+}
+
 /** はい／やめる をたずねる。confirm の代わり（リンク版では confirm が効かない）。 */
 function ask(message, okLabel = 'はい') {
-  return new Promise((resolve) => {
-    const dlg = $('#dlg-ask');
+  return showDialog((dlg, done) => {
     $('#dlg-ask-title').textContent = '確認';
     $('#dlg-ask-message').textContent = message;
     $('#dlg-ask-input-wrap').hidden = true;
     $('#dlg-ask-ok').textContent = okLabel;
-    const done = (v) => { dlg.close(); resolve(v); };
     $('#dlg-ask-ok').onclick = () => done(true);
     $('#dlg-ask-cancel').onclick = () => done(false);
-    dlg.onclose = () => resolve(false);
-    dlg.showModal();
-  });
+  }).then((v) => v === true);
 }
 
 /** 文字を入れてもらう。prompt の代わり。やめたら null。 */
 function askText(message, value = '', { password = false, okLabel = 'OK' } = {}) {
-  return new Promise((resolve) => {
-    const dlg = $('#dlg-ask');
+  return showDialog((dlg, done) => {
     const input = $('#dlg-ask-input');
     $('#dlg-ask-title').textContent = '入力';
     $('#dlg-ask-message').textContent = message;
@@ -183,14 +205,11 @@ function askText(message, value = '', { password = false, okLabel = 'OK' } = {})
     input.type = password ? 'password' : 'text';
     input.value = value;
     $('#dlg-ask-ok').textContent = okLabel;
-    const done = (v) => { dlg.close(); resolve(v); };
     $('#dlg-ask-ok').onclick = () => done(input.value);
     $('#dlg-ask-cancel').onclick = () => done(null);
-    dlg.onclose = () => resolve(null);
     input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); done(input.value); } };
-    dlg.showModal();
     setTimeout(() => input.focus(), 30);
-  });
+  }).then((v) => (v === undefined ? null : v));
 }
 
 async function copyText(text) {
@@ -275,6 +294,7 @@ function parseCsv(text) {
 
 const TABS = [
   ['report', '日報'],
+  ['callbacks', '再コール'],
   ['contacts', '電話帳'],
   ['history', '履歴'],
   ['data', 'データ'],
@@ -288,7 +308,7 @@ function show(tab) {
     if (id === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   location.hash = tab;
-  const draw = { report: drawReport, contacts: drawContacts, history: drawHistory, data: drawData, help: () => {} }[tab];
+  const draw = { report: drawReport, callbacks: drawCallbacks, contacts: drawContacts, history: drawHistory, data: drawData, help: () => {} }[tab];
   draw();
 }
 
@@ -541,6 +561,157 @@ function drawPreview() {
   $('#report-copy').disabled = !text.trim();
 }
 
+// ================= 再コール予約（D-061） =================
+
+const CB_OPEN = ['PENDING', 'NOTIFIED'];
+const CB_LABEL = {
+  PENDING: '予約中', NOTIFIED: 'お知らせ済み（未対応）', DONE: '対応済み', CANCELLED: '取り消し', STOPPED: '期限切れ',
+};
+/** 予定から 24 時間でお知らせを止める（アプリの CallbackPolicy.STALE_MS と同じ）。 */
+const CB_STALE_MS = 24 * 60 * 60 * 1000;
+const cbOpen = () => (state.callbacks || []).filter((c) => CB_OPEN.includes(c.status)).sort((a, b) => a.at - b.at);
+
+function drawCallbacks() {
+  const root = $('#callbacks-body');
+  root.textContent = '';
+  const now = Date.now();
+  const open = cbOpen();
+  const closed = (state.callbacks || []).filter((c) => !CB_OPEN.includes(c.status)).sort((a, b) => b.at - a.at).slice(0, 20);
+
+  root.append(el('div', { class: 'card' }, [
+    el('div', { class: 'row' }, [
+      el('button', { class: 'btn', text: '＋ 予約を足す', onclick: () => editCallback(null) }),
+      el('button', { class: 'btn small', text: 'CSV で書き出す', onclick: exportCallbacksCsv }),
+    ]),
+    el('p', {
+      class: 'muted', style: 'margin:8px 0 0',
+      text: `まだ片付いていない予約 ${open.length} 件。この画面はお知らせを出しません（お知らせは端末アプリの役目です）。`
+        + '端末に反映するには「データ」タブで .sdbk に書き戻してください。',
+    }),
+  ]));
+
+  if (!open.length) {
+    root.append(el('p', { class: 'empty', text: 'まだ予約がありません。「＋ 予約を足す」か、「データ」タブでアプリのバックアップを読み込んでください。' }));
+  }
+
+  open.forEach((c) => {
+    const late = c.at <= now;
+    const stale = now - c.at >= CB_STALE_MS;
+    root.append(el('div', { class: 'card' }, [
+      el('div', { class: 'row' }, [
+        el('span', {
+          class: 'tag', style: late ? 'border-color:var(--accent);color:var(--accent)' : '',
+          text: stale ? '期限切れになります' : late ? '時間です' : '予約中',
+        }),
+        el('strong', { text: callbackWhen(c.at) }),
+        c.snoozeCount ? el('span', { class: 'muted', text: `あと回し ${c.snoozeCount} 回` }) : null,
+      ]),
+      el('div', { style: 'margin:4px 0' }, [
+        el('div', { text: c.name || '（名前なし）' }),
+        el('div', { class: 'muted', text: c.number || '（電話番号なし）' }),
+        c.note ? el('div', { class: 'muted', text: '覚え書き：' + c.note }) : null,
+      ]),
+      el('div', { class: 'row tight' }, [
+        c.number ? el('a', { class: 'btn small', href: 'tel:' + c.number.replace(/[^0-9+]/g, ''), text: '電話をかける' }) : null,
+        el('button', { class: 'btn small', text: '15 分後', onclick: () => snoozeCallback(c, 15) }),
+        el('button', { class: 'btn small', text: '1 時間後', onclick: () => snoozeCallback(c, 60) }),
+        el('button', { class: 'btn small', text: '対応済み', onclick: () => closeCallback(c, 'DONE') }),
+        el('button', { class: 'btn small', text: '直す', onclick: () => editCallback(c) }),
+        el('button', { class: 'btn small danger', text: '取り消し', onclick: () => closeCallback(c, 'CANCELLED') }),
+      ]),
+    ]));
+  });
+
+  if (closed.length) {
+    const t = el('table');
+    t.append(el('thead', {}, el('tr', {}, ['予定', '相手', '状態', ''].map((h) => el('th', { text: h })))));
+    t.append(el('tbody', {}, closed.map((c) => el('tr', {}, [
+      el('td', { text: callbackWhen(c.at) }),
+      el('td', { text: c.name || '' }),
+      el('td', { text: CB_LABEL[c.status] || c.status }),
+      el('td', {}, el('button', { class: 'btn small', text: '戻す', onclick: () => { c.status = 'PENDING'; save(); drawCallbacks(); } })),
+    ]))));
+    root.append(el('div', { class: 'card scroll' }, [el('h3', { text: '片付いた予約', style: 'margin-top:0' }), t]));
+  }
+}
+
+const callbackWhen = (at) => {
+  if (!at) return '';
+  const d = new Date(at);
+  const week = ['日', '月', '火', '水', '木', '金', '土'][d.getDay()];
+  return `${d.getMonth() + 1}/${d.getDate()}（${week}） ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
+/** input[type=datetime-local] に入れる形。 */
+const toLocalInput = (at) => {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
+function editCallback(c) {
+  const isNew = !c;
+  const v = Object.assign(
+    { id: uid(), name: '', number: '', at: Date.now() + 60 * 60 * 1000, note: '', status: 'PENDING', snoozeCount: 0 },
+    c || {},
+  );
+  const dlg = $('#dlg-contact');
+  $('#dlg-contact-title').textContent = isNew ? '再コール予約を足す' : '再コール予約を直す';
+  const body = $('#dlg-contact-body');
+  body.textContent = '';
+  const field = (label, input) => body.append(el('div', { style: 'margin-bottom:8px' }, [el('label', { class: 'field', text: label }), input]));
+  field('お名前', el('input', { value: v.name, oninput: (e) => { v.name = e.target.value; } }));
+  field('電話番号', el('input', { type: 'tel', value: v.number, oninput: (e) => { v.number = e.target.value; } }));
+  field('かけ直す日時', el('input', {
+    type: 'datetime-local', value: toLocalInput(v.at),
+    oninput: (e) => { const t = Date.parse(e.target.value); if (!Number.isNaN(t)) v.at = t; },
+  }));
+  body.append(el('div', { class: 'row tight', style: 'margin-bottom:8px' }, [60, 180, 1440, 4320].map((m) => el('button', {
+    class: 'btn small', text: { 60: '1 時間後', 180: '3 時間後', 1440: '明日の同じ時刻', 4320: '3 日後' }[m],
+    onclick: () => {
+      v.at = Date.now() + m * 60000;
+      $('#dlg-contact-body input[type=datetime-local]').value = toLocalInput(v.at);
+    },
+  }))));
+  field('覚え書き（任意）', el('textarea', { oninput: (e) => { v.note = e.target.value; } }, v.note || ''));
+
+  $('#dlg-contact-ok').onclick = () => {
+    if (!v.name.trim() && !v.number.trim()) { toast('お名前か電話番号を入れてください。', 'warn'); return; }
+    state.callbacks = state.callbacks || [];
+    if (isNew) state.callbacks.push(v);
+    else Object.assign(c, v);
+    save(); dlg.close(); drawCallbacks();
+  };
+  $('#dlg-contact-del').hidden = isNew;
+  $('#dlg-contact-del').onclick = async () => {
+    if (!await ask('この予約を消します。よろしいですか？')) return;
+    state.callbacks = state.callbacks.filter((x) => x.id !== v.id);
+    save(); dlg.close(); drawCallbacks();
+  };
+  $('#dlg-contact-cancel').onclick = () => dlg.close();
+  dlg.showModal();
+}
+
+function snoozeCallback(c, minutes) {
+  c.at = Date.now() + minutes * 60000;
+  c.status = 'PENDING';
+  c.snoozeCount = (c.snoozeCount || 0) + 1;
+  save();
+  drawCallbacks();
+}
+
+function closeCallback(c, status) {
+  c.status = status;
+  c.doneAt = Date.now();
+  save();
+  drawCallbacks();
+}
+
+function exportCallbacksCsv() {
+  const rows = [['予定', '相手', '電話番号', '状態', 'あと回し', '覚え書き']];
+  (state.callbacks || []).forEach((c) => rows.push([callbackWhen(c.at), c.name, c.number, CB_LABEL[c.status] || c.status, c.snoozeCount || 0, c.note]));
+  download(`sugoi-denwacho-callbacks-${todayStr()}.csv`, toCsv(rows), 'text/csv');
+}
+
 // ================= 電話帳 =================
 
 const contactsUi = { q: '', consent: 'all' };
@@ -783,7 +954,9 @@ function drawData() {
       el('button', { class: 'btn small', text: 'パスワードを付けて書き戻す', onclick: () => writeBackup(true) }),
     ]));
   }
-  $('#web-stats').textContent = `日報 ${state.report.entries.length} 行・タグ ${state.report.tags.length} 個／連絡先 ${state.contacts.length} 件／履歴 ${state.history.length} 件`;
+  $('#web-stats').textContent =
+    `日報 ${state.report.entries.length} 行・タグ ${state.report.tags.length} 個／連絡先 ${state.contacts.length} 件`
+    + `／履歴 ${state.history.length} 件／再コール予約 ${(state.callbacks || []).length} 件`;
 }
 
 async function readBackupFile(file) {
@@ -855,6 +1028,14 @@ async function adoptBackup() {
     };
   });
 
+  // 再コール予約（D-061・v0.9.25 以降のバックアップにだけ入っている）
+  state.callbacks = pick('callbacks').map((r) => ({
+    id: uid(), name: String(r.name || ''), number: String(r.number || ''),
+    at: Number(r.scheduledAt || 0), note: String(r.note || ''),
+    status: String(r.status || 'PENDING'), snoozeCount: Number(r.snoozeCount || 0),
+    doneAt: r.doneAt == null ? null : Number(r.doneAt),
+  }));
+
   // 履歴
   state.history = pick('call_events').map((r) => ({
     id: uid(), at: Number(r.startedAt || 0), name: String(r.contactName || ''), phone: String(r.number || ''),
@@ -863,7 +1044,11 @@ async function adoptBackup() {
   }));
 
   save();
-  toast(`取り込みました：日報 ${state.report.entries.length} 行・連絡先 ${state.contacts.length} 件・履歴 ${state.history.length} 件。`, 'good');
+  toast(
+    `取り込みました：日報 ${state.report.entries.length} 行・連絡先 ${state.contacts.length} 件・履歴 ${state.history.length} 件`
+      + `・再コール予約 ${state.callbacks.length} 件。`,
+    'good',
+  );
   drawData();
 }
 
@@ -888,6 +1073,8 @@ async function writeBackup(withPassword) {
   }
   const useReport = !!lastFile.tables.report_entries
     && await ask('この画面で直した日報を、書き戻すファイルに反映しますか？\n\n「はい」＝反映する／「やめる」＝読み込んだときのまま', 'はい');
+  const useCallbacks = !!lastFile.tables.callbacks
+    && await ask('この画面で直した再コール予約も反映しますか？\n\n「はい」＝反映する／「やめる」＝読み込んだときのまま', 'はい');
   const data = {
     manifest: Object.assign({}, lastFile.manifest, { createdAt: Date.now() }),
     device: lastFile.device,
@@ -911,6 +1098,32 @@ async function writeBackup(withPassword) {
           set('tags', (e.tags || []).filter((x) => x.label).map((x) => x.label + (x.sub ? SUB_SEP + x.sub : '')).join(TAG_SEP));
           set('position', Number(e.position || 0));
           set('updatedAt', Date.now());
+          return row;
+        }),
+      }),
+    });
+  }
+  if (useCallbacks) {
+    const t = lastFile.tables.callbacks;
+    const col = (name) => t.columns.indexOf(name);
+    data.tables = Object.assign({}, data.tables, {
+      callbacks: Object.assign({}, t, {
+        rows: (state.callbacks || []).map((c, i) => {
+          const row = new Array(t.columns.length).fill(null);
+          const set = (name, v) => { const k = col(name); if (k >= 0) row[k] = v; };
+          set('id', i + 1);
+          set('contactId', null);
+          set('callEventId', null);
+          set('name', c.name || '');
+          set('number', c.number || '');
+          set('scheduledAt', Math.trunc(c.at || 0));
+          set('note', c.note || '');
+          set('status', c.status || 'PENDING');
+          set('resultText', '');
+          set('snoozeCount', Math.trunc(c.snoozeCount || 0));
+          set('createdAt', Date.now());
+          set('updatedAt', Date.now());
+          set('doneAt', c.doneAt == null ? null : Math.trunc(c.doneAt));
           return row;
         }),
       }),
