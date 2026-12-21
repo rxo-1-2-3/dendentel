@@ -68,3 +68,21 @@
   `technology_stack.md`・`dependency_matrix.md`）は現行と異なる。残すが、現状は新しい資料を正とする（[`DOCUMENT_MAP.md`](DOCUMENT_MAP.md)）。
   `[未確定]` 将来これらを整理（統合・削除）するかは未決定。
 - `[未確認]` 2026-12-08 より前の変更履歴は Git の履歴以外に記録が乏しい。**この調査（2026-12-13）を初期管理開始地点とする**。
+
+## 消したブランチの控え（2026-12-21）
+
+ユーザーの指示で下の 6 本を消した。消す前の先頭コミットを控えておく。
+戻すときは、そのコミットを持っているクローンから `git push origin <SHA>:refs/heads/<ブランチ名>`。
+GitHub 側にも、消したあとしばらくは SHA 指定で残る。
+
+| ブランチ | 消す前の SHA | TEL との関係 |
+|---|---|---|
+| `A` | `80adb408bc78d391797c0e41a145315ffcd5bda9` | TEL に無いコミット 1 件（Initial commit・2026-11-29） |
+| `develop` | `17c1beb5297b153194ca6dcdbd41b37c5c8779b5` | TEL に無いコミット 5 件（資料の整理・2026-11-30） |
+| `feature/g1-contacts-minimal-apk` | `6476d72d0829fb82cb6702226eea7cfa49688eeb` | TEL に無いコミット 1 件（2026-11-30） |
+| `feature/groups100-unlimited-realcall` | `31147a5e5c0dd08457355552fe41fb58572f9caf` | **TEL に取り込み済み**（消しても失うものは無い） |
+| `revert-5-feature/permissions-switches` | `873d9dccdf052563686ed29c4df49ad9b329b747` | v0.3.0 の作業を打ち消す revert。**マージしてはいけない** |
+| `revert-6-feature/groups100-unlimited-realcall` | `d87b24c71b11ac8a4ff19638412d82a8e2b8f732` | v0.4.0〜v0.9.0 を打ち消す revert。**マージしてはいけない** |
+
+`[事実]` `A`・`develop`・`feature/g1-contacts-minimal-apk` には TEL に無いコミットが含まれるが、
+いずれも 2026-11-29〜30 の初期のもので、現在の TEL（v0.9.25）には取り込まれていない。
