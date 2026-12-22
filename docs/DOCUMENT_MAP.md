@@ -25,6 +25,7 @@
 | TECHNICAL_REFERENCE.md | [`TECHNICAL_REFERENCE.md`](TECHNICAL_REFERENCE.md) | 新規 | 旧 [`technology_stack.md`](technology_stack.md) は設計時の案 |
 | API_REFERENCE.md | [`API_REFERENCE.md`](API_REFERENCE.md) | 新規 | **公開 API は無い**。実在するのは Apps Script への送信のみ。旧 [`api_catalog.md`](api_catalog.md) は設計時の案 |
 | DATABASE.md | [`DATABASE.md`](DATABASE.md) | 新規 | 旧 [`database_catalog.md`](database_catalog.md) は設計時の案（テーブル名が違う） |
+| DATA_CATALOG.md | [`DATA_CATALOG.md`](DATA_CATALOG.md) | 新規 | **生成物**。`tools/build_data_catalog.py` がソースから作る（手で直さない）。表・列・設定・決まった文字・操作ログ・外に出るものの一覧。同じ内容の `data_catalog.json` / `.csv` / `.sql` と、検索できる [`manual/data_catalog.html`](manual/data_catalog.html) |
 | CONFIGURATION.md | [`CONFIGURATION.md`](CONFIGURATION.md) | 新規 | 設定キーと既定値 |
 | DEPENDENCIES.md | [`DEPENDENCIES.md`](DEPENDENCIES.md) | 新規 | 旧 [`dependency_matrix.md`](dependency_matrix.md) は設計時の案（サーバー・PC を含む） |
 | FILE_REFERENCE.md | [`FILE_REFERENCE.md`](FILE_REFERENCE.md) | 新規 | 旧 [`file_catalog.md`](file_catalog.md) は**予定**の一覧で実在しないファイルを含む |

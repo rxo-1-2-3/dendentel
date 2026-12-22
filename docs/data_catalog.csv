@@ -1,0 +1,141 @@
+﻿表,表の説明,列,型（Kotlin）,型（SQLite）,空を許す,主キー,索引,既定値,列の説明
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,batchId,String,TEXT,いいえ,いいえ,はい,,
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,name,String,TEXT,いいえ,いいえ,いいえ,,
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,furigana,String,TEXT,いいえ,いいえ,いいえ,"""""",
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,company,String,TEXT,いいえ,いいえ,いいえ,"""""",
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,department,String,TEXT,いいえ,いいえ,いいえ,"""""",
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,phones,String,TEXT,いいえ,いいえ,いいえ,"""""",電話番号（改行区切り）
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,emails,String,TEXT,いいえ,いいえ,いいえ,"""""",メール（改行区切り）
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,address,String,TEXT,いいえ,いいえ,いいえ,"""""",
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,memo,String,TEXT,いいえ,いいえ,いいえ,"""""",
+app_contacts,アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,callEventId,Long?,INTEGER,はい,いいえ,はい,null,もとになった通話記録（手で追加したときは null）。
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,contactId,Long?,INTEGER,はい,いいえ,いいえ,null,
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,name,String,TEXT,いいえ,いいえ,いいえ,,
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,number,String,TEXT,いいえ,いいえ,いいえ,,
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,company,String,TEXT,いいえ,いいえ,いいえ,"""""",
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,person,String,TEXT,いいえ,いいえ,いいえ,"""""",担当者・部署・役職など
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,email,String,TEXT,いいえ,いいえ,いいえ,"""""",
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,address,String,TEXT,いいえ,いいえ,いいえ,"""""",
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,scheduledAt,String,TEXT,いいえ,いいえ,いいえ,"""""",アポイントの日時（自由入力。例：12/05 14:00）
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,place,String,TEXT,いいえ,いいえ,いいえ,"""""",場所・方法（訪問・オンラインなど）
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,detail,String,TEXT,いいえ,いいえ,いいえ,"""""",詳細メモ
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,groupName,String?,TEXT,はい,いいえ,いいえ,null,
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+appointments,アポイントが取れたお客さん（2026-12-02 ユーザー要望）。通話結果「アポイント」で自動で作り、履歴の「アポイント」から編集する。 アプリの中だけに保存する（端末の電話帳は変更しない）。,updatedAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+audit_events,TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+audit_events,TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。,at,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+audit_events,TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。,action,String,TEXT,いいえ,いいえ,いいえ,,
+audit_events,TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。,detail,String,TEXT,いいえ,いいえ,いいえ,"""""",
+call_events,TBL-05 call_events,id,Long,INTEGER,いいえ,はい,いいえ,0,
+call_events,TBL-05 call_events,callId,String,TEXT,いいえ,いいえ,いいえ,,一意の通話 ID（UUID）。日次集計の重複排除に使う。
+call_events,TBL-05 call_events,sessionId,String?,TEXT,はい,いいえ,いいえ,null,
+call_events,TBL-05 call_events,direction,String,TEXT,いいえ,いいえ,いいえ,Direction.OUTGOING,
+call_events,TBL-05 call_events,startedAt,Long,INTEGER,いいえ,いいえ,いいえ,,
+call_events,TBL-05 call_events,endedAt,Long?,INTEGER,はい,いいえ,いいえ,null,
+call_events,TBL-05 call_events,contactId,Long?,INTEGER,はい,いいえ,いいえ,null,
+call_events,TBL-05 call_events,contactName,String,TEXT,いいえ,いいえ,いいえ,,
+call_events,TBL-05 call_events,number,String,TEXT,いいえ,いいえ,いいえ,,
+call_events,TBL-05 call_events,lineLabel,String,TEXT,いいえ,いいえ,いいえ,"""""",
+call_events,TBL-05 call_events,device,String,TEXT,いいえ,いいえ,いいえ,"""""",
+call_events,TBL-05 call_events,method,String,TEXT,いいえ,いいえ,いいえ,,TEST（テストモード・未発信）/ DIAL（ダイヤル画面を開いただけ）/ CALL（直接発信）
+call_events,TBL-05 call_events,result,String,TEXT,いいえ,いいえ,いいえ,CallResult.PENDING,
+call_events,TBL-05 call_events,durationSec,Int?,INTEGER,はい,いいえ,いいえ,null,
+call_events,TBL-05 call_events,memo,String,TEXT,いいえ,いいえ,いいえ,"""""",
+call_events,TBL-05 call_events,groupId,Long?,INTEGER,はい,いいえ,いいえ,null,自動発信でグループを選んで発信したときのグループ（履歴に表示する）。グループ名は発信時点の名前。
+call_events,TBL-05 call_events,groupName,String?,TEXT,はい,いいえ,いいえ,null,
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,contactId,Long?,INTEGER,はい,いいえ,いいえ,null,端末の連絡先は正の数、アプリ内の連絡先は負の数（-id）。分からなければ null。
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,callEventId,Long?,INTEGER,はい,いいえ,いいえ,null,もとになった通話記録（手で足したときは null）。
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,name,String,TEXT,いいえ,いいえ,いいえ,,
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,number,String,TEXT,いいえ,いいえ,いいえ,,
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,scheduledAt,Long,INTEGER,いいえ,いいえ,はい,,かけ直す予定の時刻。
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,note,String,TEXT,いいえ,いいえ,いいえ,"""""",覚え書き（話の内容・担当など）。
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,status,String,TEXT,いいえ,いいえ,いいえ,CallbackStatus.PENDING,PENDING / NOTIFIED / DONE / CANCELLED / STOPPED（[CallbackStatus]）
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,resultText,String,TEXT,いいえ,いいえ,いいえ,"""""",
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,snoozeCount,Int,INTEGER,いいえ,いいえ,いいえ,0,何回あと回しにしたか（スヌーズ）。
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,updatedAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+callbacks,再コール予約（2026-12-19 ユーザー要望・D-061）。 「再度TEL」の相手に日時を付けておき、その時刻に通知を出す。通知から番号を確かめて電話できる。 SMS の送信予約（[ScheduledMessage]）と違い、**自分で何かを送ることはない**（通知を出すだけ）ので、 端末を再起動していても止めずに知らせる（[com.dendentel.app.automation.CallbackPolicy]）。,doneAt,Long?,INTEGER,はい,いいえ,いいえ,null,
+contact_meta,連絡先ごとのアプリ独自情報。TBL-13 consents（連絡許可/拒否リスト）とお気に入り・メモ・タグを保持。 自動発信・自動送信の対象は consent = ALLOWED の連絡先のみ。,contactId,Long,INTEGER,いいえ,はい,いいえ,,
+contact_meta,連絡先ごとのアプリ独自情報。TBL-13 consents（連絡許可/拒否リスト）とお気に入り・メモ・タグを保持。 自動発信・自動送信の対象は consent = ALLOWED の連絡先のみ。,consent,String,TEXT,いいえ,いいえ,いいえ,Consent.UNKNOWN,
+contact_meta,連絡先ごとのアプリ独自情報。TBL-13 consents（連絡許可/拒否リスト）とお気に入り・メモ・タグを保持。 自動発信・自動送信の対象は consent = ALLOWED の連絡先のみ。,favorite,Boolean,INTEGER,いいえ,いいえ,いいえ,false,
+contact_meta,連絡先ごとのアプリ独自情報。TBL-13 consents（連絡許可/拒否リスト）とお気に入り・メモ・タグを保持。 自動発信・自動送信の対象は consent = ALLOWED の連絡先のみ。,memo,String,TEXT,いいえ,いいえ,いいえ,"""""",
+contact_meta,連絡先ごとのアプリ独自情報。TBL-13 consents（連絡許可/拒否リスト）とお気に入り・メモ・タグを保持。 自動発信・自動送信の対象は consent = ALLOWED の連絡先のみ。,tags,String,TEXT,いいえ,いいえ,いいえ,"""""",
+contact_meta,連絡先ごとのアプリ独自情報。TBL-13 consents（連絡許可/拒否リスト）とお気に入り・メモ・タグを保持。 自動発信・自動送信の対象は consent = ALLOWED の連絡先のみ。,furigana,String,TEXT,いいえ,いいえ,いいえ,"""""",人が直したフリガナ（2026-12-09 ユーザー要望 D-037）。 端末の電話帳は書き換えず、このアプリの中だけに持つ。空なら「直していない」。 表示の優先順位：これ ＞ 取り込んだフリガナ列・端末の電話帳のフリガナ ＞ 辞書からの予想。
+customer_ids,顧客ID（2026-12-05 ユーザー要望 D-030）。電話番号（ハイフン・+81 の違いは同じ）ごとに 1 つの番号を持つ。 リストを消しても残るので、新しいリストに同じ番号の人がいれば同じ顧客IDになる。,numberKey,String,TEXT,いいえ,はい,いいえ,,
+customer_ids,顧客ID（2026-12-05 ユーザー要望 D-030）。電話番号（ハイフン・+81 の違いは同じ）ごとに 1 つの番号を持つ。 リストを消しても残るので、新しいリストに同じ番号の人がいれば同じ顧客IDになる。,customerNo,Int,INTEGER,いいえ,いいえ,いいえ,,
+customer_ids,顧客ID（2026-12-05 ユーザー要望 D-030）。電話番号（ハイフン・+81 の違いは同じ）ごとに 1 つの番号を持つ。 リストを消しても残るので、新しいリストに同じ番号の人がいれば同じ顧客IDになる。,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,key,String,TEXT,いいえ,はい,いいえ,,
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,contactId,Long?,INTEGER,はい,いいえ,いいえ,null,
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,number,String,TEXT,いいえ,いいえ,いいえ,"""""",
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,salesRep,String,TEXT,いいえ,いいえ,いいえ,"""""",担当名
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,otherCompany,String,TEXT,いいえ,いいえ,いいえ,"""""",他社利用（有り／無し）
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,marginTrading,String,TEXT,いいえ,いいえ,いいえ,"""""",信用取引（有り／無し）
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,holdings,String,TEXT,いいえ,いいえ,いいえ,"""""",保有銘柄（複数・自由入力）
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,budget,String,TEXT,いいえ,いいえ,いいえ,"""""",余力（自由入力）
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,line,String,TEXT,いいえ,いいえ,いいえ,"""""",LINE 登録（有り／無し）
+customer_profiles,アポイント一覧のお客さんの詳細（2026-12-03 ユーザー要望）。アプリの中だけに保存する。 key は「c:連絡先 ID」（連絡先がある人）か「n:電話番号」（連絡先がない番号）。 有り無しの項目は [YesNo] の値（空＝未入力）。,updatedAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+group_members,TBL-04 group_members（端末連絡先 ID × グループ）,groupId,Long,INTEGER,いいえ,はい,いいえ,,
+group_members,TBL-04 group_members（端末連絡先 ID × グループ）,contactId,Long,INTEGER,いいえ,はい,いいえ,,
+groups,TBL-03 groups,id,Long,INTEGER,いいえ,はい,いいえ,0,
+groups,TBL-03 groups,name,String,TEXT,いいえ,いいえ,いいえ,,
+groups,TBL-03 groups,templateId,Long?,INTEGER,はい,いいえ,いいえ,null,グループ別テンプレート（TBL-07）。未設定は null。
+groups,TBL-03 groups,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+groups,TBL-03 groups,importBatchId,String?,TEXT,はい,いいえ,いいえ,null,一括登録を 100 件ずつに分けて自動で作ったグループなら、その一括登録の ID（D-015）。手で作ったグループは null。
+import_layouts,取り込んだ表の列構成（見出しと、列 → 項目の対応）。書き出しで同じ並びに戻すため（D-024）。,id,String,TEXT,いいえ,はい,いいえ,,
+import_layouts,取り込んだ表の列構成（見出しと、列 → 項目の対応）。書き出しで同じ並びに戻すため（D-024）。,fileName,String,TEXT,いいえ,いいえ,いいえ,,
+import_layouts,取り込んだ表の列構成（見出しと、列 → 項目の対応）。書き出しで同じ並びに戻すため（D-024）。,headers,String,TEXT,いいえ,いいえ,いいえ,,見出し（[Packed.list]）
+import_layouts,取り込んだ表の列構成（見出しと、列 → 項目の対応）。書き出しで同じ並びに戻すため（D-024）。,mapping,String,TEXT,いいえ,いいえ,いいえ,,列 → 項目（「列番号:項目名」を [Packed.list]）
+import_layouts,取り込んだ表の列構成（見出しと、列 → 項目の対応）。書き出しで同じ並びに戻すため（D-024）。,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+import_records,一括登録で作成した端末の連絡先（取り消し用）。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+import_records,一括登録で作成した端末の連絡先（取り消し用）。,batchId,String,TEXT,いいえ,いいえ,いいえ,,
+import_records,一括登録で作成した端末の連絡先（取り消し用）。,rawContactId,Long,INTEGER,いいえ,いいえ,いいえ,,
+import_records,一括登録で作成した端末の連絡先（取り消し用）。,displayName,String,TEXT,いいえ,いいえ,いいえ,,
+import_records,一括登録で作成した端末の連絡先（取り消し用）。,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,,
+mail_templates,メールのテンプレート（タイトル・件名・本文。2026-12-02 ユーザー要望 v0.7.2）。{名前} {会社} を差し込める。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+mail_templates,メールのテンプレート（タイトル・件名・本文。2026-12-02 ユーザー要望 v0.7.2）。{名前} {会社} を差し込める。,title,String,TEXT,いいえ,いいえ,いいえ,,
+mail_templates,メールのテンプレート（タイトル・件名・本文。2026-12-02 ユーザー要望 v0.7.2）。{名前} {会社} を差し込める。,subject,String,TEXT,いいえ,いいえ,いいえ,"""""",
+mail_templates,メールのテンプレート（タイトル・件名・本文。2026-12-02 ユーザー要望 v0.7.2）。{名前} {会社} を差し込める。,body,String,TEXT,いいえ,いいえ,いいえ,"""""",
+mail_templates,メールのテンプレート（タイトル・件名・本文。2026-12-02 ユーザー要望 v0.7.2）。{名前} {会社} を差し込める。,updatedAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,messageId,String,TEXT,いいえ,いいえ,いいえ,,
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,sessionId,String?,TEXT,はい,いいえ,いいえ,null,
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,contactId,Long?,INTEGER,はい,いいえ,いいえ,null,
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,contactName,String,TEXT,いいえ,いいえ,いいえ,,
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,number,String,TEXT,いいえ,いいえ,いいえ,,
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,plannedMethod,String,TEXT,いいえ,いいえ,いいえ,,予定方式（現状は SMS のみ。RCS は未対応）。
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,actualMethod,String,TEXT,いいえ,いいえ,いいえ,,実方式：SMS / TEST（テストモード・未送信）/ UNKNOWN（取得不能）
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,status,String,TEXT,いいえ,いいえ,いいえ,,TEST / SENT / FAILED / UNKNOWN
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,,
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,body,String,TEXT,いいえ,いいえ,いいえ,,
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,lineLabel,String,TEXT,いいえ,いいえ,いいえ,"""""",
+message_events,TBL-06 message_events。予定方式と実方式を分けて保存する。,errorCode,String?,TEXT,はい,いいえ,いいえ,null,
+report_entries,日報の 1 行（2026-12-14 ユーザー要望 D-053）。 `（名前）様　「タグ」「タグ」…` の形で、区分（アポ・契約・現客）ごとに並べる。 タグは `ラベル` か `ラベル「サブ」`（入れ子）を `\u0001` でつないで 1 列に入れる。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+report_entries,日報の 1 行（2026-12-14 ユーザー要望 D-053）。 `（名前）様　「タグ」「タグ」…` の形で、区分（アポ・契約・現客）ごとに並べる。 タグは `ラベル` か `ラベル「サブ」`（入れ子）を `\u0001` でつないで 1 列に入れる。,day,String,TEXT,いいえ,いいえ,いいえ,,日報の日付（`yyyy-MM-dd`）。
+report_entries,日報の 1 行（2026-12-14 ユーザー要望 D-053）。 `（名前）様　「タグ」「タグ」…` の形で、区分（アポ・契約・現客）ごとに並べる。 タグは `ラベル` か `ラベル「サブ」`（入れ子）を `\u0001` でつないで 1 列に入れる。,section,String,TEXT,いいえ,いいえ,いいえ,,区分（`appo` / `contract` / `current`）。
+report_entries,日報の 1 行（2026-12-14 ユーザー要望 D-053）。 `（名前）様　「タグ」「タグ」…` の形で、区分（アポ・契約・現客）ごとに並べる。 タグは `ラベル` か `ラベル「サブ」`（入れ子）を `\u0001` でつないで 1 列に入れる。,name,String,TEXT,いいえ,いいえ,いいえ,,
+report_entries,日報の 1 行（2026-12-14 ユーザー要望 D-053）。 `（名前）様　「タグ」「タグ」…` の形で、区分（アポ・契約・現客）ごとに並べる。 タグは `ラベル` か `ラベル「サブ」`（入れ子）を `\u0001` でつないで 1 列に入れる。,tags,String,TEXT,いいえ,いいえ,いいえ,"""""",タグの並び。区切りと入れ子の形は `DailyReport.encodeTags` / `decodeTags` が決める。
+report_entries,日報の 1 行（2026-12-14 ユーザー要望 D-053）。 `（名前）様　「タグ」「タグ」…` の形で、区分（アポ・契約・現客）ごとに並べる。 タグは `ラベル` か `ラベル「サブ」`（入れ子）を `\u0001` でつないで 1 列に入れる。,position,Int,INTEGER,いいえ,いいえ,いいえ,0,同じ区分の中の並び順。
+report_entries,日報の 1 行（2026-12-14 ユーザー要望 D-053）。 `（名前）様　「タグ」「タグ」…` の形で、区分（アポ・契約・現客）ごとに並べる。 タグは `ラベル` か `ラベル「サブ」`（入れ子）を `\u0001` でつないで 1 列に入れる。,updatedAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+report_tags,日報で選べるタグ（D-053）。区分ごとに持ち、ユーザーが足したり消したりできる。 初期値は `DailyReport.DEFAULT_TAGS`（初回に入れる）。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+report_tags,日報で選べるタグ（D-053）。区分ごとに持ち、ユーザーが足したり消したりできる。 初期値は `DailyReport.DEFAULT_TAGS`（初回に入れる）。,section,String,TEXT,いいえ,いいえ,いいえ,,
+report_tags,日報で選べるタグ（D-053）。区分ごとに持ち、ユーザーが足したり消したりできる。 初期値は `DailyReport.DEFAULT_TAGS`（初回に入れる）。,label,String,TEXT,いいえ,いいえ,いいえ,,
+report_tags,日報で選べるタグ（D-053）。区分ごとに持ち、ユーザーが足したり消したりできる。 初期値は `DailyReport.DEFAULT_TAGS`（初回に入れる）。,position,Int,INTEGER,いいえ,いいえ,いいえ,0,
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,id,Long,INTEGER,いいえ,はい,いいえ,0,
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,contactId,Long?,INTEGER,はい,いいえ,いいえ,,
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,name,String,TEXT,いいえ,いいえ,いいえ,,
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,number,String,TEXT,いいえ,いいえ,いいえ,,
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,body,String,TEXT,いいえ,いいえ,いいえ,,
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,scheduledAt,Long,INTEGER,いいえ,いいえ,いいえ,,
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,status,String,TEXT,いいえ,いいえ,いいえ,ScheduledStatus.PENDING,PENDING / SENDING / SENT / TEST / FAILED / UNKNOWN / CANCELLED / STOPPED（[ScheduledStatus]）
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,resultText,String,TEXT,いいえ,いいえ,いいえ,"""""",
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,bootCount,Int,INTEGER,いいえ,いいえ,いいえ,-1,
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,createdAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
+scheduled_messages,SMS の送信予約（2026-12-03 ユーザー要望・D-027）。決めた時刻に AlarmManager でアプリを起こし、1 件ずつ送る。 本文は宛先ごとに差し込み済みの文面を保存する（送る直前に作り直さない）。 bootCount は予約したときの端末の起動回数。再起動をまたいだ予約は自動で再開せず STOPPED にする（安全方針）。,doneAt,Long?,INTEGER,はい,いいえ,いいえ,null,
+templates,TBL-07 templates,id,Long,INTEGER,いいえ,はい,いいえ,0,
+templates,TBL-07 templates,name,String,TEXT,いいえ,いいえ,いいえ,,
+templates,TBL-07 templates,body,String,TEXT,いいえ,いいえ,いいえ,,
+templates,TBL-07 templates,updatedAt,Long,INTEGER,いいえ,いいえ,いいえ,System.currentTimeMillis(),
