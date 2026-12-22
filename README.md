@@ -39,6 +39,7 @@ Android アプリなので、起動ファイル（bat / sh）やポート・URL 
 | いま何ができるか | [`docs/FEATURES.md`](docs/FEATURES.md)・[`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) |
 | 仕組み・構成 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)・[`docs/TECHNICAL_REFERENCE.md`](docs/TECHNICAL_REFERENCE.md) |
 | ファイルの役割 | [`docs/FILE_REFERENCE.md`](docs/FILE_REFERENCE.md) |
+| [`docs/DATA_CATALOG.md`](docs/DATA_CATALOG.md) | 持つ・作るデータの一覧（生成物。json / csv / sql / html も同じ内容） |
 | DB | [`docs/DATABASE.md`](docs/DATABASE.md)・[`docs/MIGRATIONS.md`](docs/MIGRATIONS.md) |
 | 設定項目 | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
 | 試験の結果 | [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) |
