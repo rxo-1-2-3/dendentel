@@ -217,3 +217,24 @@
 - 録音が必要な場合の現実的な道は 2 つだけ：①端末メーカーの電話アプリの録音機能（プリインストール＝privileged）を使う ②利用者自身が端末を root 化する（アプリの外の作業・副作用あり）。
 - このアプリ側では D-048（通話中に別アプリを開く）・D-049（通話後に声でメモ）・D-050（スピーカー越しガイダンス・`[要検証]`）までが上限。
 - `[未確定]` **AP-21**：端末ごとの実測を取るか。通話中に `AudioRecord` を開いて無音かどうかを測る「診断」画面を入れれば、この端末で本当に無音なのかを数字で確認できる。`RECORD_AUDIO` の追加が必要なため、入れるかはユーザーの判断。
+
+## L. 「ノイズキャンセリングは実装できるか」（2026-12-23・ユーザー質問）
+
+結論：**通話中の音声には実装できない。** 通話の音声をアプリが受け取れないので、雑音を消して返す場所がない。
+アプリ自身がマイクで録る場面（通話外）になら入れられる。
+
+| ID | 内容 | 根拠・状態 |
+|---|---|---|
+| C-43 | 通話音声（上り・下り・両方）を取るには `CAPTURE_AUDIO_OUTPUT` が要り、これは**システム専用で第三者アプリには出ない**。取れない以上、加工して通話に戻す道もない（戻すための API もない） | `[事実]` 公式リファレンス：「Capturing from `VOICE_CALL` source requires the `CAPTURE_AUDIO_OUTPUT` permission. This permission is reserved for use by system components and is not available to third-party applications.」`VOICE_UPLINK` / `VOICE_DOWNLINK` も同じ。<https://developer.android.com/reference/android/media/MediaRecorder.AudioSource>（確認日 2026-12-23）。C-22・C-33〜C-42 と同じ壁 |
+| C-44 | **アプリが自分でマイクから録る音**には、OS のノイズ抑制を掛けられる。`NoiseSuppressor` / `AcousticEchoCanceler` / `AutomaticGainControl` を `AudioRecord` のセッションに付ける。端末が対応しているかは `isAvailable()` で分かる。音源に `VOICE_COMMUNICATION` を選ぶと、多くの端末で既定の前処理（AEC・NS）が入る | `[事実]` <https://developer.android.com/reference/android/media/audiofx/NoiseSuppressor>（確認日 2026-12-23）。AOSP：Android 10 以降、`VOICE_COMMUNICATION` で録るときは AEC を備えるべきで、備えるなら SDK から操作できること。<https://source.android.com/docs/core/audio/implement-pre-processing>（確認日 2026-12-23）。`[要検証]` 効き方は端末ごとに違う |
+| C-45 | いまのアプリには当てはめる場所がない。通話後の音声メモは**別アプリ（音声認識）**に渡しているので、こちらの録音セッションが無い。自前で録る形にすれば C-44 を使えるが、`RECORD_AUDIO` の承認（AP-21 系）が要る | `[事実]` `permissions/PermissionCatalog.kt` で `RECORD_AUDIO` は `NOT_USED`（「VoIP 採用時のみ。通話録音には使えない」）。`[未確定]` 自前録音にするかは未決定 |
+| C-46 | 端末・メーカー側の通話ノイズ低減（Pixel・Galaxy などの機能）は **OS の機能**で、アプリからは入切できない | `[推測]` 公開された操作 API は見当たらない。`[要検証]` 実機の設定画面で入切を確認する |
+| C-47 | 通話そのものにノイズキャンセリングを効かせる唯一の道は **VoIP 化**（アプリが音声を持つ形）。この場合は WebRTC などの雑音抑制をそのまま使える | `[事実]` Jetpack Telecom の `CallsManager` は VoIP アプリ向けに通話の扱いと音声経路をまとめる仕組み（2026-05 のアルファ告知）。<https://android-developers.googleblog.com/2026/05/voip-native-visibility-telecom-alpha.html>（確認日 2026-12-23）。`[未確定]` 番号・通話料・法規制・承認（AP-11〜AP-16 系）が必要な大きな作り替え |
+
+### L-1. 代替案
+
+1. **ノイズキャンセリング付きのヘッドセット**（有線・Bluetooth）を使う。マイク側の雑音に一番効く。アプリの作りは変えなくてよい。
+2. **端末側の通話ノイズ低減**を設定で入れる（機種による）。
+3. 自前録音を入れるなら、そのときに C-44（`NoiseSuppressor` 等）を付ける。承認が要る。
+4. VoIP 化（C-47）は、やるなら別プロジェクト規模の判断。
+
