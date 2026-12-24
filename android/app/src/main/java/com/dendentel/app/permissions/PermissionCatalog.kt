@@ -62,12 +62,22 @@ object PermissionCatalog {
         Entry(P + "BIND_SCREENING_SERVICE", "着信判定サービスへの接続", Kind.NOT_USED, note = "システム用の保護権限。迷惑電話判定は仕様外"),
         Entry(P + "BIND_CALL_REDIRECTION_SERVICE", "発信先変更サービスへの接続", Kind.NOT_USED, note = "システム用の保護権限。発信先の書き換えは仕様外"),
         Entry(P + "ACCESS_NETWORK_STATE", "通信状況の確認", Kind.NOT_USED, note = "通信しないため不要"),
-        Entry(P + "FOREGROUND_SERVICE", "フォアグラウンドサービス", Kind.NOT_USED, note = "通話用の常駐サービスは MANAGE_OWN_CALLS か標準電話アプリの役割が前提（C-5）。自動発信は画面表示中のみ動作"),
+        Entry(
+            P + "FOREGROUND_SERVICE", "常駐して動く", Kind.OPTIONAL, featureKey = "voiceRecorder",
+            note = "**録音のため**に 2026-12-23 から宣言（D-062）。画面を閉じても録音を続ける。" +
+                "通話用の常駐は引き続き採らない（MANAGE_OWN_CALLS か標準電話アプリの役割が前提・C-5）。自動発信は画面表示中のみ",
+        ),
         Entry(P + "FOREGROUND_SERVICE_PHONE_CALL", "通話サービスの継続", Kind.NOT_USED, note = "同上（条件を満たさないため宣言しない）"),
         Entry(P + "RECEIVE_BOOT_COMPLETED", "再起動の検知", Kind.NOT_USED, note = "安全方針で再起動後に自動再開しないため不要"),
         Entry(P + "BLUETOOTH_CONNECT", "Bluetooth 機器", Kind.NOT_USED, note = "通話音声は標準電話アプリが扱うため不要（VoIP 採用時に検討）"),
-        Entry(P + "MODIFY_AUDIO_SETTINGS", "音声設定の変更", Kind.NOT_USED, note = "VoIP 採用時のみ"),
-        Entry(P + "RECORD_AUDIO", "マイク", Kind.NOT_USED, note = "VoIP 採用時のみ。通話録音には使えない"),
+        Entry(
+            P + "MODIFY_AUDIO_SETTINGS", "音声設定の変更", Kind.OPTIONAL, featureKey = "voiceRecorder",
+            note = "録音の雑音抑制（NS / AEC / AGC）を操作するため（D-062）",
+        ),
+        Entry(
+            P + "RECORD_AUDIO", "マイク", Kind.OPTIONAL, runtime = true, featureKey = "voiceRecorder",
+            note = "録音とノイズ抑制（D-062）。**通話の相手の声は録れない**（C-43）。録音は端末の中だけに保存する",
+        ),
         Entry(P + "CAMERA", "カメラ", Kind.NOT_USED, note = "連絡先写真の撮影は未採用（採用時のみ）"),
         Entry(P + "READ_MEDIA_IMAGES", "端末内の画像", Kind.NOT_USED, note = "写真の選択は Android の写真選択画面で権限なしにできるため不要"),
         Entry(P + "GET_ACCOUNTS", "端末アカウント情報", Kind.NOT_USED, note = "不要：保存先は Android の既定の保存先を使うため（アカウント一覧を見なくてよい）"),
@@ -100,7 +110,10 @@ object PermissionCatalog {
         Entry(P + "ACCESS_LOCAL_NETWORK", "LAN 内の端末", Kind.NOT_USED, note = "将来（PC 連携・API 37 以降）"),
         Entry(P + "FOREGROUND_SERVICE_DATA_SYNC", "同期サービス", Kind.NOT_USED, note = "将来（複数端末同期）"),
         Entry(P + "FOREGROUND_SERVICE_CONNECTED_DEVICE", "外部端末連携サービス", Kind.NOT_USED, note = "将来（PC・Bluetooth 連携）"),
-        Entry(P + "FOREGROUND_SERVICE_MICROPHONE", "マイク使用サービス", Kind.NOT_USED, note = "VoIP 用（技術検証待ち）"),
+        Entry(
+            P + "FOREGROUND_SERVICE_MICROPHONE", "常駐でマイクを使う", Kind.OPTIONAL, featureKey = "voiceRecorder", minSdk = 34,
+            note = "Android 14 以降は常駐の種類を宣言しないとマイクを使えない（D-062）",
+        ),
         Entry(P + "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "音声の継続再生", Kind.NOT_USED, note = "不要：音声再生機能はない"),
         Entry(P + "USE_EXACT_ALARM", "用途限定の正確な時刻予約", Kind.NOT_USED, note = "原則不採用（時計・カレンダーアプリ向けの用途限定）"),
         Entry(P + "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "バッテリー最適化の除外", Kind.NOT_USED, note = "慎重に検討：自動発信は画面を開いたまま使う前提。必要性が確認できたら検討"),
@@ -161,6 +174,7 @@ object PermissionCatalog {
         "callerOverlay" -> features.callerOverlay
         "sheetSync" -> features.sheetSync
         "scheduledSms" -> features.scheduledSms
+        "voiceRecorder" -> features.voiceRecorder
         else -> error("unknown feature $key")
     }
 
@@ -176,6 +190,7 @@ object PermissionCatalog {
         "callerOverlay" -> features.copy(callerOverlay = on)
         "sheetSync" -> features.copy(sheetSync = on)
         "scheduledSms" -> features.copy(scheduledSms = on)
+        "voiceRecorder" -> features.copy(voiceRecorder = on)
         else -> error("unknown feature $key")
     }
 

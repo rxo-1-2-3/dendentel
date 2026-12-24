@@ -2,9 +2,9 @@
 
 `tools/build_data_catalog.py` がソースから作る。**手で直さない**（直しても次の生成で消える）。
 
-対象：アプリ **v0.9.25（versionCode 63）**・DB **v13**／作成日 2026-12-22。
+対象：アプリ **v0.9.26（versionCode 64）**・DB **v13**／作成日 2026-12-24。
 
-表 18・列 140・設定 35・決まった文字 11 組・操作ログの合図 31・外に出すもの 9。
+表 18・列 140・設定 36・決まった文字 11 組・操作ログの合図 31・外に出すもの 9。
 
 同じ内容の機械が読む形：[`data_catalog.json`](data_catalog.json)・[`data_catalog.csv`](data_catalog.csv)・[`data_catalog.sql`](data_catalog.sql)。
 
@@ -322,6 +322,7 @@ TBL-07 templates
 | features | `sheetSync` | Boolean | `false` | INTERNET：架電結果を自分の Google スプレッドシートに反映（D-025・初期はオフ） |
 | features | `scheduledSms` | Boolean | `true` | SCHEDULE_EXACT_ALARM：SMS の送信予約を時刻どおりに送る（D-027） |
 | features | `callbackReminders` | Boolean | `true` | SCHEDULE_EXACT_ALARM＋通知：再コール予約の時刻を知らせる（D-061） |
+| features | `voiceRecorder` | Boolean | `true` | RECORD_AUDIO：録音とノイズ抑制（D-062）。通話の相手の声は録れない |
 
 ## 3. 決まった文字（列に入る値）
 

@@ -441,6 +441,19 @@ private fun SettingsSection(container: AppContainer) {
         style = MaterialTheme.typography.bodySmall,
     )
 
+    // 録音とノイズ抑制（D-062・2026-12-23 ユーザー要望）
+    SectionTitle("録音とノイズ抑制")
+    Text(
+        "この端末のマイクが拾う音を録り、エアコンや打鍵音などの雑音を減らします。" +
+            "録音と同時に、端末の音声認識で文字にもできます。" +
+            "**通話の相手の声は入りません。ここで雑音を消しても、相手に届く音は変わりません。**",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedButton(
+        onClick = { com.dendentel.audiorec.AudioRecorderActivity.start(context) },
+        modifier = Modifier.testTag("open_recorder"),
+    ) { Text("録音の画面を開く") }
+
     // 再コール予約のお知らせ（D-061・2026-12-19 ユーザー要望）
     SectionTitle("再コール予約")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

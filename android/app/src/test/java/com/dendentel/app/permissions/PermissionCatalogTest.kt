@@ -18,6 +18,19 @@ class PermissionCatalogTest {
     }
 
     @Test
+    fun theRecorderPermissionsAreTiedToOneSwitch() {
+        // 録音まわりの 4 つは、どれも「録音とノイズ抑制」の切り替え 1 つに紐づく（D-062）
+        listOf("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MICROPHONE").forEach { name ->
+            val e = PermissionCatalog.entries.single { it.permission == "android.permission.$name" }
+            assertEquals(name, PermissionCatalog.Kind.OPTIONAL, e.kind)
+            assertEquals(name, "voiceRecorder", e.featureKey)
+            assertTrue(name, "android.permission.$name" in PermissionCatalog.declared)
+        }
+        // 利用者の許可が要るのはマイクだけ
+        assertTrue(PermissionCatalog.entries.single { it.permission == "android.permission.RECORD_AUDIO" }.runtime)
+    }
+
+    @Test
     fun everyOptionalHasWorkingSwitch() {
         val optional = PermissionCatalog.entries.filter { it.kind == PermissionCatalog.Kind.OPTIONAL }
         assertTrue(optional.isNotEmpty())
@@ -79,7 +92,9 @@ class PermissionCatalogTest {
         assertEquals(PermissionCatalog.Kind.OPTIONAL, e.kind)
         assertEquals("scheduledSms", e.featureKey)
         assertEquals(31, e.minSdk)
-        listOf("RECEIVE_BOOT_COMPLETED", "FOREGROUND_SERVICE", "USE_EXACT_ALARM", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS").forEach {
+        // FOREGROUND_SERVICE は 2026-12-23 から**録音のため**に宣言する（D-062）。
+        // 通話用の常駐は引き続き採らない（C-5）ので、通話向けの種類は宣言しないまま。
+        listOf("RECEIVE_BOOT_COMPLETED", "USE_EXACT_ALARM", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "FOREGROUND_SERVICE_PHONE_CALL").forEach {
             assertFalse(it, "android.permission.$it" in PermissionCatalog.declared)
         }
     }
