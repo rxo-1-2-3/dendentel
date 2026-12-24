@@ -41,6 +41,8 @@
 
 **テスト**：単体 **341 件 PASS**（`:app` 326＋`:audio-recorder` 15・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施 `[要検証]`。
 
+**CI の変更**：`assembleDebug` → `:app:assembleDebug` に変えた。素の `assembleDebug` は `:audio-recorder` の AAR も作ろうとし、その工程（`extractDebugAnnotations`）が追加のライブラリ取得に失敗して止まるため。アプリはモジュールを直接参照するので AAR は要らない。
+
 **残り**：実機で録音・雑音の減り方・文字起こしを確認。通話中に録れるか（端末差）も未確認。
 
 ## 2026-12-22 / ブランチ docs/data-catalog（データ一覧）
