@@ -22,6 +22,12 @@
     <!-- 通話中、電話の画面の上に相手の名前の小窓を出す（特別な許可・端末の設定でオン・D-018） -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 架電結果を自分の Google スプレッドシートに反映（D-025・機能スイッチ sheetSync、初期オフ） -->
+    <!-- 録音とノイズ抑制（D-062）。モジュール :audio-recorder でも宣言しているが、
+         アプリの持つ権限が 1 か所で分かるようここにも書く。通話の相手の声は録れない（C-43）。 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- メッセージの送信予約を時刻どおりに送る（D-027・特別な許可「アラームとリマインダー」、端末の設定でオン）。常駐サービスは使わない -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

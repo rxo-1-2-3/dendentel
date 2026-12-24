@@ -23,8 +23,8 @@ tr[hidden]{display:none}
 <body>
 <header>
   <h1>すごい電話帳 データ一覧</h1>
-  <p class="muted">アプリ v0.9.25（versionCode 63）・DB v13／2026-12-22 時点。
-  表 18・列 140・設定 35・決まった文字 11 組・操作ログ 31・外に出るもの 9。
+  <p class="muted">アプリ v0.9.26（versionCode 64）・DB v13／2026-12-24 時点。
+  表 18・列 140・設定 36・決まった文字 11 組・操作ログ 31・外に出るもの 9。
   <code>tools/build_data_catalog.py</code> がソースから作っています。</p>
   <div class="row">
     <input id="q" placeholder="表の名前・列・説明で絞り込む" autocomplete="off">
@@ -234,6 +234,7 @@ tr[hidden]{display:none}
 <tr data-k="設定"><td>設定</td><td>features</td><td><code>sheetSync</code></td><td>Boolean</td><td></td><td>false</td><td>INTERNET：架電結果を自分の Google スプレッドシートに反映（D-025・初期はオフ）</td></tr>
 <tr data-k="設定"><td>設定</td><td>features</td><td><code>scheduledSms</code></td><td>Boolean</td><td></td><td>true</td><td>SCHEDULE_EXACT_ALARM：SMS の送信予約を時刻どおりに送る（D-027）</td></tr>
 <tr data-k="設定"><td>設定</td><td>features</td><td><code>callbackReminders</code></td><td>Boolean</td><td></td><td>true</td><td>SCHEDULE_EXACT_ALARM＋通知：再コール予約の時刻を知らせる（D-061）</td></tr>
+<tr data-k="設定"><td>設定</td><td>features</td><td><code>voiceRecorder</code></td><td>Boolean</td><td></td><td>true</td><td>RECORD_AUDIO：録音とノイズ抑制（D-062）。通話の相手の声は録れない</td></tr>
 <tr data-k="値"><td>値</td><td>Consent</td><td><code>ALLOWED</code></td><td>ALLOWED</td><td></td><td></td><td>連絡許可あり（自動処理の対象にできる）</td></tr>
 <tr data-k="値"><td>値</td><td>Consent</td><td><code>UNKNOWN</code></td><td>UNKNOWN</td><td></td><td></td><td>未確認（自動処理の対象外）</td></tr>
 <tr data-k="値"><td>値</td><td>Consent</td><td><code>DENIED</code></td><td>DENIED</td><td></td><td></td><td>拒否・連絡停止希望（全ての発信・送信の対象外）</td></tr>

@@ -4,6 +4,47 @@
 
 ---
 
+## 2026-12-23 / ブランチ feature/audio-recorder（v0.9.26・D-062）
+
+**きっかけ**：ユーザーが仕様書 2 本（モジュール構成＋Android のマイク音ノイズ抑制）を提示し「実装して」。選択：文字起こしは**端末の音声認識**、雑音除去は **OS 標準と RNNoise の両方を切り替え**。
+
+**作ったもの**：新モジュール `:audio-recorder`（`com.dendentel.audiorec`）
+
+| ファイル | 内容 |
+|---|---|
+| `cpp/rnnoise/`（取り込み） | RNNoise **v0.1.1**（xiph・BSD）。重みは `rnn_data.c` に含まれるためビルド時の外部取得なし |
+| `cpp/rnnoise_jni.cpp`・`CMakeLists.txt` | 480 サンプル単位の処理と端数の持ち越し。arm64-v8a / armeabi-v7a / x86_64 |
+| `RnnoiseProcessor.kt` | JNI の入口。読み込めない端末では素通り |
+| `NoiseCancelRecorder.kt` | AudioRecord(VOICE_COMMUNICATION・48kHz) → OS 効果 → RNNoise → 無音切り → 16kHz WAV |
+| `AudioSpec.kt`・`LinearResampler.kt`・`VadSilenceGate.kt`・`WavFileWriter.kt` | 端末に依存しない部分（単体テスト対象） |
+| `AudioSettings.kt` | 設定と端末の対応判定 |
+| `SpeechTranscriber.kt` | 端末の音声認識（連続聞き取り） |
+| `RecordingService.kt` | 常駐（`foregroundServiceType="microphone"`） |
+| `AudioRecorderEntry.kt` | 画面一式と `AudioRecorderActivity` |
+
+**提示された仕様書から変えた点**
+
+1. `-ffast-math` を外した。RNNoise 自身が `#error Cannot build libopus with -ffast-math unless FLOAT_APPROX is defined` で拒む（NaN で落ちる恐れ）。
+2. RNNoise は **v0.1.1** を取り込んだ。仕様書の CMake（`rnn_data.c` など）は v0.1.1 の構成で、現在の master とは合わない。master の重みは 29〜75MB あり、別途ダウンロードも要る。
+3. whisper.cpp とモデルの自動ダウンロードは**入れていない**（ユーザーが端末の音声認識を選択したため）。外部接続の承認も不要になった。
+4. パッケージ名は `com.dendentel.audiorec`、保存先はアプリ内 `files/recordings` のみ。
+
+**既存への影響**
+
+| 対象 | 影響 | 確認 |
+|---|---|---|
+| 権限 | `RECORD_AUDIO`（実行時）・`MODIFY_AUDIO_SETTINGS`・`FOREGROUND_SERVICE`・`FOREGROUND_SERVICE_MICROPHONE` を追加。4 つとも「録音とノイズ抑制」の切り替え 1 つに紐づく | `PermissionCatalogTest` に専用のテストを追加 |
+| 既存の決定 | `FOREGROUND_SERVICE` は「宣言しない」としていた（C-5・通話用常駐の話）。**録音のためだけに**宣言へ変更し、テストの前提も更新した | 決定記録 D-062 に明記 |
+| DB・既存データ | **影響なし**（この機能は DB を使わない） | — |
+| ビルド | NDK 27.0.12077973 と CMake 3.22.1 が必要。CI に導入手順を追加し、`build` の制限時間を 30 → 45 分に | — |
+| APK | 約 12.8MB → 14MB（ネイティブ 3 ABI ぶん） | 確認済み |
+
+**テスト**：単体 **341 件 PASS**（`:app` 326＋`:audio-recorder` 15・failures 0 / errors 0）。`assembleDebug` PASS。実機確認は未実施 `[要検証]`。
+
+**CI の変更**：`assembleDebug` → `:app:assembleDebug` に変えた。素の `assembleDebug` は `:audio-recorder` の AAR も作ろうとし、その工程（`extractDebugAnnotations`）が追加のライブラリ取得に失敗して止まるため。アプリはモジュールを直接参照するので AAR は要らない。
+
+**残り**：実機で録音・雑音の減り方・文字起こしを確認。通話中に録れるか（端末差）も未確認。
+
 ## 2026-12-22 / ブランチ docs/data-catalog（データ一覧）
 
 **きっかけ**：ユーザー指示「プロジェクト名『貯めて溜めて肥し』にデータを管理させる予定。すごい電話帳から生成される情報をすべてリファレンス・一覧に残して、ダウンロードや添付できるようにして」。

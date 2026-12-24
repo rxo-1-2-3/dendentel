@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "dendentel"
 include(":app")
+// 録音とノイズ抑制（D-062）
+include(":audio-recorder")

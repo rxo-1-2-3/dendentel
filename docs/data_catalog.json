@@ -1,10 +1,10 @@
 {
  "catalog": "すごい電話帳 データ一覧",
  "repository": "rxo-1-2-3/dendentel",
- "appVersionName": "0.9.25",
- "appVersionCode": 63,
+ "appVersionName": "0.9.26",
+ "appVersionCode": 64,
  "dbVersion": 13,
- "generatedOn": "2026-12-22",
+ "generatedOn": "2026-12-24",
  "tables": [
   {
    "table": "app_contacts",
@@ -1963,6 +1963,13 @@
    "type": "Boolean",
    "default": "true",
    "note": "SCHEDULE_EXACT_ALARM＋通知：再コール予約の時刻を知らせる（D-061）"
+  },
+  {
+   "group": "features",
+   "key": "voiceRecorder",
+   "type": "Boolean",
+   "default": "true",
+   "note": "RECORD_AUDIO：録音とノイズ抑制（D-062）。通話の相手の声は録れない"
   }
  ],
  "vocabulary": [
@@ -2652,7 +2659,7 @@
  "summary": {
   "tables": 18,
   "columns": 140,
-  "settings": 35,
+  "settings": 36,
   "vocabulary": 11,
   "auditActions": 31,
   "outputs": 9

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 録音とノイズ抑制（D-062）。アプリ本体のマニフェストに統合される。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- マイク。実行時にも利用者の許可が要る -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 音声効果（ノイズ抑制・エコー除去・音量調整）を操作するため -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- 画面を閉じても録音を続けるため。Android 14 以降は種類の宣言が要る -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
+    <application>
+        <activity
+            android:name=".AudioRecorderActivity"
+            android:exported="false"
+            android:label="録音とノイズ抑制" />
+
+        <service
+            android:name=".RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.audiorec.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/audio_recorder_paths" />
+        </provider>
+    </application>
+</manifest>
