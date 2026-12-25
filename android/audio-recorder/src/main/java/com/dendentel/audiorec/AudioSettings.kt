@@ -19,8 +19,10 @@ data class AudioSettings(
     val rnnoise: Boolean = false,
     /** 無音が続いたら書き込まない。 */
     val skipSilence: Boolean = false,
-    /** 録音中に自分の声を聞き返す（ヘッドセット向け）。 */
-    val monitor: Boolean = false,
+    /** どのマイクで録るか（`AudioDeviceInfo.getId()`。[MicDevices.AUTO_ID] は端末にまかせる）。 */
+    val micDeviceId: Int = MicDevices.AUTO_ID,
+    /** 文字起こしのやり方（D-063）。 */
+    val transcribeMode: TranscribeMode = TranscribeMode.OFF,
 ) {
     companion object {
         private const val FILE = "audio_recorder"
@@ -34,7 +36,8 @@ data class AudioSettings(
                 autoGain = p.getBoolean("autoGain", d.autoGain),
                 rnnoise = p.getBoolean("rnnoise", d.rnnoise),
                 skipSilence = p.getBoolean("skipSilence", d.skipSilence),
-                monitor = p.getBoolean("monitor", d.monitor),
+                micDeviceId = p.getInt("micDeviceId", d.micDeviceId),
+                transcribeMode = TranscribeMode.from(p.getString("transcribeMode", d.transcribeMode.name)),
             )
         }
 
@@ -45,7 +48,8 @@ data class AudioSettings(
                 .putBoolean("autoGain", s.autoGain)
                 .putBoolean("rnnoise", s.rnnoise)
                 .putBoolean("skipSilence", s.skipSilence)
-                .putBoolean("monitor", s.monitor)
+                .putInt("micDeviceId", s.micDeviceId)
+                .putString("transcribeMode", s.transcribeMode.name)
                 .apply()
         }
     }

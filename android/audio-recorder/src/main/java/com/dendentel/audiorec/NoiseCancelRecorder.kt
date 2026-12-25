@@ -39,6 +39,8 @@ class NoiseCancelRecorder(private val context: Context) {
         /** 実際に効いている処理（端末が対応していないものは入らない）。 */
         val activeEffects: List<String> = emptyList(),
         val file: File? = null,
+        /** マイクの切り替えが効かなかったときの知らせ（D-063）。 */
+        val micWarning: String? = null,
         val error: String? = null,
     )
 
@@ -90,6 +92,8 @@ class NoiseCancelRecorder(private val context: Context) {
             return false
         }
         audioRecord = recorder
+        // 選ばれたマイクに切り替える（D-063）。効かない端末もあるので、結果を画面に出す
+        val micOk = MicDevices.apply(context, settings.micDeviceId, recorder)
         val effects = attachEffects(recorder.audioSessionId, settings)
 
         val rnnoise = if (settings.rnnoise) RnnoiseProcessor().also { if (!it.start()) Log.w(TAG, "RNNoise を使えません") } else null
@@ -102,7 +106,17 @@ class NoiseCancelRecorder(private val context: Context) {
 
         recorder.startRecording()
         running = true
-        _state.value = State(recording = true, startedAt = startedAt, activeEffects = effects, file = file)
+        _state.value = State(
+            recording = true,
+            startedAt = startedAt,
+            activeEffects = effects,
+            file = file,
+            micWarning = if (settings.micDeviceId != MicDevices.AUTO_ID && !micOk) {
+                "選んだマイクに切り替えられませんでした（端末にまかせています）"
+            } else {
+                null
+            },
+        )
 
         worker = Thread {
             val buffer = ShortArray(AudioSpec.CHUNK)
@@ -151,6 +165,7 @@ class NoiseCancelRecorder(private val context: Context) {
         worker = null
         audioRecord?.let { r ->
             runCatching { if (r.recordingState == AudioRecord.RECORDSTATE_RECORDING) r.stop() }
+            MicDevices.clear(context, r) // マイクの指定を端末に返す（D-063）
             runCatching { r.release() }
         }
         audioRecord = null
