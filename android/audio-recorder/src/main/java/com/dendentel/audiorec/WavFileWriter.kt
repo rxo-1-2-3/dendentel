@@ -47,6 +47,36 @@ class WavFileWriter(private val file: File, private val sampleRate: Int = AudioS
     }
 
     companion object {
+        /** 見出しだけの（音が入っていない）WAV の大きさ。 */
+        const val MIN_HEADER = 44L
+
+        /**
+         * 音の中身が始まる位置を求める（D-063）。
+         * ふつうは 44 だが、書き出した機器によっては余分な区切りが挟まる。
+         * `data` の印を探して、その次から数える。見つからなければ 44 を返す。
+         */
+        fun dataOffset(head: ByteArray): Int {
+            var at = 12 // "RIFF" + 大きさ + "WAVE"
+            while (at + 8 <= head.size) {
+                val id = String(head, at, 4, Charsets.US_ASCII)
+                val size = (head[at + 4].toInt() and 0xFF) or
+                    ((head[at + 5].toInt() and 0xFF) shl 8) or
+                    ((head[at + 6].toInt() and 0xFF) shl 16) or
+                    ((head[at + 7].toInt() and 0xFF) shl 24)
+                if (id == "data") return at + 8
+                if (size <= 0) break
+                at += 8 + size + (size and 1) // 区切りは偶数に揃う
+            }
+            return MIN_HEADER.toInt()
+        }
+
+        /** ファイルの先頭を読んで [dataOffset] を求める。 */
+        fun dataOffset(file: File): Int = runCatching {
+            val head = ByteArray(minOf(4096L, file.length()).toInt())
+            file.inputStream().use { it.read(head) }
+            dataOffset(head)
+        }.getOrDefault(MIN_HEADER.toInt())
+
         /** 44 バイトの WAV の見出し。[dataSize] は音のバイト数。 */
         fun header(dataSize: Int, sampleRate: Int, channels: Int = AudioSpec.CHANNELS): ByteArray {
             val byteRate = sampleRate * channels * 2
