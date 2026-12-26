@@ -2,9 +2,9 @@
 
 `tools/build_data_catalog.py` がソースから作る。**手で直さない**（直しても次の生成で消える）。
 
-対象：アプリ **v0.9.26（versionCode 64）**・DB **v13**／作成日 2026-12-24。
+対象：アプリ **v0.9.28（versionCode 66）**・DB **v13**／作成日 2026-12-26。
 
-表 18・列 140・設定 36・決まった文字 11 組・操作ログの合図 31・外に出すもの 9。
+表 18・列 140・設定 36・決まった文字 11 組・操作ログの合図 31・外に出すもの 11。
 
 同じ内容の機械が読む形：[`data_catalog.json`](data_catalog.json)・[`data_catalog.csv`](data_catalog.csv)・[`data_catalog.sql`](data_catalog.sql)。
 
@@ -499,6 +499,8 @@ TBL-07 templates
 | 名前 | 形式 | 出どころ | 中身 | 備考 |
 |---|---|---|---|---|
 | バックアップ | .sdbk（gzip。パスワード付きは AES-256-GCM） | アプリ：管理 → バックアップ | DB の全部の表 ＋ 設定 ＋ 端末の電話帳との対応 | 表は sqlite_master から拾うため、表を足すと自動で入る。読み書きの作りは web/sdbk.js と BackupFormat.kt が同じ |
+| 名寄せ用の 1 枚 | CSV（UTF-8・BOM 付き・CRLF） | アプリ：管理 → バックアップのタブ →「名寄せ用の 1 枚を書き出す」 | 親キー（電話番号の正規形）・枝キー・顧客ID・氏名・フリガナ・会社・部署・電話番号・番号の位置・メール・住所・メモ・取込リスト・取込日時・同番号の最古からの日数・行ID | ファイル名 nayose_YYYYMMDD_HHmm.csv。1 行＝1 電話番号。氏名・番号・メールが入るので置き場所に注意。受け渡しの決まりは docs/NAYOSE_HANDOFF.md（D-064） |
+| 録音 | WAV（16kHz・モノラル・16bit）＋ メモ | アプリ：管理 → 録音の画面 →「渡す」「端末に保存」 | この端末のマイクが拾った音（通話の相手の声は入らない）。メモは相手の名前など | ふだんはアプリの中（files/recordings）にだけある。出すのは利用者が押したときだけ（D-062・D-063） |
 | 連絡先の書き出し | CSV（UTF-8・BOM 付き） | ブラウザ版：電話帳 → CSV で書き出す | 名前・フリガナ・電話番号・会社・連絡許可・グループ・タグ・メモ | ファイル名 sugoi-denwacho-contacts-YYYY-MM-DD.csv |
 | 履歴の書き出し | CSV（UTF-8・BOM 付き） | ブラウザ版：履歴 → CSV で書き出す | 日時・相手・番号・結果・メモ | ファイル名 sugoi-denwacho-history-YYYY-MM-DD.csv |
 | 再コール予約の書き出し | CSV（UTF-8・BOM 付き） | ブラウザ版：再コール → CSV で書き出す | 予定・相手・電話番号・状態・あと回し回数・覚え書き | ファイル名 sugoi-denwacho-callbacks-YYYY-MM-DD.csv |

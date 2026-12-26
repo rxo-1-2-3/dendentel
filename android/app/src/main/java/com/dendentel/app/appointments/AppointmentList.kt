@@ -51,7 +51,9 @@ object AppointmentList {
     fun keyOf(contactId: Long?, number: String): String =
         if (contactId != null) "c:$contactId" else "n:" + AutomationPolicy.toDomestic(ContactMerger.normalize(number))
 
-    private fun numberKey(n: String) = AutomationPolicy.toDomestic(ContactMerger.normalize(n))
+    // 番号の正規形の決め方は [ImportPlanner.numberKey] の 1 か所にまとめてある（D-064）。
+    // 同じ式を書き写すと、いずれ片方だけ直して食い違うため。
+    private fun numberKey(n: String) = ImportPlanner.numberKey(n)
 
     /**
      * latest：番号ごとの一番新しい結果（記録中・取消・ダイヤル画面だけは除いたもの。[com.dendentel.app.data.CallEventDao.observeLatestResults]）。

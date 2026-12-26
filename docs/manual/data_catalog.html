@@ -23,8 +23,8 @@ tr[hidden]{display:none}
 <body>
 <header>
   <h1>すごい電話帳 データ一覧</h1>
-  <p class="muted">アプリ v0.9.26（versionCode 64）・DB v13／2026-12-24 時点。
-  表 18・列 140・設定 36・決まった文字 11 組・操作ログ 31・外に出るもの 9。
+  <p class="muted">アプリ v0.9.28（versionCode 66）・DB v13／2026-12-26 時点。
+  表 18・列 140・設定 36・決まった文字 11 組・操作ログ 31・外に出るもの 11。
   <code>tools/build_data_catalog.py</code> がソースから作っています。</p>
   <div class="row">
     <input id="q" placeholder="表の名前・列・説明で絞り込む" autocomplete="off">
@@ -344,6 +344,8 @@ tr[hidden]{display:none}
 <tr data-k="ログ"><td>ログ</td><td>audit_log.action</td><td><code>SMS_SEND_APPROVED</code></td><td></td><td></td><td></td><td>送信開始</td></tr>
 <tr data-k="ログ"><td>ログ</td><td>audit_log.action</td><td><code>SMS_TEST_RECORDED</code></td><td></td><td></td><td></td><td>テストモード（未送信）</td></tr>
 <tr data-k="出力"><td>出力</td><td>バックアップ</td><td><code>.sdbk（gzip。パスワード付きは AES-256-GCM）</code></td><td>アプリ：管理 → バックアップ</td><td></td><td></td><td>DB の全部の表 ＋ 設定 ＋ 端末の電話帳との対応／表は sqlite_master から拾うため、表を足すと自動で入る。読み書きの作りは web/sdbk.js と BackupFormat.kt が同じ</td></tr>
+<tr data-k="出力"><td>出力</td><td>名寄せ用の 1 枚</td><td><code>CSV（UTF-8・BOM 付き・CRLF）</code></td><td>アプリ：管理 → バックアップのタブ →「名寄せ用の 1 枚を書き出す」</td><td></td><td></td><td>親キー（電話番号の正規形）・枝キー・顧客ID・氏名・フリガナ・会社・部署・電話番号・番号の位置・メール・住所・メモ・取込リスト・取込日時・同番号の最古からの日数・行ID／ファイル名 nayose_YYYYMMDD_HHmm.csv。1 行＝1 電話番号。氏名・番号・メールが入るので置き場所に注意。受け渡しの決まりは docs/NAYOSE_HANDOFF.md（D-064）</td></tr>
+<tr data-k="出力"><td>出力</td><td>録音</td><td><code>WAV（16kHz・モノラル・16bit）＋ メモ</code></td><td>アプリ：管理 → 録音の画面 →「渡す」「端末に保存」</td><td></td><td></td><td>この端末のマイクが拾った音（通話の相手の声は入らない）。メモは相手の名前など／ふだんはアプリの中（files/recordings）にだけある。出すのは利用者が押したときだけ（D-062・D-063）</td></tr>
 <tr data-k="出力"><td>出力</td><td>連絡先の書き出し</td><td><code>CSV（UTF-8・BOM 付き）</code></td><td>ブラウザ版：電話帳 → CSV で書き出す</td><td></td><td></td><td>名前・フリガナ・電話番号・会社・連絡許可・グループ・タグ・メモ／ファイル名 sugoi-denwacho-contacts-YYYY-MM-DD.csv</td></tr>
 <tr data-k="出力"><td>出力</td><td>履歴の書き出し</td><td><code>CSV（UTF-8・BOM 付き）</code></td><td>ブラウザ版：履歴 → CSV で書き出す</td><td></td><td></td><td>日時・相手・番号・結果・メモ／ファイル名 sugoi-denwacho-history-YYYY-MM-DD.csv</td></tr>
 <tr data-k="出力"><td>出力</td><td>再コール予約の書き出し</td><td><code>CSV（UTF-8・BOM 付き）</code></td><td>ブラウザ版：再コール → CSV で書き出す</td><td></td><td></td><td>予定・相手・電話番号・状態・あと回し回数・覚え書き／ファイル名 sugoi-denwacho-callbacks-YYYY-MM-DD.csv</td></tr>

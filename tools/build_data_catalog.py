@@ -266,6 +266,22 @@ def outputs() -> list[dict]:
             "note": "表は sqlite_master から拾うため、表を足すと自動で入る。読み書きの作りは web/sdbk.js と BackupFormat.kt が同じ",
         },
         {
+            "id": "nayose-csv",
+            "name": "名寄せ用の 1 枚",
+            "format": "CSV（UTF-8・BOM 付き・CRLF）",
+            "from": "アプリ：管理 → バックアップのタブ →「名寄せ用の 1 枚を書き出す」",
+            "contents": "親キー（電話番号の正規形）・枝キー・顧客ID・氏名・フリガナ・会社・部署・電話番号・番号の位置・メール・住所・メモ・取込リスト・取込日時・同番号の最古からの日数・行ID",
+            "note": "ファイル名 nayose_YYYYMMDD_HHmm.csv。1 行＝1 電話番号。氏名・番号・メールが入るので置き場所に注意。受け渡しの決まりは docs/NAYOSE_HANDOFF.md（D-064）",
+        },
+        {
+            "id": "recordings-wav",
+            "name": "録音",
+            "format": "WAV（16kHz・モノラル・16bit）＋ メモ",
+            "from": "アプリ：管理 → 録音の画面 →「渡す」「端末に保存」",
+            "contents": "この端末のマイクが拾った音（通話の相手の声は入らない）。メモは相手の名前など",
+            "note": "ふだんはアプリの中（files/recordings）にだけある。出すのは利用者が押したときだけ（D-062・D-063）",
+        },
+        {
             "id": "contacts-csv",
             "name": "連絡先の書き出し",
             "format": "CSV（UTF-8・BOM 付き）",
