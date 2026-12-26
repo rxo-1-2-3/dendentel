@@ -93,7 +93,12 @@ fun ManageScreen(container: AppContainer) {
                 3 -> SettingsSection(container)
                 4 -> UnsupportedSection()
                 5 -> AuditSection(container)
-                else -> BackupSection(container)
+                else -> {
+                    BackupSection(container)
+                    Spacer(Modifier.height(24.dp))
+                    // 名寄せ用の書き出し（D-064）。データの出し入れなので同じタブに置く
+                    MergeExportSection(container)
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
