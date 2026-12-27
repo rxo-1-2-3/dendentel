@@ -3,9 +3,11 @@ package com.dendentel.app
 import android.Manifest
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -91,6 +93,41 @@ class AppFlowTest {
 
     private fun waitTag(tag: String, timeout: Long = 30_000) {
         waitOrFail("tag=$tag") { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /**
+     * ボタンが**押せる状態になる**まで待つ（2026-12-28・D-066）。
+     *
+     * [waitTag] は「要素があるか」しか見ない。ところが Compose の `performClick()` は
+     * **無効なボタンを押しても黙って何もしない**ので、データが届く前に押すと、
+     * その場では何も起きず、ずっと後の待ち合わせで分かりにくく落ちる。
+     * 画面のデータは別々の流れで非同期に届くため、押せるようになるまで待つ必要がある。
+     */
+    private fun waitEnabled(tag: String, timeout: Long = 30_000) {
+        waitOrFail("tag=$tag（押せる状態）", timeout) {
+            compose.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /**
+     * 押せるようになるまで待ってから押す。押す直前にも確かめるので、
+     * 無効なまま押してしまったときはその行で落ちる（後の待ち合わせで分かりにくく落ちない）。
+     */
+    private fun clickWhenEnabled(tag: String, scroll: Boolean = false) {
+        waitEnabled(tag)
+        val node = compose.onNodeWithTag(tag)
+        if (scroll) node.performScrollTo()
+        node.assertIsEnabled().performClick()
+    }
+
+    /** 画面の数字などが変わるのを待つ（押した結果が効いたことを確かめる）。 */
+    private fun waitTagText(tag: String, contains: String, timeout: Long = 30_000) {
+        waitOrFail("tag=$tag に「$contains」", timeout) {
+            compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().any { node ->
+                node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }
+                    ?.joinToString()?.contains(contains) == true
+            }
+        }
     }
 
     /** 待ち合わせに失敗したとき、何を待っていたかと画面の状態（スクリーンショット・自動発信の状態）を失敗メッセージに残す。 */
@@ -179,11 +216,11 @@ class AppFlowTest {
         compose.onNodeWithTag("template_new").performClick()
         compose.onNodeWithTag("template_name").performTextInput("不在連絡")
         compose.onNodeWithTag("template_body").performTextInput("{会社} {名前}様 先ほどお電話しました。")
-        compose.onNodeWithTag("template_save").performClick()
+        clickWhenEnabled("template_save")
         waitText("不在連絡")
         clickManageTab(1)
         compose.onNodeWithTag("group_name").performTextInput("テスト顧客")
-        compose.onNodeWithTag("group_add").performClick()
+        clickWhenEnabled("group_add")
         waitText("テスト顧客")
         compose.onNodeWithTag("tpl_テスト顧客_不在連絡").performScrollTo().performClick() // グループにテンプレートを設定
         screenshot("02_groups")
@@ -217,14 +254,14 @@ class AppFlowTest {
         waitText("緊急通報番号のため除外")
         compose.onNodeWithTag("sms_on_appointment").performScrollTo().performClick()
         screenshot("05_auto_setup")
-        compose.onNodeWithTag("auto_start").performScrollTo().performClick()
+        clickWhenEnabled("auto_start", scroll = true)
         waitText("開始する")
         screenshot("06_auto_confirm")
         compose.onNodeWithText("開始する").performClick()
         waitTag("result_APPOINTMENT")
         screenshot("07_auto_result")
         compose.onNodeWithTag("result_APPOINTMENT").performScrollTo().performClick()
-        compose.onNodeWithTag("auto_next").performScrollTo().performClick() // 対象 1 件なので「結果を記録して終了」
+        clickWhenEnabled("auto_next", scroll = true) // 対象 1 件なので「結果を記録して終了」
         waitText("リストの最後まで電話しました", substring = true) // v0.9.2 で表示を変更（D-029）
         screenshot("08_auto_finished")
 
@@ -266,7 +303,7 @@ class AppFlowTest {
         scrollListTo("history_list", hasTestTag("call_row_TestTaro"))
         compose.onNodeWithTag("call_row_TestTaro").performClick()
         waitTag("call_person_call")
-        compose.onNodeWithTag("call_person_call").performClick()
+        clickWhenEnabled("call_person_call")
         waitText("テストとして記録しました", substring = true)
         waitOrFail("履歴からのテスト記録") { runBlocking { container.db.calls().observeRecent(100).first().size } == before + 1 }
         runBlocking {
@@ -413,11 +450,14 @@ class AppFlowTest {
         compose.onNodeWithTag("open_consent_review").performClick()
         waitTag("review_list")
         compose.onNodeWithTag("review_search").performTextInput("TestHanako")
-        waitTag("review_select_all")
+        // 連絡先と連絡可否は別々の流れで届くので、絞り込みの結果が出るまで待つ
+        waitTagText("review_count", "表示 1 件")
         // キーボードが出ると画面がその上までに縮む（D-030）ので、ボタンを見える位置までスクロールしてから押す
-        compose.onNodeWithTag("review_select_all").performScrollTo().performClick()
+        clickWhenEnabled("review_select_all", scroll = true)
+        // 「すべて選ぶ」が効いたことを確かめてから次へ進む（押せていないまま進むと後で分かりにくく落ちる）
+        waitTagText("review_count", "選択 1 件")
         screenshot("15_consent_review")
-        compose.onNodeWithTag("review_allow").performScrollTo().performClick()
+        clickWhenEnabled("review_allow", scroll = true)
         // 確認の画面が出るのを待ってから押す（待たずに押すと、まだ出ていないことがあり CI でたまに落ちていた・2026-12-19）
         waitText("連絡許可にする")
         compose.onNodeWithText("連絡許可にする").performClick()
