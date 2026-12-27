@@ -2,6 +2,7 @@ package com.dendentel.app.backup
 
 import android.Manifest
 import android.content.Context
+import com.dendentel.app.audit.ErrorLogger
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.provider.ContactsContract
@@ -119,6 +120,7 @@ class AppBackup(
                 .filter { ids == null || it.id in ids }
                 .associate { it.id to DeviceLinks.fingerprint(it.displayName, it.phoneNumbers) }
         } catch (e: SecurityException) {
+            ErrorLogger.report("バックアップ：端末の電話帳を読む", e, ErrorLogger.WARN)
             null
         }
     }
@@ -379,6 +381,7 @@ class AppBackup(
             null,
         )?.use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
     } catch (e: SecurityException) {
+        ErrorLogger.report("復元：端末の電話帳を読む", e, ErrorLogger.WARN)
         null
     }
 

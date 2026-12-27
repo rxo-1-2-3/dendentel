@@ -70,7 +70,7 @@ fun ManageScreen(container: AppContainer) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // 先頭に「アポイント一覧」（2026-12-03 ユーザー要望）
     // 最後に「バックアップ」（2026-12-10 ユーザー要望・v0.9.16。既存のタブの番号を変えないよう末尾に足す）
-    val titles = listOf("アポイント一覧", "グループ", "テンプレート", "設定", "未対応機能", "操作ログ", "バックアップ")
+    val titles = listOf("アポイント一覧", "グループ", "テンプレート", "設定", "未対応機能", "ログ", "バックアップ")
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             titles.forEachIndexed { i, t ->
@@ -92,7 +92,7 @@ fun ManageScreen(container: AppContainer) {
                 }
                 3 -> SettingsSection(container)
                 4 -> UnsupportedSection()
-                5 -> AuditSection(container)
+                5 -> LogsSection(container)
                 else -> {
                     BackupSection(container)
                     Spacer(Modifier.height(24.dp))
@@ -539,16 +539,6 @@ private fun UnsupportedSection() {
     items.forEach { (t, b) -> InfoCard(t, b) }
 }
 
-@Composable
-private fun AuditSection(container: AppContainer) {
-    val events by remember { container.db.audit().observeRecent(200) }.collectAsState(initial = emptyList())
-    val f = remember { DateTimeFormatter.ofPattern("MM/dd HH:mm:ss") }
-    SectionTitle("操作ログ（承認・開始・停止）")
-    if (events.isEmpty()) Text("記録はまだありません。")
-    events.forEach { e ->
-        Text("${Instant.ofEpochMilli(e.at).atZone(com.dendentel.app.stats.DayRange.JST).format(f)}  ${e.action}  ${e.detail}", style = MaterialTheme.typography.bodySmall)
-    }
-}
 
 /**
  * 自動発信の画面に出す相手の情報を選ぶ（D-047・2026-12-11 ユーザー要望

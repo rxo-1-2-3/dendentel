@@ -1,6 +1,7 @@
 package com.dendentel.app.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /*
@@ -309,6 +310,28 @@ object MessageStatus {
 }
 
 /** TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。 */
+/**
+ * エラーの記録（D-065・2026-12-28 ユーザー要望「error ログのプレビューと書き出し」）。
+ *
+ * これまで失敗は `runCatching` で黙って飲み込まれるか `Log.w` に出るだけで、
+ * **あとから何が起きたのか分からなかった**。ここに残して画面で見られるようにする。
+ *
+ * 個人情報は入れない方針（[AuditEvent] と同じ）。番号や氏名は `where` と `message` に書かない。
+ */
+@Entity(tableName = "error_events", indices = [Index(value = ["at"])])
+data class ErrorEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long = System.currentTimeMillis(),
+    /** どこで起きたか（画面や処理の名前）。`where` は SQL の予約語なので使わない。 */
+    val source: String,
+    /** 重さ。WARN＝続行できた、ERROR＝その処理が失敗、CRASH＝アプリが落ちた。 */
+    val level: String = "ERROR",
+    /** 短い説明（例外の種類など）。 */
+    val message: String,
+    /** 詳しい中身（スタックトレースなど）。長いので画面では折りたたむ。 */
+    val detail: String = "",
+)
+
 @Entity(tableName = "audit_events")
 data class AuditEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
+import com.dendentel.app.audit.ErrorLogger
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -32,6 +33,7 @@ object CallGateway {
         )
         true
     } catch (e: ActivityNotFoundException) {
+        ErrorLogger.report("ダイヤル画面を開く", e)
         false
     }
 
@@ -62,8 +64,10 @@ object CallGateway {
             telecom.placeCall(uri, extras)
             PlaceResult.Placed
         } catch (e: SecurityException) {
+            ErrorLogger.report("回線を選んで発信", e, ErrorLogger.WARN)
             callIntent(context, uri, usable)
         } catch (e: Exception) {
+            ErrorLogger.report("回線を選んで発信", e, ErrorLogger.WARN)
             callIntent(context, uri, usable)
         }
     }
@@ -77,8 +81,10 @@ object CallGateway {
         )
         PlaceResult.Placed
     } catch (e: SecurityException) {
+        ErrorLogger.report("発信", e)
         PlaceResult.NoPermission
     } catch (e: Exception) {
+        ErrorLogger.report("発信", e)
         PlaceResult.Failed
     }
 

@@ -1,5 +1,5 @@
 -- すごい電話帳 データ一覧から作った表の定義（受け側で同じ形を作るため）
--- アプリ v0.9.28（66）・DB v13・2026-12-26 時点
+-- アプリ v0.9.29（67）・DB v14・2026-12-27 時点
 -- Boolean は 0/1、日時は 1970-01-01 からのミリ秒（INTEGER）。
 
 -- app_contacts: アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。
@@ -38,7 +38,6 @@ CREATE TABLE IF NOT EXISTS appointments (
 );
 CREATE INDEX IF NOT EXISTS index_appointments_callEventId ON appointments (callEventId);
 
--- audit_events: TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。
 CREATE TABLE IF NOT EXISTS audit_events (
   id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
   at INTEGER NOT NULL,
@@ -115,6 +114,17 @@ CREATE TABLE IF NOT EXISTS customer_profiles (
   line TEXT NOT NULL,
   updatedAt INTEGER NOT NULL
 );
+
+-- error_events: エラーの記録（D-065・2026-12-28 ユーザー要望「error ログのプレビューと書き出し」）。 これまで失敗は `runCatching` で黙って飲み込まれるか `Log.w` に出るだけで、 **あとから何が起きたのか分からなかった**。ここに残して画面で見られるようにする。 個人情報は入れない方針（[AuditEvent] と同じ）。番号や氏名は `where` と `message` に書かない。
+CREATE TABLE IF NOT EXISTS error_events (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  level TEXT NOT NULL,
+  message TEXT NOT NULL,
+  detail TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS index_error_events_at ON error_events (at);
 
 -- group_members: TBL-04 group_members（端末連絡先 ID × グループ）
 CREATE TABLE IF NOT EXISTS group_members (

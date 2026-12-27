@@ -3,6 +3,7 @@ package com.dendentel.app
 import android.app.Application
 import android.content.Context
 import com.dendentel.app.audit.AuditLogger
+import com.dendentel.app.audit.ErrorLogger
 import com.dendentel.app.automation.AutoDialController
 import com.dendentel.app.contacts.ContactsRepository
 import com.dendentel.app.contacts.ContactsStore
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /** アプリ全体で共有する部品の入れ物（簡易 DI）。 */
 class AppContainer(context: Context, inMemoryDb: Boolean = false) {
@@ -30,6 +32,14 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val lines = LineRepository(appContext, showNumbers = { settings.current.features.phoneNumbers })
     val callMonitor = CallStateMonitor(appContext)
     val audit = AuditLogger(db.audit())
+
+    /** 失敗と落ちたことの記録（D-065）。番号とメールアドレスは伏せて残す。 */
+    val errors = ErrorLogger(db.errors(), scope)
+
+    /** 画面やログに出すアプリの版。 */
+    val versionName: String = runCatching {
+        appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName.orEmpty()
+    }.getOrDefault("")
     val sms = SmsGateway(appContext)
     val messages = MessageService(db, sms, lines, audit, smsEnabled = { settings.current.features.sms })
     val mail = com.dendentel.app.messaging.MailGateway(appContext, db, audit)
@@ -56,6 +66,10 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val customerIds = com.dendentel.app.customers.CustomerIdStore(db)
 
     init {
+        // どこからでも記録できるよう受け口を覚えさせる（D-065）
+        errors.register()
+        // 古いエラーの記録を捨てる（D-065）。増えっぱなしにしない
+        errors.prune()
         // 番号帯マスター（総務省の公開データ・F23 第 1 段階 D-032）。読めなくてもアプリは動く。外部通信はしない。
         scope.launch(Dispatchers.IO) { runCatching { com.dendentel.app.screening.NumberBands.load(appContext) } }
         // フリガナの予想辞書（D-036）。設定がオンのときだけ読む（650KB）。外部通信はしない。
@@ -111,6 +125,11 @@ class CommunicationApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // 落ちたときに記録してから、元の処理に渡す（D-065）。
+        // 落ちる直前なので、別のスレッドに投げず、その場で書き込む。
+        container.errors.installCrashHandler { event ->
+            runBlocking { runCatching { container.db.errors().insert(event) } }
+        }
     }
 }
 

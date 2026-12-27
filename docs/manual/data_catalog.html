@@ -23,8 +23,8 @@ tr[hidden]{display:none}
 <body>
 <header>
   <h1>すごい電話帳 データ一覧</h1>
-  <p class="muted">アプリ v0.9.28（versionCode 66）・DB v13／2026-12-26 時点。
-  表 18・列 140・設定 36・決まった文字 11 組・操作ログ 31・外に出るもの 11。
+  <p class="muted">アプリ v0.9.29（versionCode 67）・DB v14／2026-12-27 時点。
+  表 19・列 146・設定 36・決まった文字 11 組・操作ログ 31・外に出るもの 12。
   <code>tools/build_data_catalog.py</code> がソースから作っています。</p>
   <div class="row">
     <input id="q" placeholder="表の名前・列・説明で絞り込む" autocomplete="off">
@@ -69,7 +69,7 @@ tr[hidden]{display:none}
 <tr data-k="列"><td>列</td><td>appointments</td><td><code>groupName</code></td><td>String? / TEXT</td><td>空可 </td><td>null</td><td></td></tr>
 <tr data-k="列"><td>列</td><td>appointments</td><td><code>createdAt</code></td><td>Long / INTEGER</td><td></td><td>System.currentTimeMillis()</td><td></td></tr>
 <tr data-k="列"><td>列</td><td>appointments</td><td><code>updatedAt</code></td><td>Long / INTEGER</td><td></td><td>System.currentTimeMillis()</td><td></td></tr>
-<tr data-k="表"><td>表</td><td>audit_events</td><td><code>AuditEvent</code></td><td>4 列</td><td></td><td></td><td>TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。</td></tr>
+<tr data-k="表"><td>表</td><td>audit_events</td><td><code>AuditEvent</code></td><td>4 列</td><td></td><td></td><td></td></tr>
 <tr data-k="列"><td>列</td><td>audit_events</td><td><code>id</code></td><td>Long / INTEGER</td><td>主キー </td><td>0</td><td></td></tr>
 <tr data-k="列"><td>列</td><td>audit_events</td><td><code>at</code></td><td>Long / INTEGER</td><td></td><td>System.currentTimeMillis()</td><td></td></tr>
 <tr data-k="列"><td>列</td><td>audit_events</td><td><code>action</code></td><td>String / TEXT</td><td></td><td></td><td></td></tr>
@@ -128,6 +128,13 @@ tr[hidden]{display:none}
 <tr data-k="列"><td>列</td><td>customer_profiles</td><td><code>budget</code></td><td>String / TEXT</td><td></td><td>&quot;&quot;</td><td>余力（自由入力）</td></tr>
 <tr data-k="列"><td>列</td><td>customer_profiles</td><td><code>line</code></td><td>String / TEXT</td><td></td><td>&quot;&quot;</td><td>LINE 登録（有り／無し）</td></tr>
 <tr data-k="列"><td>列</td><td>customer_profiles</td><td><code>updatedAt</code></td><td>Long / INTEGER</td><td></td><td>System.currentTimeMillis()</td><td></td></tr>
+<tr data-k="表"><td>表</td><td>error_events</td><td><code>ErrorEvent</code></td><td>6 列</td><td>索引: at</td><td></td><td>エラーの記録（D-065・2026-12-28 ユーザー要望「error ログのプレビューと書き出し」）。 これまで失敗は `runCatching` で黙って飲み込まれるか `Log.w` に出るだけで、 **あとから何が起きたのか分からなかった**。ここに残して画面で見られるようにする。 個人情報は入れない方針（[AuditEvent] と同じ）。番号や氏名は `where` と `message` に書かない。</td></tr>
+<tr data-k="列"><td>列</td><td>error_events</td><td><code>id</code></td><td>Long / INTEGER</td><td>主キー </td><td>0</td><td></td></tr>
+<tr data-k="列"><td>列</td><td>error_events</td><td><code>at</code></td><td>Long / INTEGER</td><td>索引</td><td>System.currentTimeMillis()</td><td></td></tr>
+<tr data-k="列"><td>列</td><td>error_events</td><td><code>source</code></td><td>String / TEXT</td><td></td><td></td><td>どこで起きたか（画面や処理の名前）。`where` は SQL の予約語なので使わない。</td></tr>
+<tr data-k="列"><td>列</td><td>error_events</td><td><code>level</code></td><td>String / TEXT</td><td></td><td>&quot;ERROR&quot;</td><td>重さ。WARN＝続行できた、ERROR＝その処理が失敗、CRASH＝アプリが落ちた。</td></tr>
+<tr data-k="列"><td>列</td><td>error_events</td><td><code>message</code></td><td>String / TEXT</td><td></td><td></td><td>短い説明（例外の種類など）。</td></tr>
+<tr data-k="列"><td>列</td><td>error_events</td><td><code>detail</code></td><td>String / TEXT</td><td></td><td>&quot;&quot;</td><td>詳しい中身（スタックトレースなど）。長いので画面では折りたたむ。</td></tr>
 <tr data-k="表"><td>表</td><td>group_members</td><td><code>GroupMember</code></td><td>2 列</td><td></td><td></td><td>TBL-04 group_members（端末連絡先 ID × グループ）</td></tr>
 <tr data-k="列"><td>列</td><td>group_members</td><td><code>groupId</code></td><td>Long / INTEGER</td><td>主キー </td><td></td><td></td></tr>
 <tr data-k="列"><td>列</td><td>group_members</td><td><code>contactId</code></td><td>Long / INTEGER</td><td>主キー </td><td></td><td></td></tr>
@@ -344,6 +351,7 @@ tr[hidden]{display:none}
 <tr data-k="ログ"><td>ログ</td><td>audit_log.action</td><td><code>SMS_SEND_APPROVED</code></td><td></td><td></td><td></td><td>送信開始</td></tr>
 <tr data-k="ログ"><td>ログ</td><td>audit_log.action</td><td><code>SMS_TEST_RECORDED</code></td><td></td><td></td><td></td><td>テストモード（未送信）</td></tr>
 <tr data-k="出力"><td>出力</td><td>バックアップ</td><td><code>.sdbk（gzip。パスワード付きは AES-256-GCM）</code></td><td>アプリ：管理 → バックアップ</td><td></td><td></td><td>DB の全部の表 ＋ 設定 ＋ 端末の電話帳との対応／表は sqlite_master から拾うため、表を足すと自動で入る。読み書きの作りは web/sdbk.js と BackupFormat.kt が同じ</td></tr>
+<tr data-k="出力"><td>出力</td><td>ログの書き出し</td><td><code>テキスト（UTF-8）</code></td><td>アプリ：管理 → ログ →「3 つまとめて書き出す」</td><td></td><td></td><td>エラーログ・操作ログ・実行ログの 3 つと、端末とアプリの版／ファイル名 log_YYYYMMDD_HHmm.txt。電話番号とメールアドレスは伏せて保存している（D-065）</td></tr>
 <tr data-k="出力"><td>出力</td><td>名寄せ用の 1 枚</td><td><code>CSV（UTF-8・BOM 付き・CRLF）</code></td><td>アプリ：管理 → バックアップのタブ →「名寄せ用の 1 枚を書き出す」</td><td></td><td></td><td>親キー（電話番号の正規形）・枝キー・顧客ID・氏名・フリガナ・会社・部署・電話番号・番号の位置・メール・住所・メモ・取込リスト・取込日時・同番号の最古からの日数・行ID／ファイル名 nayose_YYYYMMDD_HHmm.csv。1 行＝1 電話番号。氏名・番号・メールが入るので置き場所に注意。受け渡しの決まりは docs/NAYOSE_HANDOFF.md（D-064）</td></tr>
 <tr data-k="出力"><td>出力</td><td>録音</td><td><code>WAV（16kHz・モノラル・16bit）＋ メモ</code></td><td>アプリ：管理 → 録音の画面 →「渡す」「端末に保存」</td><td></td><td></td><td>この端末のマイクが拾った音（通話の相手の声は入らない）。メモは相手の名前など／ふだんはアプリの中（files/recordings）にだけある。出すのは利用者が押したときだけ（D-062・D-063）</td></tr>
 <tr data-k="出力"><td>出力</td><td>連絡先の書き出し</td><td><code>CSV（UTF-8・BOM 付き）</code></td><td>ブラウザ版：電話帳 → CSV で書き出す</td><td></td><td></td><td>名前・フリガナ・電話番号・会社・連絡許可・グループ・タグ・メモ／ファイル名 sugoi-denwacho-contacts-YYYY-MM-DD.csv</td></tr>
