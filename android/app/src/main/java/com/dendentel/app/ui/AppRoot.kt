@@ -20,7 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.sp
 import com.dendentel.app.AppContainer
 
 /**
@@ -65,17 +67,27 @@ fun AppRoot(container: AppContainer) {
             }
         },
         bottomBar = {
+            // 7 つ並ぶので、狭い端末では文字が切れないよう少し控えめにする（D-067）
+            val narrow = LocalConfiguration.current.screenWidthDp < 340
+            val iconSize = if (narrow) 21.sp else 24.sp
             NavigationBar {
                 AppTab.entries.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = i == tabIndex,
                         onClick = { tabIndex = i },
-                        icon = { Text(t.icon) },
+                        // 絵文字は既定の大きさだと小さすぎて押す所が分かりにくい
+                        // （2026-12-28 実機報告「下のタブの切り替えが小さすぎる」・D-067）
+                        icon = { Text(t.icon, fontSize = iconSize, lineHeight = iconSize * 1.1f) },
                         label = {
-                            // 7 つ並ぶので小さめ・1 行で切らずに出す（D-054）
+                            // 7 つ並ぶので 1 行で切らずに出す（D-054）。
+                            // 文字も labelSmall（11sp）では小さかったので labelMedium（12sp）にした
                             Text(
                                 t.short,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = if (narrow) {
+                                    MaterialTheme.typography.labelSmall
+                                } else {
+                                    MaterialTheme.typography.labelMedium
+                                },
                                 maxLines = 1,
                                 softWrap = false,
                             )

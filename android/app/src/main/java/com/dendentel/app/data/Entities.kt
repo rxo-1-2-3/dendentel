@@ -332,7 +332,9 @@ data class ErrorEvent(
     val detail: String = "",
 )
 
-@Entity(tableName = "audit_events")
+// 新しい順に取り出すので時刻に索引を付ける（D-067）。
+// 索引が無いと、記録が増えるほど取り出しが重くなっていた。
+@Entity(tableName = "audit_events", indices = [Index(value = ["at"])])
 data class AuditEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val at: Long = System.currentTimeMillis(),
