@@ -1,5 +1,6 @@
 package com.dendentel.app.importer
 
+import com.dendentel.app.audit.ErrorLogger
 import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.ContentResolver
@@ -651,6 +652,7 @@ class ContactImporter(
                     }
                 } catch (e: Exception) {
                     lastError = e
+                    ErrorLogger.report("一括登録：端末内に保存", e)
                     error = "端末内に保存できなかったため、登録を中止しました（${describe(e)}）。" + LOCAL_HELP
                 }
                 done = 1
@@ -666,6 +668,7 @@ class ContactImporter(
                         insertContacts(contacts, local, batchId)
                     } catch (e: Exception) {
                         lastError = e
+                        ErrorLogger.report("一括登録：連絡先の書き込み", e)
                         contacts.map { c ->
                             try { insertContacts(listOf(c), local, batchId).single() } catch (e2: Exception) { lastError = e2; null }
                         }

@@ -2,9 +2,9 @@
 
 `tools/build_data_catalog.py` がソースから作る。**手で直さない**（直しても次の生成で消える）。
 
-対象：アプリ **v0.9.28（versionCode 66）**・DB **v13**／作成日 2026-12-26。
+対象：アプリ **v0.9.29（versionCode 67）**・DB **v14**／作成日 2026-12-27。
 
-表 18・列 140・設定 36・決まった文字 11 組・操作ログの合図 31・外に出すもの 11。
+表 19・列 146・設定 36・決まった文字 11 組・操作ログの合図 31・外に出すもの 12。
 
 同じ内容の機械が読む形：[`data_catalog.json`](data_catalog.json)・[`data_catalog.csv`](data_catalog.csv)・[`data_catalog.sql`](data_catalog.sql)。
 
@@ -58,8 +58,6 @@
 | `updatedAt` | Long / INTEGER | ― |  | `System.currentTimeMillis()` |  |
 
 ### `audit_events`（AuditEvent）
-
-TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。
 
 | 列 | 型 | 空 | 鍵 | 既定値 | 説明 |
 |---|---|---|---|---|---|
@@ -151,6 +149,19 @@ TBL-05 call_events
 | `budget` | String / TEXT | ― |  | `""` | 余力（自由入力） |
 | `line` | String / TEXT | ― |  | `""` | LINE 登録（有り／無し） |
 | `updatedAt` | Long / INTEGER | ― |  | `System.currentTimeMillis()` |  |
+
+### `error_events`（ErrorEvent）
+
+エラーの記録（D-065・2026-12-28 ユーザー要望「error ログのプレビューと書き出し」）。 これまで失敗は `runCatching` で黙って飲み込まれるか `Log.w` に出るだけで、 **あとから何が起きたのか分からなかった**。ここに残して画面で見られるようにする。 個人情報は入れない方針（[AuditEvent] と同じ）。番号や氏名は `where` と `message` に書かない。
+
+| 列 | 型 | 空 | 鍵 | 既定値 | 説明 |
+|---|---|---|---|---|---|
+| `id` | Long / INTEGER | ― | 主 | `0` |  |
+| `at` | Long / INTEGER | ― | 索 | `System.currentTimeMillis()` |  |
+| `where` | String / TEXT | ― |  |  | どこで起きたか（画面や処理の名前）。 |
+| `level` | String / TEXT | ― |  | `"ERROR"` | 重さ。WARN＝続行できた、ERROR＝その処理が失敗、CRASH＝アプリが落ちた。 |
+| `message` | String / TEXT | ― |  |  | 短い説明（例外の種類など）。 |
+| `detail` | String / TEXT | ― |  | `""` | 詳しい中身（スタックトレースなど）。長いので画面では折りたたむ。 |
 
 ### `group_members`（GroupMember）
 
@@ -499,6 +510,7 @@ TBL-07 templates
 | 名前 | 形式 | 出どころ | 中身 | 備考 |
 |---|---|---|---|---|
 | バックアップ | .sdbk（gzip。パスワード付きは AES-256-GCM） | アプリ：管理 → バックアップ | DB の全部の表 ＋ 設定 ＋ 端末の電話帳との対応 | 表は sqlite_master から拾うため、表を足すと自動で入る。読み書きの作りは web/sdbk.js と BackupFormat.kt が同じ |
+| ログの書き出し | テキスト（UTF-8） | アプリ：管理 → ログ →「3 つまとめて書き出す」 | エラーログ・操作ログ・実行ログの 3 つと、端末とアプリの版 | ファイル名 log_YYYYMMDD_HHmm.txt。電話番号とメールアドレスは伏せて保存している（D-065） |
 | 名寄せ用の 1 枚 | CSV（UTF-8・BOM 付き・CRLF） | アプリ：管理 → バックアップのタブ →「名寄せ用の 1 枚を書き出す」 | 親キー（電話番号の正規形）・枝キー・顧客ID・氏名・フリガナ・会社・部署・電話番号・番号の位置・メール・住所・メモ・取込リスト・取込日時・同番号の最古からの日数・行ID | ファイル名 nayose_YYYYMMDD_HHmm.csv。1 行＝1 電話番号。氏名・番号・メールが入るので置き場所に注意。受け渡しの決まりは docs/NAYOSE_HANDOFF.md（D-064） |
 | 録音 | WAV（16kHz・モノラル・16bit）＋ メモ | アプリ：管理 → 録音の画面 →「渡す」「端末に保存」 | この端末のマイクが拾った音（通話の相手の声は入らない）。メモは相手の名前など | ふだんはアプリの中（files/recordings）にだけある。出すのは利用者が押したときだけ（D-062・D-063） |
 | 連絡先の書き出し | CSV（UTF-8・BOM 付き） | ブラウザ版：電話帳 → CSV で書き出す | 名前・フリガナ・電話番号・会社・連絡許可・グループ・タグ・メモ | ファイル名 sugoi-denwacho-contacts-YYYY-MM-DD.csv |

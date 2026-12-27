@@ -2,6 +2,7 @@ package com.dendentel.app.messaging
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import com.dendentel.app.audit.ErrorLogger
 import android.content.Intent
 import android.net.Uri
 import com.dendentel.app.audit.AuditLogger
@@ -62,6 +63,7 @@ class MailGateway(private val context: Context, private val db: AppDatabase, pri
             audit.log("EMAIL_APP_OPENED", "メールアプリを開いた（送信は利用者の操作）")
             Outcome.Opened
         } catch (e: ActivityNotFoundException) {
+            ErrorLogger.report("メールを開く", e)
             Outcome.Refused("メールアプリが見つかりません（Gmail などのメールアプリを入れてください）")
         }
     }

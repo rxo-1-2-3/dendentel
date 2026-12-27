@@ -1,10 +1,10 @@
 {
  "catalog": "すごい電話帳 データ一覧",
  "repository": "rxo-1-2-3/dendentel",
- "appVersionName": "0.9.28",
- "appVersionCode": 66,
- "dbVersion": 13,
- "generatedOn": "2026-12-26",
+ "appVersionName": "0.9.29",
+ "appVersionCode": 67,
+ "dbVersion": 14,
+ "generatedOn": "2026-12-27",
  "tables": [
   {
    "table": "app_contacts",
@@ -317,7 +317,7 @@
   {
    "table": "audit_events",
    "class": "AuditEvent",
-   "note": "TBL-14 audit_events（端末内の監査ログ）。個人情報は最小限にする。",
+   "note": "",
    "compositePrimaryKey": [],
    "indexes": [],
    "columns": [
@@ -950,6 +950,83 @@
      "default": "System.currentTimeMillis()",
      "indexed": false,
      "note": ""
+    }
+   ]
+  },
+  {
+   "table": "error_events",
+   "class": "ErrorEvent",
+   "note": "エラーの記録（D-065・2026-12-28 ユーザー要望「error ログのプレビューと書き出し」）。 これまで失敗は `runCatching` で黙って飲み込まれるか `Log.w` に出るだけで、 **あとから何が起きたのか分からなかった**。ここに残して画面で見られるようにする。 個人情報は入れない方針（[AuditEvent] と同じ）。番号や氏名は `where` と `message` に書かない。",
+   "compositePrimaryKey": [],
+   "indexes": [
+    "at"
+   ],
+   "columns": [
+    {
+     "name": "id",
+     "kotlinType": "Long",
+     "sqlType": "INTEGER",
+     "nullable": false,
+     "primaryKey": true,
+     "autoIncrement": true,
+     "default": "0",
+     "indexed": false,
+     "note": ""
+    },
+    {
+     "name": "at",
+     "kotlinType": "Long",
+     "sqlType": "INTEGER",
+     "nullable": false,
+     "primaryKey": false,
+     "autoIncrement": false,
+     "default": "System.currentTimeMillis()",
+     "indexed": true,
+     "note": ""
+    },
+    {
+     "name": "where",
+     "kotlinType": "String",
+     "sqlType": "TEXT",
+     "nullable": false,
+     "primaryKey": false,
+     "autoIncrement": false,
+     "default": "",
+     "indexed": false,
+     "note": "どこで起きたか（画面や処理の名前）。"
+    },
+    {
+     "name": "level",
+     "kotlinType": "String",
+     "sqlType": "TEXT",
+     "nullable": false,
+     "primaryKey": false,
+     "autoIncrement": false,
+     "default": "\"ERROR\"",
+     "indexed": false,
+     "note": "重さ。WARN＝続行できた、ERROR＝その処理が失敗、CRASH＝アプリが落ちた。"
+    },
+    {
+     "name": "message",
+     "kotlinType": "String",
+     "sqlType": "TEXT",
+     "nullable": false,
+     "primaryKey": false,
+     "autoIncrement": false,
+     "default": "",
+     "indexed": false,
+     "note": "短い説明（例外の種類など）。"
+    },
+    {
+     "name": "detail",
+     "kotlinType": "String",
+     "sqlType": "TEXT",
+     "nullable": false,
+     "primaryKey": false,
+     "autoIncrement": false,
+     "default": "\"\"",
+     "indexed": false,
+     "note": "詳しい中身（スタックトレースなど）。長いので画面では折りたたむ。"
     }
    ]
   },
@@ -2592,6 +2669,14 @@
    "note": "表は sqlite_master から拾うため、表を足すと自動で入る。読み書きの作りは web/sdbk.js と BackupFormat.kt が同じ"
   },
   {
+   "id": "log-txt",
+   "name": "ログの書き出し",
+   "format": "テキスト（UTF-8）",
+   "from": "アプリ：管理 → ログ →「3 つまとめて書き出す」",
+   "contents": "エラーログ・操作ログ・実行ログの 3 つと、端末とアプリの版",
+   "note": "ファイル名 log_YYYYMMDD_HHmm.txt。電話番号とメールアドレスは伏せて保存している（D-065）"
+  },
+  {
    "id": "nayose-csv",
    "name": "名寄せ用の 1 枚",
    "format": "CSV（UTF-8・BOM 付き・CRLF）",
@@ -2673,11 +2758,11 @@
   }
  ],
  "summary": {
-  "tables": 18,
-  "columns": 140,
+  "tables": 19,
+  "columns": 146,
   "settings": 36,
   "vocabulary": 11,
   "auditActions": 31,
-  "outputs": 11
+  "outputs": 12
  }
 }

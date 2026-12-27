@@ -237,6 +237,36 @@ interface AuditDao {
 
     @Query("SELECT * FROM audit_events ORDER BY at DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<AuditEvent>>
+
+    /** 書き出し用（D-065）。 */
+    @Query("SELECT * FROM audit_events ORDER BY at DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<AuditEvent>
+
+    @Query("SELECT COUNT(*) FROM audit_events")
+    fun observeCount(): Flow<Int>
+}
+
+/** エラーの記録（D-065）。 */
+@Dao
+interface ErrorDao {
+    @Insert
+    suspend fun insert(event: ErrorEvent)
+
+    @Query("SELECT * FROM error_events ORDER BY at DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<ErrorEvent>>
+
+    @Query("SELECT * FROM error_events ORDER BY at DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<ErrorEvent>
+
+    @Query("SELECT COUNT(*) FROM error_events")
+    fun observeCount(): Flow<Int>
+
+    @Query("DELETE FROM error_events")
+    suspend fun clear()
+
+    /** 古いものを捨てる（増えすぎないように）。 */
+    @Query("DELETE FROM error_events WHERE at < :before")
+    suspend fun deleteBefore(before: Long)
 }
 
 @Dao
