@@ -266,6 +266,14 @@ def outputs() -> list[dict]:
             "note": "表は sqlite_master から拾うため、表を足すと自動で入る。読み書きの作りは web/sdbk.js と BackupFormat.kt が同じ",
         },
         {
+            "id": "log-txt",
+            "name": "ログの書き出し",
+            "format": "テキスト（UTF-8）",
+            "from": "アプリ：管理 → ログ →「3 つまとめて書き出す」",
+            "contents": "エラーログ・操作ログ・実行ログの 3 つと、端末とアプリの版",
+            "note": "ファイル名 log_YYYYMMDD_HHmm.txt。電話番号とメールアドレスは伏せて保存している（D-065）",
+        },
+        {
             "id": "nayose-csv",
             "name": "名寄せ用の 1 枚",
             "format": "CSV（UTF-8・BOM 付き・CRLF）",
