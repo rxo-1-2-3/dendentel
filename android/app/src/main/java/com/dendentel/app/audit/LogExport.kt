@@ -53,7 +53,7 @@ object LogExport {
             appendLine("記録はありません。")
         } else {
             errors.forEach { e ->
-                appendLine("[${time(e.at, zone)}] ${e.level}  ${e.where}")
+                appendLine("[${time(e.at, zone)}] ${e.level}  ${e.source}")
                 appendLine("    ${e.message}")
                 if (e.detail.isNotBlank()) {
                     e.detail.lineSequence().forEach { appendLine("      $it") }

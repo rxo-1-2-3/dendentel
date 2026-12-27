@@ -42,7 +42,7 @@ class ErrorLogger(private val dao: ErrorDao, private val scope: CoroutineScope) 
             runCatching {
                 dao.insert(
                     ErrorEvent(
-                        where = scrub(where).take(120),
+                        source = scrub(where).take(120),
                         level = level,
                         message = scrub(message).take(400),
                         detail = scrub(detail).take(4_000),
@@ -70,7 +70,7 @@ class ErrorLogger(private val dao: ErrorDao, private val scope: CoroutineScope) 
             runCatching {
                 writeNow(
                     ErrorEvent(
-                        where = "スレッド ${thread.name}",
+                        source = "スレッド ${thread.name}",
                         level = CRASH,
                         message = scrub("${error.javaClass.simpleName}: ${error.message.orEmpty()}").take(400),
                         detail = scrub(stackOf(error)).take(4_000),

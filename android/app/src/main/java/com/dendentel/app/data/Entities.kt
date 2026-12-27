@@ -322,8 +322,8 @@ object MessageStatus {
 data class ErrorEvent(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val at: Long = System.currentTimeMillis(),
-    /** どこで起きたか（画面や処理の名前）。 */
-    val where: String,
+    /** どこで起きたか（画面や処理の名前）。`where` は SQL の予約語なので使わない。 */
+    val source: String,
     /** 重さ。WARN＝続行できた、ERROR＝その処理が失敗、CRASH＝アプリが落ちた。 */
     val level: String = "ERROR",
     /** 短い説明（例外の種類など）。 */

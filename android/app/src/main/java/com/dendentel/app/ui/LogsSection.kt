@@ -189,14 +189,14 @@ fun LogsSection(container: AppContainer) {
         }
 
         1 -> {
-            val shown = errors.filter { LogExport.matches(it.where, it.message, it.detail, query = query) }
+            val shown = errors.filter { LogExport.matches(it.source, it.message, it.detail, query = query) }
             Empty(errors.isEmpty(), shown.isEmpty(), emptyText = "エラーはありません。")
             shown.forEach { e ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     Column(Modifier.padding(8.dp)) {
                         Text(
                             "${LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.at), zone).format(shortStamp)}  " +
-                                "${e.level}  ${e.where}",
+                                "${e.level}  ${e.source}",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (e.level == "WARN") {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -216,7 +216,7 @@ fun LogsSection(container: AppContainer) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 TextButton(onClick = {
-                                    clipboard.setText(AnnotatedString("${e.where}\n${e.message}\n${e.detail}"))
+                                    clipboard.setText(AnnotatedString("${e.source}\n${e.message}\n${e.detail}"))
                                 }) { Text("コピー") }
                             }
                         }

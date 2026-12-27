@@ -167,7 +167,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `error_events` (" +
                         "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                         "`at` INTEGER NOT NULL, " +
-                        "`where` TEXT NOT NULL, " +
+                        "`source` TEXT NOT NULL, " +
                         "`level` TEXT NOT NULL, " +
                         "`message` TEXT NOT NULL, " +
                         "`detail` TEXT NOT NULL)",

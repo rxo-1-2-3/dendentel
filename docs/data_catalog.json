@@ -985,7 +985,7 @@
      "note": ""
     },
     {
-     "name": "where",
+     "name": "source",
      "kotlinType": "String",
      "sqlType": "TEXT",
      "nullable": false,
@@ -993,7 +993,7 @@
      "autoIncrement": false,
      "default": "",
      "indexed": false,
-     "note": "どこで起きたか（画面や処理の名前）。"
+     "note": "どこで起きたか（画面や処理の名前）。`where` は SQL の予約語なので使わない。"
     },
     {
      "name": "level",

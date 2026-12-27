@@ -158,7 +158,7 @@ TBL-05 call_events
 |---|---|---|---|---|---|
 | `id` | Long / INTEGER | ― | 主 | `0` |  |
 | `at` | Long / INTEGER | ― | 索 | `System.currentTimeMillis()` |  |
-| `where` | String / TEXT | ― |  |  | どこで起きたか（画面や処理の名前）。 |
+| `source` | String / TEXT | ― |  |  | どこで起きたか（画面や処理の名前）。`where` は SQL の予約語なので使わない。 |
 | `level` | String / TEXT | ― |  | `"ERROR"` | 重さ。WARN＝続行できた、ERROR＝その処理が失敗、CRASH＝アプリが落ちた。 |
 | `message` | String / TEXT | ― |  |  | 短い説明（例外の種類など）。 |
 | `detail` | String / TEXT | ― |  | `""` | 詳しい中身（スタックトレースなど）。長いので画面では折りたたむ。 |

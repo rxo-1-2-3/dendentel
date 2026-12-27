@@ -99,7 +99,7 @@ class LogsTest {
     private fun sample() = LogExport.build(
         header = mapOf("アプリの版" to "0.9.29"),
         errors = listOf(
-            ErrorEvent(id = 1, at = 1_700_000_000_000, where = "発信", level = "ERROR", message = "SecurityException", detail = "一行目\n二行目"),
+            ErrorEvent(id = 1, at = 1_700_000_000_000, source = "発信", level = "ERROR", message = "SecurityException", detail = "一行目\n二行目"),
         ),
         audits = listOf(AuditEvent(id = 1, at = 1_700_000_000_000, action = "自動発信を開始", detail = "20 件")),
         runtime = listOf(RuntimeLog.Line("12-28 09:30:15.123", "W", "Backup", "読めません")),
