@@ -23,7 +23,7 @@ tr[hidden]{display:none}
 <body>
 <header>
   <h1>すごい電話帳 データ一覧</h1>
-  <p class="muted">アプリ v0.9.29（versionCode 67）・DB v14／2026-12-27 時点。
+  <p class="muted">アプリ v0.9.33（versionCode 71）・DB v16／2026-12-27 時点。
   表 19・列 146・設定 36・決まった文字 11 組・操作ログ 31・外に出るもの 12。
   <code>tools/build_data_catalog.py</code> がソースから作っています。</p>
   <div class="row">
@@ -69,9 +69,9 @@ tr[hidden]{display:none}
 <tr data-k="列"><td>列</td><td>appointments</td><td><code>groupName</code></td><td>String? / TEXT</td><td>空可 </td><td>null</td><td></td></tr>
 <tr data-k="列"><td>列</td><td>appointments</td><td><code>createdAt</code></td><td>Long / INTEGER</td><td></td><td>System.currentTimeMillis()</td><td></td></tr>
 <tr data-k="列"><td>列</td><td>appointments</td><td><code>updatedAt</code></td><td>Long / INTEGER</td><td></td><td>System.currentTimeMillis()</td><td></td></tr>
-<tr data-k="表"><td>表</td><td>audit_events</td><td><code>AuditEvent</code></td><td>4 列</td><td></td><td></td><td></td></tr>
+<tr data-k="表"><td>表</td><td>audit_events</td><td><code>AuditEvent</code></td><td>4 列</td><td>索引: at</td><td></td><td>新しい順に取り出すので時刻に索引を付ける（D-067）。 索引が無いと、記録が増えるほど取り出しが重くなっていた。</td></tr>
 <tr data-k="列"><td>列</td><td>audit_events</td><td><code>id</code></td><td>Long / INTEGER</td><td>主キー </td><td>0</td><td></td></tr>
-<tr data-k="列"><td>列</td><td>audit_events</td><td><code>at</code></td><td>Long / INTEGER</td><td></td><td>System.currentTimeMillis()</td><td></td></tr>
+<tr data-k="列"><td>列</td><td>audit_events</td><td><code>at</code></td><td>Long / INTEGER</td><td>索引</td><td>System.currentTimeMillis()</td><td></td></tr>
 <tr data-k="列"><td>列</td><td>audit_events</td><td><code>action</code></td><td>String / TEXT</td><td></td><td></td><td></td></tr>
 <tr data-k="列"><td>列</td><td>audit_events</td><td><code>detail</code></td><td>String / TEXT</td><td></td><td>&quot;&quot;</td><td></td></tr>
 <tr data-k="表"><td>表</td><td>call_events</td><td><code>CallEvent</code></td><td>17 列</td><td></td><td></td><td>TBL-05 call_events</td></tr>

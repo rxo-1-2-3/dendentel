@@ -16,8 +16,8 @@ android {
         applicationId = "com.dendentel.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 70
-        versionName = "0.9.32"
+        versionCode = 71
+        versionName = "0.9.33"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

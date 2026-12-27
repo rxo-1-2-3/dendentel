@@ -103,6 +103,9 @@ fun ManageScreen(container: AppContainer) {
                     Spacer(Modifier.height(24.dp))
                     // 名寄せ用の書き出し（D-064）。データの出し入れなので同じタブに置く
                     MergeExportSection(container)
+                    Spacer(Modifier.height(24.dp))
+                    // Google 連絡先とのやりとり（D-069）
+                    GoogleContactsSection(container)
                 }
             }
             Spacer(Modifier.height(24.dp))

@@ -6,6 +6,30 @@
 
 ## [Unreleased]
 
+### Added（2026-12-28・v0.9.33・Google 連絡先・D-069）
+- **管理 → バックアップのタブに「Google 連絡先」を足しました。**
+  - **Google 連絡先用に書き出す** … Google 連絡先がそのまま取り込める CSV を作ります。
+    列は Google の並び（135 列）のまま、当てはまらない列は空で出します。
+  - **Google の CSV を調べる** … Google から出した CSV を読んで、何件使えるかを先に見せます。
+- **当てはめ方**
+
+  | このアプリ | Google 連絡先 |
+  |---|---|
+  | 氏名 | `Name`、空白で分けて `Family Name` / `Given Name` |
+  | フリガナ | `Yomi Name`、同じく `Family Name Yomi` / `Given Name Yomi` |
+  | 会社 | `Organization 1 - Name` |
+  | 部署 | `Organization 1 - Department` |
+  | 電話（最大 9 件） | `Phone 1..9 - Value`。070/080/090 は `Mobile`、先頭は `Main`、ほかは `Work` |
+  | メール（最大 3 件） | `E-mail 1..3 - Value` |
+  | 住所 | `Address 1 - Formatted` |
+  | メモ | `Notes` |
+  | グループ | `Group Membership` |
+  | 顧客ID | `Custom Field 1 - Value`（種類は「顧客ID」） |
+
+- 読み込むときは、列の名前が `-`（半角ハイフン）でも `–`（ダッシュ）でも受け取ります。
+  資料によって書き方が違うためです。
+- **アプリは Google のアカウントにつなぎません。** ファイルを作る／読むだけで、どこにも送りません。
+
 ### Fixed（2026-12-28・v0.9.32・開けない本当の原因・D-068）
 **利用者からいただいたデータベースを調べて、原因が確定しました。容量の問題ではありませんでした**（1.9MB）。
 

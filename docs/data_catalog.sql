@@ -1,5 +1,5 @@
 -- すごい電話帳 データ一覧から作った表の定義（受け側で同じ形を作るため）
--- アプリ v0.9.29（67）・DB v14・2026-12-27 時点
+-- アプリ v0.9.33（71）・DB v16・2026-12-27 時点
 -- Boolean は 0/1、日時は 1970-01-01 からのミリ秒（INTEGER）。
 
 -- app_contacts: アプリの中だけに保存した連絡先（CSV / Excel の一括登録分・2026-12-02 ユーザー選択 D-016）。 端末の電話帳・Google には保存しないので、他のアプリからは見えない。 画面・自動発信・グループ・連絡許可では、連絡先 ID を「-id」（負の数）として端末の連絡先と区別する。
@@ -38,12 +38,14 @@ CREATE TABLE IF NOT EXISTS appointments (
 );
 CREATE INDEX IF NOT EXISTS index_appointments_callEventId ON appointments (callEventId);
 
+-- audit_events: 新しい順に取り出すので時刻に索引を付ける（D-067）。 索引が無いと、記録が増えるほど取り出しが重くなっていた。
 CREATE TABLE IF NOT EXISTS audit_events (
   id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
   at INTEGER NOT NULL,
   action TEXT NOT NULL,
   detail TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS index_audit_events_at ON audit_events (at);
 
 -- call_events: TBL-05 call_events
 CREATE TABLE IF NOT EXISTS call_events (
