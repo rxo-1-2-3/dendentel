@@ -2,7 +2,7 @@
 
 `tools/build_data_catalog.py` がソースから作る。**手で直さない**（直しても次の生成で消える）。
 
-対象：アプリ **v0.9.29（versionCode 67）**・DB **v14**／作成日 2026-12-27。
+対象：アプリ **v0.9.33（versionCode 71）**・DB **v16**／作成日 2026-12-27。
 
 表 19・列 146・設定 36・決まった文字 11 組・操作ログの合図 31・外に出すもの 12。
 
@@ -59,10 +59,12 @@
 
 ### `audit_events`（AuditEvent）
 
+新しい順に取り出すので時刻に索引を付ける（D-067）。 索引が無いと、記録が増えるほど取り出しが重くなっていた。
+
 | 列 | 型 | 空 | 鍵 | 既定値 | 説明 |
 |---|---|---|---|---|---|
 | `id` | Long / INTEGER | ― | 主 | `0` |  |
-| `at` | Long / INTEGER | ― |  | `System.currentTimeMillis()` |  |
+| `at` | Long / INTEGER | ― | 索 | `System.currentTimeMillis()` |  |
 | `action` | String / TEXT | ― |  |  |  |
 | `detail` | String / TEXT | ― |  | `""` |  |
 

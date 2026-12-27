@@ -1,9 +1,9 @@
 {
  "catalog": "すごい電話帳 データ一覧",
  "repository": "rxo-1-2-3/dendentel",
- "appVersionName": "0.9.29",
- "appVersionCode": 67,
- "dbVersion": 14,
+ "appVersionName": "0.9.33",
+ "appVersionCode": 71,
+ "dbVersion": 16,
  "generatedOn": "2026-12-27",
  "tables": [
   {
@@ -317,9 +317,11 @@
   {
    "table": "audit_events",
    "class": "AuditEvent",
-   "note": "",
+   "note": "新しい順に取り出すので時刻に索引を付ける（D-067）。 索引が無いと、記録が増えるほど取り出しが重くなっていた。",
    "compositePrimaryKey": [],
-   "indexes": [],
+   "indexes": [
+    "at"
+   ],
    "columns": [
     {
      "name": "id",
@@ -340,7 +342,7 @@
      "primaryKey": false,
      "autoIncrement": false,
      "default": "System.currentTimeMillis()",
-     "indexed": false,
+     "indexed": true,
      "note": ""
     },
     {
