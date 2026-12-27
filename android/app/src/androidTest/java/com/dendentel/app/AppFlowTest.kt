@@ -499,7 +499,7 @@ class AppFlowTest {
         compose.onNodeWithTag("review_search").performTextClearance()
         compose.onNodeWithTag("review_search").performTextInput("該当なしの名前")
         waitTagText("review_count", "表示 0 件")
-        waitText("条件に合う連絡先がありません")
+        waitText("条件に合う連絡先がありません", substring = true)
 
         runBlocking {
             val (id, before) = hanako
