@@ -16,8 +16,8 @@ android {
         applicationId = "com.dendentel.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 67
-        versionName = "0.9.29"
+        versionCode = 68
+        versionName = "0.9.30"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -35,6 +35,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    testOptions {
+        unitTests {
+            // android.util.Log などは PC 上の単体テストでは動かない。
+            // 例外を投げる代わりに既定値を返させる（D-067）。
+            isReturnDefaultValues = true
+        }
+    }
+
     buildFeatures {
         compose = true
     }

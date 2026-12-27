@@ -3,6 +3,7 @@ package com.dendentel.app.audit
 import android.util.Log
 import com.dendentel.app.data.ErrorDao
 import com.dendentel.app.data.ErrorEvent
+import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +19,17 @@ import kotlinx.coroutines.launch
  * **入れないもの**：電話番号・氏名・メールアドレス（[AuditLogger] と同じ方針）。
  * 例外の文言にそれらが混じることがあるので、[scrub] で伏せてから保存する。
  */
-class ErrorLogger(private val dao: ErrorDao, private val scope: CoroutineScope) {
+class ErrorLogger(
+    private val dao: ErrorDao,
+    private val scope: CoroutineScope,
+    /** 落ちたときの書き置き場所（アプリの保存場所）。 */
+    private val filesDir: File,
+    /** 書き込みを動かす場所。単体テストからは待たずに済むものを渡す。 */
+    private val io: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
+) {
+
+    /** 同じ失敗を何度も書かないための覚え（D-067）。 */
+    private val lastSeen = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** 失敗を 1 件残す。保存に失敗しても、そのせいでアプリを止めない。 */
     fun record(where: String, throwable: Throwable, level: String = ERROR) {
@@ -38,14 +49,22 @@ class ErrorLogger(private val dao: ErrorDao, private val scope: CoroutineScope) 
 
     private fun write(where: String, level: String, message: String, detail: String) {
         Log.w(TAG, "[$level] $where: $message")
-        scope.launch(Dispatchers.IO) {
+        // 同じ失敗が続けて起きるときは書かない（D-067）。
+        // 自動発信の最中などに同じ例外が毎回出ると、書き込みだけで端末が重くなるため。
+        val key = "$where|$message"
+        val now = System.currentTimeMillis()
+        val previous = lastSeen.put(key, now)
+        if (previous != null && now - previous < SAME_ERROR_MS) return
+        if (lastSeen.size > 200) lastSeen.clear()
+
+        scope.launch(io) {
             runCatching {
                 dao.insert(
                     ErrorEvent(
                         source = scrub(where).take(120),
                         level = level,
                         message = scrub(message).take(400),
-                        detail = scrub(detail).take(4_000),
+                        detail = scrub(detail).take(DETAIL_MAX),
                     ),
                 )
             }
@@ -54,30 +73,55 @@ class ErrorLogger(private val dao: ErrorDao, private val scope: CoroutineScope) 
 
     /** 古い記録を捨てる（[KEEP_DAYS] 日より前）。起動時に 1 回呼ぶ。 */
     fun prune() {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(io) {
             runCatching { dao.deleteBefore(System.currentTimeMillis() - KEEP_DAYS * DAY_MS) }
         }
     }
 
     /**
-     * アプリが落ちたときに記録してから、元の処理に渡す（D-065）。
+     * アプリが落ちたときに書き置きしてから、元の処理に渡す（D-065、2026-12-28 に作り直し・D-067）。
      *
-     * 記録は**その場で同期的に**書く。落ちる直前なので、別のスレッドに投げると間に合わない。
+     * **作り直した理由**：前の作りは落ちる瞬間に `runBlocking` でデータベースへ書いていた。
+     * 落ちているスレッドを止めて待つので、書き込みが詰まるとアプリが固まったまま終われない。
+     * 代わりに**小さなファイルへ 1 行追記するだけ**にして、次に起動したときに取り込む。
      */
-    fun installCrashHandler(writeNow: (ErrorEvent) -> Unit) {
+    fun installCrashHandler() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
-                writeNow(
-                    ErrorEvent(
-                        source = "スレッド ${thread.name}",
-                        level = CRASH,
-                        message = scrub("${error.javaClass.simpleName}: ${error.message.orEmpty()}").take(400),
-                        detail = scrub(stackOf(error)).take(4_000),
-                    ),
-                )
+                val line = listOf(
+                    System.currentTimeMillis().toString(),
+                    scrub("スレッド ${thread.name}").take(120),
+                    scrub("${error.javaClass.simpleName}: ${error.message.orEmpty()}").take(400),
+                    scrub(stackOf(error)).take(DETAIL_MAX).replace("\n", "\\n"),
+                ).joinToString(SEP)
+                File(filesDir, CRASH_FILE).appendText(line + "\n")
             }
             previous?.uncaughtException(thread, error)
+        }
+    }
+
+    /** 前回落ちたときの書き置きを取り込む。起動時に 1 回呼ぶ。 */
+    fun importPendingCrashes() {
+        scope.launch(io) {
+            runCatching {
+                val file = File(filesDir, CRASH_FILE)
+                if (!file.exists()) return@runCatching
+                file.readLines().takeLast(20).forEach { line ->
+                    val parts = line.split(SEP)
+                    if (parts.size < 4) return@forEach
+                    dao.insert(
+                        ErrorEvent(
+                            at = parts[0].toLongOrNull() ?: System.currentTimeMillis(),
+                            source = parts[1],
+                            level = CRASH,
+                            message = parts[2],
+                            detail = parts[3].replace("\\n", "\n"),
+                        ),
+                    )
+                }
+                file.delete()
+            }
         }
     }
 
@@ -112,11 +156,22 @@ class ErrorLogger(private val dao: ErrorDao, private val scope: CoroutineScope) 
         const val KEEP_DAYS = 30L
         private const val DAY_MS = 24L * 60 * 60 * 1000
 
+        /** 同じ失敗をこの時間のうちは書き直さない（D-067）。 */
+        private const val SAME_ERROR_MS = 60_000L
+
+        /** 詳しい中身の長さの上限。長いものを何度も書くと重くなる。 */
+        private const val DETAIL_MAX = 2_000
+
+        private const val CRASH_FILE = "crash_pending.txt"
+
+        /** 書き置きの区切り。本文に出てこない字を使う。 */
+        private const val SEP = "\u0001"
+
         /** スタックトレースを文字列にする。長すぎるので頭の方だけ。 */
         fun stackOf(t: Throwable): String {
             val w = StringWriter()
             t.printStackTrace(PrintWriter(w))
-            return w.toString().lineSequence().take(40).joinToString("\n")
+            return w.toString().lineSequence().take(20).joinToString("\n")
         }
 
         /**
@@ -131,7 +186,8 @@ class ErrorLogger(private val dao: ErrorDao, private val scope: CoroutineScope) 
             // メールアドレス
             s = Regex("""[\w.+-]+@[\w-]+\.[\w.-]+""").replace(s, "（メールアドレス）")
             // 電話番号らしい数字の並び（国番号つき・ハイフンあり/なし。9 桁以上）
-            s = Regex("""(?<![\d])(?:\+?\d[\d\-－ ()]{8,}\d)(?![\d])""").replace(s) { m ->
+            // 繰り返しに上限を付ける。上限が無いと長い文字列で総当たりが膨らんで遅くなる（D-067）
+            s = Regex("""(?<![\d])(?:\+?\d[\d\-－ ()]{7,18}\d)(?![\d])""").replace(s) { m ->
                 if (m.value.count { it.isDigit() } >= 9) "（電話番号）" else m.value
             }
             return s

@@ -91,6 +91,24 @@ class ErrorLogMigrationTest {
         db.close()
     }
 
+    /** v14 → v15：操作ログの索引（D-067）。 */
+    @Test
+    fun addsTheIndexOnTheOperationLog() {
+        val db = openV13()
+        AppDatabase.MIGRATION_13_14.migrate(db)
+        AppDatabase.MIGRATION_14_15.migrate(db)
+        db.query("SELECT name FROM sqlite_master WHERE type='index' AND name='index_audit_events_at'").use { c ->
+            assertTrue("操作ログの索引が無い", c.moveToFirst())
+        }
+        // 前からあった記録は消えない
+        db.query("SELECT COUNT(*) FROM audit_events").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+        }
+        AppDatabase.MIGRATION_14_15.migrate(db) // 2 回でも落ちない
+        db.close()
+    }
+
     @Test
     fun runningTheMigrationTwiceIsSafe() {
         val db = openV13()

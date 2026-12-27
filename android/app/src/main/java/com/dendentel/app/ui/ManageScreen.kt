@@ -77,6 +77,12 @@ fun ManageScreen(container: AppContainer) {
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }, modifier = Modifier.testTag("manage_$i"))
             }
         }
+        // ログだけは自前の LazyColumn を使うので、スクロールする Column に入れない（D-067）。
+        // 普通の Column は中身を全部まとめて作るため、記録が数百行あると固まって落ちていた。
+        if (tab == 5) {
+            LogsScreen(container)
+            return@Column
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             when (tab) {
                 0 -> AppointmentListSection(container)
@@ -92,7 +98,6 @@ fun ManageScreen(container: AppContainer) {
                 }
                 3 -> SettingsSection(container)
                 4 -> UnsupportedSection()
-                5 -> LogsSection(container)
                 else -> {
                     BackupSection(container)
                     Spacer(Modifier.height(24.dp))

@@ -17,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 /** アプリ全体で共有する部品の入れ物（簡易 DI）。 */
 class AppContainer(context: Context, inMemoryDb: Boolean = false) {
@@ -34,7 +33,7 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val audit = AuditLogger(db.audit())
 
     /** 失敗と落ちたことの記録（D-065）。番号とメールアドレスは伏せて残す。 */
-    val errors = ErrorLogger(db.errors(), scope)
+    val errors = ErrorLogger(db.errors(), scope, appContext.filesDir)
 
     /** 画面やログに出すアプリの版。 */
     val versionName: String = runCatching {
@@ -68,6 +67,8 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     init {
         // どこからでも記録できるよう受け口を覚えさせる（D-065）
         errors.register()
+        // 前回落ちたときの書き置きを取り込む（D-067）
+        errors.importPendingCrashes()
         // 古いエラーの記録を捨てる（D-065）。増えっぱなしにしない
         errors.prune()
         // 番号帯マスター（総務省の公開データ・F23 第 1 段階 D-032）。読めなくてもアプリは動く。外部通信はしない。
@@ -125,11 +126,9 @@ class CommunicationApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        // 落ちたときに記録してから、元の処理に渡す（D-065）。
-        // 落ちる直前なので、別のスレッドに投げず、その場で書き込む。
-        container.errors.installCrashHandler { event ->
-            runBlocking { runCatching { container.db.errors().insert(event) } }
-        }
+        // 落ちたときは小さなファイルに書き置きしてから、元の処理に渡す（D-067）。
+        // データベースへの書き込みを待つと、落ちる途中で固まることがあるため。
+        container.errors.installCrashHandler()
     }
 }
 
