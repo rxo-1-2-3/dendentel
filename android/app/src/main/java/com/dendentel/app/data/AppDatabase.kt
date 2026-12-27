@@ -29,7 +29,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CallbackReservation::class,
         ErrorEvent::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -164,6 +164,19 @@ abstract class AppDatabase : RoomDatabase() {
          * 表を足すだけなので、戻す必要が出たときは v12 のアプリでもデータは読める（この表だけが無視される）。
          */
         /**
+         * v15 → v16：誤って作られた索引を落とす（D-068）。
+         *
+         * 以前の 11 → 12 が `report_entries(day)` に索引を作っていた。
+         * エンティティは宣言していないので、付いたままだと Room の照合に落ちる。
+         * 付いていなければ何もしない（新しく入れた端末はこちら）。
+         */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS `index_report_entries_day`")
+            }
+        }
+
+        /**
          * v14 → v15：操作ログの時刻に索引を付ける（D-067）。
          *
          * 操作ログは増え続ける一方で索引が無く、新しい順に取り出すたびに全部を並べ替えていた。
@@ -207,6 +220,14 @@ abstract class AppDatabase : RoomDatabase() {
 
         /** 人が直したフリガナの列を足す（D-037）。 */
         /** v12：日報（D-053）。`report_entries` と `report_tags` を足す。既存のデータはそのまま。 */
+        /**
+         * v11 → v12：日報の表（D-068 で修正）。
+         *
+         * **以前はここで `report_entries(day)` に索引を作っていたが、それが誤りだった。**
+         * `ReportEntry` はこの索引を宣言していないので、Room が起動時の照合で食い違いを見つけ、
+         * 例外を投げて版の更新も巻き戻る。結果として**起動のたびに同じ失敗を繰り返し、
+         * v11 のまま開けなくなる**（2026-12-28 の実機報告の原因）。索引を作るのをやめた。
+         */
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -215,7 +236,6 @@ abstract class AppDatabase : RoomDatabase() {
                         "day TEXT NOT NULL, section TEXT NOT NULL, name TEXT NOT NULL, " +
                         "tags TEXT NOT NULL, position INTEGER NOT NULL, updatedAt INTEGER NOT NULL)",
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_report_entries_day ON report_entries (day)")
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS report_tags (" +
                         "id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, " +
@@ -230,13 +250,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        fun create(context: Context, inMemory: Boolean = false): AppDatabase {
+        /** @param name file の名前。検査から別の名前を使うためだけに開けてある。 */
+        fun create(context: Context, inMemory: Boolean = false, name: String = NAME): AppDatabase {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             } else {
-                Room.databaseBuilder(context, AppDatabase::class.java, NAME)
+                Room.databaseBuilder(context, AppDatabase::class.java, name)
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build()
         }
     }
 }
