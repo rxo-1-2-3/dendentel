@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -449,15 +450,18 @@ class AppFlowTest {
         waitTag("open_consent_review")
         compose.onNodeWithTag("open_consent_review").performClick()
         waitTag("review_list")
-        compose.onNodeWithTag("review_search").performTextInput("TestHanako")
-        // 連絡先と連絡可否は別々の流れで届くので、絞り込みの結果が出るまで待つ
-        waitTagText("review_count", "表示 1 件")
-        // キーボードが出ると画面がその上までに縮む（D-030）ので、ボタンを見える位置までスクロールしてから押す
-        clickWhenEnabled("review_select_all", scroll = true)
+        // ここでは絞り込みを使わない（D-066）。
+        // 未確認は TestHanako の 1 件だけなので絞り込む必要が無く、入力するとキーボードが出て
+        // ボタンに重なり、押したつもりが届かないことがあった。絞り込みは filtersByName で見る。
+        // 連絡先と連絡可否は別々の流れで届くので、出そろうまで待つ
+        waitTagText("review_count", "未確認 1 件（表示 1 件）")
+        scrollListTo("review_list", hasTestTag("review_select_all"))
+        clickWhenEnabled("review_select_all")
         // 「すべて選ぶ」が効いたことを確かめてから次へ進む（押せていないまま進むと後で分かりにくく落ちる）
         waitTagText("review_count", "選択 1 件")
         screenshot("15_consent_review")
-        clickWhenEnabled("review_allow", scroll = true)
+        scrollListTo("review_list", hasTestTag("review_allow"))
+        clickWhenEnabled("review_allow")
         // 確認の画面が出るのを待ってから押す（待たずに押すと、まだ出ていないことがあり CI でたまに落ちていた・2026-12-19）
         waitText("連絡許可にする")
         compose.onNodeWithText("連絡許可にする").performClick()
@@ -467,6 +471,39 @@ class AppFlowTest {
             assertEquals("拒否はまとめて変更しない", com.dendentel.app.data.Consent.DENIED, container.db.contactMeta().get(emergency)?.consent)
             // 元に戻す
             before.forEach { (id, m) -> container.db.contactMeta().upsert(m ?: com.dendentel.app.data.ContactMeta(id)) }
+        }
+    }
+
+    /**
+     * 連絡先の確認画面の絞り込み（D-066 で分けた）。
+     * **ボタンを押さない**ので、キーボードがボタンに重なる問題の影響を受けない。
+     */
+    @Test
+    fun consentReview_filtersByName() {
+        val hanako = runBlocking {
+            container.contacts.refresh()
+            val id = container.contacts.contacts.first { it.displayName == "TestHanako" }.id
+            val before = container.db.contactMeta().get(id)
+            container.db.contactMeta().upsert((before ?: com.dendentel.app.data.ContactMeta(id)).copy(consent = com.dendentel.app.data.Consent.UNKNOWN))
+            id to before
+        }
+        compose.onNodeWithTag("tab_CONTACTS").performClick()
+        waitTag("open_consent_review")
+        compose.onNodeWithTag("open_consent_review").performClick()
+        waitTag("review_list")
+        waitTagText("review_count", "表示 1 件")
+
+        compose.onNodeWithTag("review_search").performTextInput("TestHanako")
+        waitTagText("review_count", "表示 1 件")
+
+        compose.onNodeWithTag("review_search").performTextClearance()
+        compose.onNodeWithTag("review_search").performTextInput("該当なしの名前")
+        waitTagText("review_count", "表示 0 件")
+        waitText("条件に合う連絡先がありません")
+
+        runBlocking {
+            val (id, before) = hanako
+            container.db.contactMeta().upsert(before ?: com.dendentel.app.data.ContactMeta(id))
         }
     }
 
