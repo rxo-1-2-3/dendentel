@@ -36,6 +36,13 @@ class ErrorLoggerTest {
         override suspend fun deleteBefore(before: Long) {
             rows.removeAll { it.at < before }
         }
+
+        override suspend fun count(): Int = rows.size
+
+        override suspend fun trimTo(keep: Int) {
+            val left = rows.sortedByDescending { it.at }.take(keep).toSet()
+            rows.removeAll { it !in left }
+        }
     }
 
     /** 書き込みをその場で動かす（待たずに中身を見られる）。 */

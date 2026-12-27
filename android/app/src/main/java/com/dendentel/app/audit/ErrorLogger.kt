@@ -31,6 +31,9 @@ class ErrorLogger(
     /** 同じ失敗を何度も書かないための覚え（D-067）。 */
     private val lastSeen = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** 書いた回数。ときどき刈り込むために数える（D-068）。 */
+    private val writes = java.util.concurrent.atomic.AtomicInteger(0)
+
     /** 失敗を 1 件残す。保存に失敗しても、そのせいでアプリを止めない。 */
     fun record(where: String, throwable: Throwable, level: String = ERROR) {
         val message = "${throwable.javaClass.simpleName}: ${throwable.message.orEmpty()}"
@@ -67,6 +70,8 @@ class ErrorLogger(
                         detail = scrub(detail).take(DETAIL_MAX),
                     ),
                 )
+                // ときどき刈り込む（D-068）。長く動かしたままでも増えっぱなしにしない
+                if (writes.incrementAndGet() % TRIM_EVERY == 0) dao.trimTo(KEEP_ROWS)
             }
         }
     }
@@ -163,6 +168,12 @@ class ErrorLogger(
         private const val DETAIL_MAX = 2_000
 
         private const val CRASH_FILE = "crash_pending.txt"
+
+        /** 何件書くごとに刈り込むか（D-068）。 */
+        private const val TRIM_EVERY = 100
+
+        /** 残す件数。 */
+        private const val KEEP_ROWS = 300
 
         /** 書き置きの区切り。本文に出てこない字を使う。 */
         private const val SEP = "\u0001"
