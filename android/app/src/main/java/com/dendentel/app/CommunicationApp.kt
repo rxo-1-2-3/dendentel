@@ -64,9 +64,25 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     /** 顧客ID（電話番号ごと・D-030）。 */
     val customerIds = com.dendentel.app.customers.CustomerIdStore(db)
 
+    /**
+     * データベースが開けたか（D-068）。開けないときは理由が入る。
+     * 開けないまま画面を出すと落ちるので、アプリは「直す画面」に切り替える。
+     */
+    val dbProblem: String? = if (inMemoryDb) null else {
+        if (com.dendentel.app.data.DatabaseHealth.check(db, appContext)) null
+        else com.dendentel.app.data.DatabaseHealth.problem
+    }
+
     init {
         // どこからでも記録できるよう受け口を覚えさせる（D-065）
         errors.register()
+        // 記録が増えすぎていれば捨てて file を縮める（D-068）。
+        // v0.9.29 は失敗を間引かずに残していたため、ここが膨らんで端末の空きを食っていた
+        if (dbProblem == null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching { com.dendentel.app.data.DatabaseHealth.tidy(db, appContext) }
+            }
+        }
         // 前回落ちたときの書き置きを取り込む（D-067）
         errors.importPendingCrashes()
         // 古いエラーの記録を捨てる（D-065）。増えっぱなしにしない

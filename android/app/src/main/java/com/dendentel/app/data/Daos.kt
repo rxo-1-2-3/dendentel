@@ -267,6 +267,13 @@ interface ErrorDao {
     /** 古いものを捨てる（増えすぎないように）。 */
     @Query("DELETE FROM error_events WHERE at < :before")
     suspend fun deleteBefore(before: Long)
+
+    @Query("SELECT COUNT(*) FROM error_events")
+    suspend fun count(): Int
+
+    /** 新しいものを [keep] 件だけ残して、あとは捨てる（D-068）。 */
+    @Query("DELETE FROM error_events WHERE id NOT IN (SELECT id FROM error_events ORDER BY at DESC LIMIT :keep)")
+    suspend fun trimTo(keep: Int)
 }
 
 @Dao

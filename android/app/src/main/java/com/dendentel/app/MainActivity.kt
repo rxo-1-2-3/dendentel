@@ -30,7 +30,13 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             DendentelTheme(settings.themeMode) {
-                AppRoot(appContainer)
+                // データベースを開けなかったときは、落ちる代わりに直す画面を出す（D-068）
+                val problem = appContainer.dbProblem
+                if (problem != null) {
+                    com.dendentel.app.ui.RepairScreen(appContainer, problem)
+                } else {
+                    AppRoot(appContainer)
+                }
             }
         }
     }
