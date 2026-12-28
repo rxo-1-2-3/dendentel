@@ -86,9 +86,18 @@ object ImportPlanner {
         val stage: ImportStage? = null,
         /** 見出しが分からず読まなかった列（D-042）。確認画面に出して、見出しを直せるようにする。 */
         val ignoredHeaders: List<String> = emptyList(),
+        /**
+         * 見出しだけでは決められず、**中身を見て決めた**列（D-071）。
+         * 黙って決めずに確認画面で知らせるために持つ。
+         */
+        val inferredHeaders: List<Pair<String, Field>> = emptyList(),
     ) {
-        /** 電話番号の列が見つからなかった（D-042）。見出しの文字だけで判定する。 */
-        val phoneColumnMissing: Boolean get() = columns.none { it.first == Field.PHONE }
+        /**
+         * 電話番号の列が見つからなかった。
+         * 見出しで決まったものに加えて、**中身を見て電話番号と決めた列**も数える（D-071）。
+         */
+        val phoneColumnMissing: Boolean
+            get() = columns.none { it.first == Field.PHONE } && inferredHeaders.none { it.second == Field.PHONE }
         // 10 万行でも画面の更新のたびに数え直さないよう、1 回だけ数える
         val toImport: List<Row> by lazy { rows.filter { it.status == Status.NEW } }
         val toUpdate: List<Row> by lazy { rows.filter { it.status == Status.UPDATE_EXISTING } }
@@ -180,6 +189,55 @@ object ImportPlanner {
         "顧客番号", "会員番号", "管理番号", "整理番号", "受付番号", "伝票番号", "社員番号", "注文番号", "契約番号",
         "口座番号", "部屋番号", "番地", "号室", "郵便", "zip", "postal", "〒", "顧客id", "会員id", "管理id",
     )
+
+    /**
+     * **見出しだけでは決められない**もの（2026-12-28 実機報告・D-071）。
+     *
+     * 「番号」単独は、電話番号のことも「顧客番号」のこともある。見出しの言葉だけで電話番号にすると
+     * 顧客番号を電話番号と取り違えて行が消える（D-041 の事故）。かといって外したままだと、
+     * 「名前・番号・アドレス」という**ごく普通の並びで電話番号を取りこぼす**（今回の報告）。
+     *
+     * そこで、ここに挙げた見出しは**中身を見て 1 つずつ決める**。
+     * 顧客番号のような値は電話番号の形にならないので、取り違えも起きない。
+     */
+    private val AMBIGUOUS = listOf(
+        "番号" to Field.PHONE,
+        "ナンバー" to Field.PHONE,
+        "no" to Field.PHONE,
+        "no." to Field.PHONE,
+        "number" to Field.PHONE,
+        // 「アドレス」はメールのことも住所のこともある
+        "アドレス" to Field.EMAIL,
+        "あどれす" to Field.EMAIL,
+    )
+
+    /**
+     * 見出しだけでは決められない列の「候補」を返す（中身を見て最後に決める）。
+     * [detectField] が決められなかったときだけ使う。
+     */
+    fun ambiguousField(header: String): Field? {
+        val h = java.text.Normalizer.normalize(header, java.text.Normalizer.Form.NFKC).trim().lowercase()
+        if (h.isEmpty()) return null
+        if (NOT_PHONE.any { h.contains(it) }) return null // 「顧客番号」などは最初から外す
+        return AMBIGUOUS.firstOrNull { (word, _) -> h == word }?.second
+    }
+
+    /**
+     * 日本の電話番号の形に見えるか（中身で決めるときに使う）。
+     * 0 で始まる 10〜11 桁、または +81 で始まるもの。顧客番号や連番は当てはまらない。
+     */
+    fun looksLikePhone(text: String): Boolean {
+        val t = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).trim()
+        if (t.isEmpty()) return false
+        if (t.any { !(it.isDigit() || it == '+' || it == '-' || it == ' ' || it == '(' || it == ')') }) return false
+        val plus = t.startsWith("+")
+        val digits = t.filter { it.isDigit() }
+        return when {
+            plus -> digits.startsWith("81") && digits.length in 11..12
+            digits.startsWith("0") -> digits.length in 10..11
+            else -> false
+        }
+    }
 
     /** 見出し文字列から項目を判定する。郵便番号は電話番号にしない。 */
     fun detectField(header: String): Field? {
@@ -355,6 +413,10 @@ object ImportPlanner {
     ) : java.io.Closeable {
         private var header: List<Cell>? = null
         private var hasHeader = false
+        /** 見出しだけでは決められない列（中身で決める・D-071）。 */
+        private var ambiguous: List<Pair<Int, Field>> = emptyList()
+        /** 中身を見て実際に使った列（見出し → 項目）。確認画面で知らせる（D-071）。 */
+        private val inferred = linkedMapOf<String, Field>()
         private var mapping: List<Pair<Int, Field>> = emptyList()
         private var dateCols: Set<Int> = emptySet()
         private var headerTexts: List<String> = emptyList()
@@ -389,7 +451,13 @@ object ImportPlanner {
             if (header == null) {
                 header = cells
                 val detected = cells.mapIndexed { i, c -> i to detectField(c.text) }.filter { it.second != null }.map { it.first to it.second!! }
-                hasHeader = detected.any { it.second == Field.NAME || it.second == Field.PHONE || it.second == Field.LAST_NAME || it.second == Field.COMPANY }
+                // 見出しだけでは決められない列（「番号」「アドレス」など）は覚えておいて、中身で決める（D-071）
+                val maybe = cells.mapIndexedNotNull { i, c ->
+                    if (detected.any { it.first == i }) null else ambiguousField(c.text)?.let { i to it }
+                }
+                hasHeader = detected.any { it.second == Field.NAME || it.second == Field.PHONE || it.second == Field.LAST_NAME || it.second == Field.COMPANY } ||
+                    (detected.any { it.second == Field.NAME } && maybe.isNotEmpty())
+                ambiguous = if (hasHeader) maybe else emptyList()
                 mapping = if (hasHeader) detected else listOf(0 to Field.NAME, 1 to Field.PHONE, 2 to Field.COMPANY)
                 dateCols = mapping.filter { it.second in DATE_FIELDS }.map { it.first }.toSet()
                 headerTexts = cells.map { it.text }
@@ -413,6 +481,32 @@ object ImportPlanner {
             val warnings = mutableListOf<String>()
             val phones = mutableListOf<String>()
             values(Field.PHONE).forEach { c -> val (p, w) = cleanPhones(c, bands); phones += p; warnings += w }
+            // 見出しだけでは決められなかった列を、中身を見て振り分ける（D-071）。
+            // 「番号」の列でも、顧客番号のような値は電話番号の形にならないので拾わない。
+            val maybeMails = mutableListOf<String>()
+            val maybeAddress = mutableListOf<String>()
+            ambiguous.forEach { (index, candidate) ->
+                val cell = cells.getOrNull(index) ?: return@forEach
+                val text = cell.text.trim()
+                if (text.isEmpty()) return@forEach
+                val headerName = headerTexts.getOrNull(index).orEmpty()
+                when (candidate) {
+                    Field.PHONE -> if (looksLikePhone(text)) {
+                        val (p, w) = cleanPhones(cell, bands)
+                        phones += p
+                        warnings += w
+                        if (headerName.isNotEmpty()) inferred[headerName] = Field.PHONE
+                    }
+                    Field.EMAIL -> if (text.contains('@')) {
+                        maybeMails += text
+                        if (headerName.isNotEmpty()) inferred[headerName] = Field.EMAIL
+                    } else {
+                        maybeAddress += text
+                        if (headerName.isNotEmpty()) inferred[headerName] = Field.ADDRESS
+                    }
+                    else -> Unit
+                }
+            }
             val distinctPhones = phones.distinctBy { numberKey(it) }
             var name = text(Field.NAME).ifEmpty { listOf(text(Field.LAST_NAME), text(Field.FIRST_NAME)).filter { it.isNotEmpty() }.joinToString(" ") }
             val company = text(Field.COMPANY)
@@ -426,7 +520,8 @@ object ImportPlanner {
                 warnings.add("名前が空のため電話番号を名前にしました（あとで直せます）")
             }
             // メール：「@」を含むものだけ登録する（v0.7.0。架電中の小窓・電話帳に表示する）
-            val mailParts = values(Field.EMAIL).flatMap { it.text.split('\n', ';', ',', '、', ' ', '　', '/', '／') }.map { it.trim() }.filter { it.isNotEmpty() }
+            val mailParts = (values(Field.EMAIL).map { it.text } + maybeMails)
+                .flatMap { it.split('\n', ';', ',', '、', ' ', '　', '/', '／') }.map { it.trim() }.filter { it.isNotEmpty() }
             val emails = mailParts.filter { it.contains('@') }.distinctBy { it.lowercase() }
             mailParts.filterNot { it.contains('@') }.forEach { warnings.add("「$it」はメールアドレスではないため登録しません") }
             // シートのステータス・追加の項目・操作コマンド（D-024）
@@ -446,7 +541,7 @@ object ImportPlanner {
                 department = text(Field.DEPARTMENT),
                 phones = distinctPhones,
                 emails = emails,
-                address = text(Field.ADDRESS),
+                address = listOf(text(Field.ADDRESS), maybeAddress.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" "),
                 memo = values(Field.MEMO).joinToString("\n") { it.text.trim() }.trim(),
                 groups = (values(Field.GROUP).flatMap { it.text.split(',', '、', ';', '/') }.map { it.trim() }.filter { it.isNotEmpty() } + listOfNotNull(bucketGroup)).distinct(),
                 tags = values(Field.TAGS).joinToString(",") { it.text.trim() }.trim(','),
@@ -492,6 +587,7 @@ object ImportPlanner {
                 rows, hasHeader, columns, truncated,
                 headers = if (hasHeader) header.map { it.text } else emptyList(),
                 mapping = mapping, stage = stage, ignoredHeaders = ignored,
+                inferredHeaders = inferred.map { (h, f) -> h to f },
             )
         }
 
