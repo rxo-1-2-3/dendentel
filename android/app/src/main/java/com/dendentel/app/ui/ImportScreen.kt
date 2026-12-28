@@ -283,6 +283,17 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                                     modifier = Modifier.testTag("import_no_phone_column"),
                                 )
                             }
+                            // 見出しだけでは決められず、中身を見て決めた列を知らせる（D-071）。
+                            // 黙って決めると、意図と違う列を読んでいても気づけないため。
+                            if (p.inferredHeaders.isNotEmpty()) {
+                                Text(
+                                    "中身を見て決めた列：" + p.inferredHeaders.joinToString("、") { (h, f) -> "「$h」→ ${f.label}" } +
+                                        "（見出しだけでは決められなかったため）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.testTag("import_inferred_headers"),
+                                )
+                            }
                             if (p.ignoredHeaders.isNotEmpty()) {
                                 Text(
                                     "読まなかった列：" + p.ignoredHeaders.joinToString("、"),

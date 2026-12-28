@@ -75,12 +75,18 @@ class ImportPhoneLossTest {
 
     @Test
     fun saysClearlyWhenThePhoneColumnIsNotFound() {
-        // 列は見出しの文字だけで判定する（D-042）。中身からは推測しない。
-        // 分からないときは黙って取り込まず、確認画面で知らせる。
+        // 見出しの文字だけで決めるのが基本（D-042）。ただし「番号」のように
+        // 見出しだけでは決められないものは、**中身を見て**決める（D-071・2026-12-28 実機報告）。
+        // 中身が電話番号の形なら読む。黙って決めず、確認画面に「中身を見て決めた列」として出す。
         val p = plan("名前,会社,番号\nテスト一郎,サンプル社,090-1000-0001\n")
-        assertTrue("電話番号の列なしと分かること", p.phoneColumnMissing)
-        assertEquals(emptyList<String>(), p.rows[0].contact.phones)
-        assertTrue(p.ignoredHeaders.toString(), p.ignoredHeaders.contains("番号"))
+        assertTrue("中身が電話番号なら読む", !p.phoneColumnMissing)
+        assertEquals(listOf("09010000001"), p.rows[0].contact.phones)
+        assertTrue("何をしたか伝える", p.inferredHeaders.any { it.first == "番号" && it.second == ImportPlanner.Field.PHONE })
+
+        // 中身が電話番号でなければ、これまでどおり読まない
+        val notPhone = plan("名前,会社,番号\nテスト一郎,サンプル社,10023\n")
+        assertTrue("顧客番号のような値は読まない", notPhone.phoneColumnMissing)
+        assertEquals(emptyList<String>(), notPhone.rows[0].contact.phones)
         // 見出しを「電話番号」に直せば読める
         val fixed = plan("名前,会社,電話番号\nテスト一郎,サンプル社,090-1000-0001\n")
         assertTrue(!fixed.phoneColumnMissing)
