@@ -152,7 +152,12 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
     OnResume { refresh() }
 
     LaunchedEffect(refreshKey) {
-        if (context.hasPermission(Manifest.permission.READ_CONTACTS)) container.contacts.refresh()
+        // 端末の電話帳の許可が無くても読み直す（2026-12-28 実機報告・D-070）。
+        // 取り込んだ連絡先はアプリの中にあり、この許可は要らない。
+        // 以前はここに許可の条件が付いていたため、許可が無い端末では読み込み自体が走らず、
+        // **アプリ内の連絡先まで 0 件**になって「発信に一人も出てこない」状態だった。
+        // 端末側が読めないときは ContactsStore が空として扱い、アプリ内の分だけを返す。
+        container.contacts.refresh()
         lines = withContext(Dispatchers.IO) { container.lines.lines() }
         val (from, to) = DayRange.of(System.currentTimeMillis())
         usedToday = container.db.calls().countByMethod(from, to, CallMethod.CALL)
@@ -165,10 +170,19 @@ private fun SetupSession(container: AppContainer, onOpenReview: () -> Unit, swit
         style = MaterialTheme.typography.bodySmall,
     )
 
+    // 端末の電話帳の許可が無くても、ここで画面を止めない（2026-12-28 実機報告・D-070）。
+    // 取り込んだ連絡先はアプリの中にあり、この許可は要らない。
+    // 以前はここで return していたため、許可が無い端末では
+    // **アプリに取り込んだ分まで一切出ず**「発信に一人も出てこない」状態だった。
     if (!context.hasPermission(Manifest.permission.READ_CONTACTS)) {
         Spacer(Modifier.height(8.dp))
+        Text(
+            "端末の電話帳は読めません。アプリに取り込んだ連絡先だけを出しています。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Button(onClick = { request(arrayOf(Manifest.permission.READ_CONTACTS)) }) { Text("連絡先へのアクセスを許可する") }
-        return
+        Spacer(Modifier.height(8.dp))
     }
 
     SectionTitle("1. 対象")

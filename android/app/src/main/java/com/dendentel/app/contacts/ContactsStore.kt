@@ -12,7 +12,15 @@ import kotlinx.coroutines.withContext
 
 /** 端末連絡先の読み込み結果を保持する。権限がない場合は Denied。 */
 class ContactsStore(
-    private val repository: ContactsRepository,
+    private val repository: ContactsRepository?,
+    /**
+     * 端末の電話帳を読む処理。既定は [repository] に任せる。
+     * 単体テストから「許可が無い端末」を再現するために差し替えられるようにしてある（D-070）。
+     *
+     * **[appContacts] より前に置くこと。** 呼び出し側は最後の引数を波かっこで渡しており、
+     * ここを最後にすると**その波かっこがこちらに結び付いて**端末の連絡先が読めなくなる。
+     */
+    private val deviceContacts: suspend () -> List<Contact> = { repository?.loadContacts().orEmpty() },
     /** アプリの中だけに保存した連絡先（一括登録分・D-016）。端末の連絡先のあとに並べる。 */
     private val appContacts: suspend () -> List<Contact> = { emptyList() },
 ) {
@@ -54,8 +62,9 @@ class ContactsStore(
                 withContext(Dispatchers.IO) {
                     // 端末の連絡先を読めない（許可なし）ときも、アプリ内の連絡先は出す
                     val device = try {
-                        repository.loadContacts()
+                        deviceContacts()
                     } catch (e: SecurityException) {
+                        // 許可が無いだけ。アプリの中の連絡先は読めるので、そのまま続ける（D-070）
                         emptyList()
                     }
                     device + appContacts()

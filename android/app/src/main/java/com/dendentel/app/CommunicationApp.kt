@@ -24,10 +24,14 @@ class AppContainer(context: Context, inMemoryDb: Boolean = false) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val db = AppDatabase.create(appContext, inMemoryDb)
     val settings = SettingsRepository(appContext)
-    val contacts = ContactsStore(ContactsRepository(appContext.contentResolver)) {
-        // 元の行（rawRow）は一覧に要らないので読まない（10 万件でもメモリを節約・D-038）
-        db.appContacts().allSlim().map(com.dendentel.app.contacts.AppContacts::toContact)
-    }
+    // 引数は名前つきで渡す（並びが変わっても取り違えないように・D-070）
+    val contacts = ContactsStore(
+        repository = ContactsRepository(appContext.contentResolver),
+        appContacts = {
+            // 元の行（rawRow）は一覧に要らないので読まない（10 万件でもメモリを節約・D-038）
+            db.appContacts().allSlim().map(com.dendentel.app.contacts.AppContacts::toContact)
+        },
+    )
     val lines = LineRepository(appContext, showNumbers = { settings.current.features.phoneNumbers })
     val callMonitor = CallStateMonitor(appContext)
     val audit = AuditLogger(db.audit())
