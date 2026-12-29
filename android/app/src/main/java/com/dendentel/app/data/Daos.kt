@@ -34,6 +34,9 @@ interface GroupDao {
     @Query("SELECT * FROM group_members")
     fun observeMembers(): Flow<List<GroupMember>>
 
+    @Query("SELECT * FROM group_members")
+    suspend fun allMembers(): List<GroupMember>
+
     @Query("SELECT contactId FROM group_members WHERE groupId = :groupId")
     suspend fun memberIds(groupId: Long): List<Long>
 
