@@ -60,10 +60,11 @@ fun GoogleContactsSection(container: AppContainer) {
                 val count = withContext(Dispatchers.IO) {
                     val contacts = container.db.appContacts().all()
                     val ids = container.db.customerIds().all().associate { it.numberKey to it.customerNo }
-                    val groups = container.db.groups().all().associateBy { it.importBatchId }
+                    // 一括登録の ID ではなく、実際の所属で引く（100 件ずつのグループは同じ ID を持つ・D-072）
+                    val groupNames = GoogleContacts.groupNames(container.db.groups().all(), container.db.groups().allMembers())
                     val text = GoogleContacts.csv(
                         contacts = contacts,
-                        groupOf = { groups[it.batchId]?.name.orEmpty() },
+                        groupOf = { groupNames[it.id].orEmpty() },
                         customerNoOf = { c ->
                             GoogleContacts.unpack(c.phones).firstOrNull()
                                 ?.let { ids[com.dendentel.app.importer.ImportPlanner.numberKey(it)] }

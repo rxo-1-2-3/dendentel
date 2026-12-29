@@ -1,6 +1,9 @@
 package com.dendentel.app.export
 
+import com.dendentel.app.contacts.AppContacts
 import com.dendentel.app.data.AppContact
+import com.dendentel.app.data.GroupEntity
+import com.dendentel.app.data.GroupMember
 
 /**
  * Google 連絡先（Google Contacts）とのやりとり（2026-12-28 ユーザー要望・D-069）。
@@ -23,7 +26,7 @@ import com.dendentel.app.data.AppContact
  * | メール（改行区切り・最大 3） | `E-mail 1..3 - Value` |
  * | 住所 | `Address 1 - Formatted` |
  * | メモ | `Notes` |
- * | グループ | `Group Membership` |
+ * | グループ（複数なら ` ::: ` でつなぐ） | `Group Membership` |
  * | 顧客ID | `Custom Field 1 - Value`（種類は「顧客ID」） |
  *
  * 当てはめ先の無い列（誕生日・性別・続柄・ウェブサイトなど）は空のまま出す。
@@ -185,6 +188,24 @@ object GoogleContacts {
         }
 
         return HEADERS.map { cells[it].orEmpty() }
+    }
+
+    /** 1 人が複数のグループに入っているときの区切り（Google の書き方）。 */
+    const val GROUP_SEP = " ::: "
+
+    /**
+     * 連絡先（[AppContact.id]）→ 入っているグループの名前。どのグループにも入っていない人は含まない。
+     *
+     * 必ず**所属（[GroupMember]）で引く**。一括登録は 100 件ずつのグループに分かれ、
+     * どれも同じ `importBatchId` を持つので、一括登録の ID では 1 つに決まらない（D-072）。
+     */
+    fun groupNames(groups: List<GroupEntity>, members: List<GroupMember>): Map<Long, String> {
+        val nameOf = groups.associate { it.id to it.name }
+        return members.asSequence()
+            .filter { AppContacts.isApp(it.contactId) && it.groupId in nameOf }
+            .sortedBy { it.groupId }
+            .groupBy({ AppContacts.rowId(it.contactId) }, { nameOf.getValue(it.groupId) })
+            .mapValues { (_, names) -> names.distinct().joinToString(GROUP_SEP) }
     }
 
     /** 書き出す中身を作る。 */

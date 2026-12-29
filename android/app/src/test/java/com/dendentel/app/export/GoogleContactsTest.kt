@@ -1,6 +1,8 @@
 package com.dendentel.app.export
 
 import com.dendentel.app.data.AppContact
+import com.dendentel.app.data.GroupEntity
+import com.dendentel.app.data.GroupMember
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -182,6 +184,50 @@ class GoogleContactsTest {
     @Test
     fun marksRowsWithNothingUsable() {
         assertFalse(GoogleContacts.parse(listOf("Name", "Notes"), listOf("", "メモだけ")).usable)
+    }
+
+    // ---- グループ（D-072） ----
+
+    @Test
+    fun eachPersonGetsTheirOwnHundredGroupEvenThoughTheBatchIsTheSame() {
+        // 一括登録 250 件を 100 件ずつに分けた形。3 つとも同じ importBatchId を持つ
+        val groups = listOf(
+            GroupEntity(id = 11, name = "一括 001〜100", importBatchId = "b1"),
+            GroupEntity(id = 12, name = "一括 101〜200", importBatchId = "b1"),
+            GroupEntity(id = 13, name = "一括 201〜250", importBatchId = "b1"),
+        )
+        val members = (1L..250L).map { GroupMember(groupId = 11 + (it - 1) / 100, contactId = -it) }
+        val people = (1L..250L).map { contact(name = "架空 $it").copy(id = it) }
+
+        val names = GoogleContacts.groupNames(groups, members)
+        val lines = GoogleContacts.csv(people, groupOf = { names[it.id].orEmpty() }).trimEnd().split("\r\n").drop(1)
+
+        assertEquals(250, lines.size)
+        assertEquals(100, lines.count { it.contains("\"一括 001〜100\"") })
+        assertEquals(100, lines.count { it.contains("\"一括 101〜200\"") })
+        assertEquals(50, lines.count { it.contains("\"一括 201〜250\"") })
+        assertEquals("一括 001〜100", names[100L])
+        assertEquals("一括 101〜200", names[101L])
+        assertEquals("一括 201〜250", names[250L])
+    }
+
+    @Test
+    fun joinsSeveralGroupsTheWayGoogleDoes() {
+        val groups = listOf(
+            GroupEntity(id = 2, name = "見込み客"),
+            GroupEntity(id = 1, name = "一括 001〜100", importBatchId = "b1"),
+        )
+        val names = GoogleContacts.groupNames(groups, listOf(GroupMember(2, -5), GroupMember(1, -5)))
+        assertEquals("一括 001〜100 ::: 見込み客", names[5L])
+    }
+
+    @Test
+    fun leavesTheGroupOutWhenThereIsNone() {
+        val groups = listOf(GroupEntity(id = 1, name = "見込み客"))
+        // 端末の電話帳の人（正の ID）と、消えたグループ（9）の所属は使わない
+        val names = GoogleContacts.groupNames(groups, listOf(GroupMember(1, 7), GroupMember(9, -7)))
+        assertTrue(names.isEmpty())
+        assertEquals("", cell(GoogleContacts.row(contact(), names[7L].orEmpty()), "Group Membership"))
     }
 
     // ---- 書き出した中身 ----
