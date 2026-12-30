@@ -16,8 +16,8 @@ android {
         applicationId = "com.dendentel.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 76
-        versionName = "0.9.38"
+        versionCode = 77
+        versionName = "0.9.39"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -35,6 +35,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    packaging {
+        resources {
+            // JavaMail（android-mail と android-activation）が同じ名前のお知らせファイルを
+            // どちらも持っているため、1 つだけ入れる（D-075）。
+            excludes += setOf("META-INF/NOTICE.md", "META-INF/LICENSE.md")
+        }
+    }
+
     testOptions {
         unitTests {
             // android.util.Log などは PC 上の単体テストでは動かない。
@@ -70,6 +78,9 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     // 日次の自動バックアップ（D-073）
     implementation(libs.androidx.work.runtime.ktx)
+    // メールの自動送信（D-075）
+    implementation(libs.javamail.android)
+    implementation(libs.javamail.activation)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.rules)

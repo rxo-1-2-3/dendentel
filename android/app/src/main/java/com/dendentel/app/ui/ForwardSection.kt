@@ -141,7 +141,11 @@ fun ForwardSection(container: AppContainer) {
                     "対象：" + describe(r),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text("転送先：" + r.destination.ifBlank { "（未設定）" }, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "転送先：" + ForwardRule.kindLabel(r.kind) + "・" +
+                        if (ForwardRule.needsDestination(r.kind)) r.destination.ifBlank { "（未設定）" } else "設定の URL へ",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { editing = r }) { Text("直す") }
                     TextButton(onClick = { scope.launch { container.db.forwardRules().delete(r.id) } }) { Text("消す") }
@@ -167,6 +171,10 @@ fun ForwardSection(container: AppContainer) {
             },
         )
     }
+
+    // ---- インターネット経由の転送先（D-075） ----
+    Spacer(Modifier.height(20.dp))
+    TransportsSection()
 
     // ---- 記録 ----
     Spacer(Modifier.height(20.dp))
@@ -206,6 +214,7 @@ private fun RuleEditor(rule: ForwardRule, onCancel: () -> Unit, onSave: (Forward
     var sender by remember(rule.id) { mutableStateOf(rule.senderPattern) }
     var keyword by remember(rule.id) { mutableStateOf(rule.keyword) }
     var dest by remember(rule.id) { mutableStateOf(rule.destination) }
+    var kind by remember(rule.id) { mutableStateOf(rule.kind) }
     var template by remember(rule.id) { mutableStateOf(rule.template) }
 
     Card(Modifier.fillMaxWidth()) {
@@ -240,11 +249,43 @@ private fun RuleEditor(rule: ForwardRule, onCancel: () -> Unit, onSave: (Forward
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = dest, onValueChange = { dest = it },
-                label = { Text("転送先の電話番号") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("forward_edit_dest"),
-            )
+            Text("転送の種類", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    ForwardRule.KIND_SMS, ForwardRule.KIND_MAIL, ForwardRule.KIND_TELEGRAM,
+                    ForwardRule.KIND_SLACK, ForwardRule.KIND_WEBHOOK,
+                ).forEach { k ->
+                    FilterChip(
+                        selected = kind == k,
+                        onClick = { kind = k },
+                        label = { Text(ForwardRule.kindLabel(k)) },
+                        modifier = Modifier.testTag("forward_edit_kind_$k"),
+                    )
+                }
+            }
+            if (ForwardRule.goesOnline(kind)) {
+                Text(
+                    "この種類は、お客さんの SMS の中身をインターネットの先へ送ります。先に「転送先の設定」を済ませてください。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (ForwardRule.needsDestination(kind)) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = dest, onValueChange = { dest = it },
+                    label = { Text(ForwardRule.destinationLabel(kind)) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("forward_edit_dest"),
+                )
+            } else {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${ForwardRule.kindLabel(kind)} の送り先は「転送先の設定」の URL で決まります。ここでは入れません。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = template, onValueChange = { template = it },
@@ -259,13 +300,15 @@ private fun RuleEditor(rule: ForwardRule, onCancel: () -> Unit, onSave: (Forward
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    enabled = dest.isNotBlank(),
+                    enabled = !ForwardRule.needsDestination(kind) || dest.isNotBlank(),
                     onClick = {
                         onSave(
                             rule.copy(
                                 name = name.trim().ifBlank { "ルール" },
                                 senderPattern = sender.trim(), keyword = keyword.trim(),
-                                destination = dest.trim(), template = template,
+                                kind = kind,
+                                destination = if (ForwardRule.needsDestination(kind)) dest.trim() else "",
+                                template = template,
                                 createdAt = if (rule.createdAt > 0) rule.createdAt else System.currentTimeMillis(),
                             ),
                         )
@@ -274,7 +317,7 @@ private fun RuleEditor(rule: ForwardRule, onCancel: () -> Unit, onSave: (Forward
                 ) { Text("保存") }
                 OutlinedButton(onClick = onCancel) { Text("やめる") }
             }
-            if (dest.isBlank()) {
+            if (ForwardRule.needsDestination(kind) && dest.isBlank()) {
                 Text("転送先を入れてください。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }

@@ -685,9 +685,13 @@ data class ForwardRule(
     val senderPattern: String = "",
     /** 本文に含む語。空＝どんな本文でも。 */
     val keyword: String = "",
-    /** 転送の種類。今は SMS のみ（`sms`）。第 2 段階でメール等が増える。 */
+    /** 転送の種類。[KIND_SMS]・[KIND_MAIL]・[KIND_TELEGRAM]・[KIND_SLACK]・[KIND_WEBHOOK]。 */
     val kind: String = KIND_SMS,
-    /** 転送先（SMS なら電話番号）。 */
+    /**
+     * 転送先のうち**秘密でない**部分。
+     * `sms`＝電話番号／`mail`＝メールアドレス／`telegram`＝チャット ID／`slack`・`webhook`＝空（URL は設定側）。
+     * 秘密（パスワード・トークン・URL）は [com.dendentel.app.forward.Transports] に置き、ここには入れない。
+     */
     val destination: String = "",
     /** 文面。空なら既定の文面を使う。 */
     val template: String = "",
@@ -697,6 +701,34 @@ data class ForwardRule(
 ) {
     companion object {
         const val KIND_SMS = "sms"
+        const val KIND_MAIL = "mail"
+        const val KIND_TELEGRAM = "telegram"
+        const val KIND_SLACK = "slack"
+        const val KIND_WEBHOOK = "webhook"
+
+        /** 画面に出す呼び名。 */
+        fun kindLabel(kind: String): String = when (kind) {
+            KIND_SMS -> "SMS"
+            KIND_MAIL -> "メール"
+            KIND_TELEGRAM -> "Telegram"
+            KIND_SLACK -> "Slack"
+            KIND_WEBHOOK -> "Webhook"
+            else -> kind
+        }
+
+        /** その種類が [destination] を要るか。Slack と Webhook は設定側の URL を使うので要らない。 */
+        fun needsDestination(kind: String): Boolean = kind == KIND_SMS || kind == KIND_MAIL || kind == KIND_TELEGRAM
+
+        /** [destination] の欄に出す説明。 */
+        fun destinationLabel(kind: String): String = when (kind) {
+            KIND_SMS -> "転送先の電話番号"
+            KIND_MAIL -> "送り先のメールアドレス"
+            KIND_TELEGRAM -> "Telegram のチャット ID"
+            else -> "（この種類では使いません）"
+        }
+
+        /** インターネットに出る種類か。画面で注意を出すために使う。 */
+        fun goesOnline(kind: String): Boolean = kind != KIND_SMS
     }
 }
 
