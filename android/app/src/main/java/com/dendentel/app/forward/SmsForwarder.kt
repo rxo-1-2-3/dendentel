@@ -8,6 +8,7 @@ import com.dendentel.app.AppContainer
 import com.dendentel.app.audit.ErrorLogger
 import com.dendentel.app.contacts.ContactsStore
 import com.dendentel.app.data.ForwardLogEntry
+import com.dendentel.app.data.ForwardRule
 import com.dendentel.app.messaging.SmsGateway
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,27 +108,63 @@ class SmsForwarder(
             }
             is ForwardPolicy.Decision.Forward -> {
                 recent[ForwardPolicy.recentKey(named)] = named.receivedAt
-                val result = runCatching {
-                    container.sms.send(decision.to, decision.text, subscriptionId = null)
-                }
-                val ok = result.getOrNull()?.let { it is SmsGateway.SendResult.Sent } ?: false
+                val sent = dispatch(decision, named)
                 container.db.forwardLog().put(
                     ForwardLogEntry(
                         at = named.receivedAt, sender = named.sender, body = named.body,
-                        ruleName = decision.rule.name, destination = decision.to,
-                        forwarded = ok,
-                        note = if (ok) "転送しました。" else {
-                            "送信に失敗しました（" +
-                                (result.exceptionOrNull()?.javaClass?.simpleName ?: result.getOrNull()?.toString() ?: "不明") +
-                                "）。"
-                        },
+                        ruleName = decision.rule.name,
+                        destination = destinationFor(decision),
+                        forwarded = sent.ok,
+                        note = sent.note,
                     ),
                 )
-                if (!ok) recent.remove(ForwardPolicy.recentKey(named))
+                // 送れなかった分は「送った物」として覚えない（直したあともう一度来たら送れるように）
+                if (!sent.ok) recent.remove(ForwardPolicy.recentKey(named))
             }
         }
         // 記録が際限なく増えないよう、古い分を落とす
         runCatching { container.db.forwardLog().deleteBefore(System.currentTimeMillis() - KEEP_LOG_MS) }
+    }
+
+    /**
+     * 種類に応じて送る（D-075）。
+     * `[事実]` SMS 以外は**お客さんの SMS の中身が外のサーバーに出て行く**。
+     * 認証情報はすべて利用者自身の物で、アプリには何も埋め込んでいない。
+     */
+    private suspend fun dispatch(d: ForwardPolicy.Decision.Forward, incoming: ForwardPolicy.Incoming): NetSenders.Result =
+        when (d.rule.kind) {
+            ForwardRule.KIND_SMS -> {
+                val r = runCatching { container.sms.send(d.to, d.text, subscriptionId = null) }
+                val ok = r.getOrNull() is SmsGateway.SendResult.Sent
+                NetSenders.Result(
+                    ok,
+                    if (ok) "転送しました（SMS・${d.to}）。" else {
+                        "SMS を送れませんでした（" +
+                            (r.exceptionOrNull()?.javaClass?.simpleName ?: r.getOrNull()?.toString() ?: "不明") + "）。"
+                    },
+                )
+            }
+            ForwardRule.KIND_MAIL -> NetSenders.sendMail(
+                Transports.mail(context),
+                to = d.to,
+                subject = "SMS 転送：" + incoming.senderName.ifBlank { incoming.sender },
+                body = d.text,
+            )
+            ForwardRule.KIND_TELEGRAM -> NetSenders.sendTelegram(Transports.telegram(context), d.to, d.text)
+            ForwardRule.KIND_SLACK -> NetSenders.sendSlack(Transports.slack(context), d.text)
+            ForwardRule.KIND_WEBHOOK -> NetSenders.sendWebhook(
+                Transports.webhook(context), incoming.sender, incoming.body, d.text, incoming.receivedAt,
+            )
+            else -> NetSenders.Result(false, "知らない転送の種類です（${d.rule.kind}）。")
+        }
+
+    /** 記録に残すあて先。秘密は残さない。 */
+    private fun destinationFor(d: ForwardPolicy.Decision.Forward): String = when (d.rule.kind) {
+        ForwardRule.KIND_SLACK -> "Slack " + Transports.maskUrl(Transports.slack(context).url)
+        ForwardRule.KIND_WEBHOOK -> "Webhook " + Transports.maskUrl(Transports.webhook(context).url)
+        ForwardRule.KIND_TELEGRAM -> "Telegram " + d.to
+        ForwardRule.KIND_MAIL -> d.to
+        else -> d.to
     }
 
     /** 読み込み済みの連絡先から名前を引く。読み込み前・見つからなければ空（文面は番号のまま）。 */

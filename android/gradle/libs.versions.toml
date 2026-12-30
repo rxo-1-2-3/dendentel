@@ -12,6 +12,8 @@ ksp = "2.2.20-2.0.4"
 room = "2.7.2"
 # 日次の自動バックアップ（D-073）。再起動をまたいで予定が残るため AlarmManager ではなくこちら。
 work = "2.11.2"
+# メールの自動送信（D-075）。文字化けしない MIME 組み立てと SMTP 認証のため。
+javamail = "1.6.8"
 androidxTestRunner = "1.6.2"
 androidxTestRules = "1.6.1"
 androidxTestExtJunit = "1.2.1"
@@ -30,6 +32,8 @@ androidx-room-runtime = { group = "androidx.room", name = "room-runtime", versio
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
+javamail-android = { group = "com.sun.mail", name = "android-mail", version.ref = "javamail" }
+javamail-activation = { group = "com.sun.mail", name = "android-activation", version.ref = "javamail" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 androidx-test-rules = { group = "androidx.test", name = "rules", version.ref = "androidxTestRules" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }

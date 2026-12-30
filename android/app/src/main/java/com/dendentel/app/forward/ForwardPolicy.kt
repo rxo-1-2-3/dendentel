@@ -89,9 +89,13 @@ object ForwardPolicy {
             ?: return Decision.Skip("当てはまるルールがありません。")
 
         val to = rule.destination.trim()
-        if (to.isEmpty()) return Decision.Skip("「${rule.name}」の転送先が空です。")
+        // Slack と Webhook は送り先の URL を設定側に持つので、ルール側のあて先は空でよい（D-075）
+        if (to.isEmpty() && ForwardRule.needsDestination(rule.kind)) {
+            return Decision.Skip("「${rule.name}」の転送先が空です。")
+        }
 
-        if (senderKey.isNotEmpty() && digits(to) == senderKey) {
+        // 往復するのは SMS だけ（メールや Slack から SMS は返ってこない）
+        if (rule.kind == ForwardRule.KIND_SMS && senderKey.isNotEmpty() && digits(to) == senderKey) {
             return Decision.Skip("送信元と転送先が同じため転送しません（転送が往復するのを防ぎます）。")
         }
 
