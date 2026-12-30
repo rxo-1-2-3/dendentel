@@ -583,3 +583,44 @@ interface InstallDao {
     @Query("SELECT * FROM install_records ORDER BY isSelf DESC, lastSeenAt DESC")
     suspend fun all(): List<InstallRecord>
 }
+
+/** SMS の転送ルール（D-074）。 */
+@Dao
+interface ForwardRuleDao {
+    @Query("SELECT * FROM forward_rules ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<ForwardRule>>
+
+    @Query("SELECT * FROM forward_rules ORDER BY sortOrder, id")
+    suspend fun all(): List<ForwardRule>
+
+    @Query("SELECT COUNT(*) FROM forward_rules WHERE enabled = 1")
+    suspend fun enabledCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(rule: ForwardRule): Long
+
+    @Update
+    suspend fun update(rule: ForwardRule)
+
+    @Query("DELETE FROM forward_rules WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+/** 転送の記録（D-074）。 */
+@Dao
+interface ForwardLogDao {
+    @Insert
+    suspend fun put(entry: ForwardLogEntry)
+
+    @Query("SELECT * FROM forward_log ORDER BY at DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 200): Flow<List<ForwardLogEntry>>
+
+    @Query("SELECT * FROM forward_log WHERE at >= :since ORDER BY at DESC")
+    suspend fun since(since: Long): List<ForwardLogEntry>
+
+    @Query("SELECT COUNT(*) FROM forward_log WHERE forwarded = 1 AND at >= :since")
+    suspend fun forwardedSince(since: Long): Int
+
+    @Query("DELETE FROM forward_log WHERE at < :before")
+    suspend fun deleteBefore(before: Long)
+}

@@ -107,6 +107,7 @@ data class Features(
     val scheduledSms: Boolean = true,    // SCHEDULE_EXACT_ALARM：SMS の送信予約を時刻どおりに送る（D-027）
     val callbackReminders: Boolean = true, // SCHEDULE_EXACT_ALARM＋通知：再コール予約の時刻を知らせる（D-061）
     val voiceRecorder: Boolean = true,   // RECORD_AUDIO：録音とノイズ抑制（D-062）。通話の相手の声は録れない
+    val smsForward: Boolean = false,    // RECEIVE_SMS：届いた SMS の転送（D-074）。既定は切
 )
 
 class SettingsRepository(context: Context) {
@@ -141,6 +142,7 @@ class SettingsRepository(context: Context) {
                 scheduledSms = prefs.getBoolean("f_scheduledSms", d.features.scheduledSms),
                 callbackReminders = prefs.getBoolean("f_callbackReminders", d.features.callbackReminders),
                 voiceRecorder = prefs.getBoolean("f_voiceRecorder", d.features.voiceRecorder),
+                smsForward = prefs.getBoolean("f_smsForward", d.features.smsForward),
             ),
             themeMode = ThemeMode.parse(prefs.getString("themeMode", null)),
             lastAutoSource = prefs.getLong("lastAutoSource", d.lastAutoSource),
@@ -190,6 +192,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("f_scheduledSms", s.features.scheduledSms)
             .putBoolean("f_callbackReminders", s.features.callbackReminders)
             .putBoolean("f_voiceRecorder", s.features.voiceRecorder)
+            .putBoolean("f_smsForward", s.features.smsForward)
             .putString("sheetUrl", s.sheetUrl)
             .putString("sheetKey", s.sheetKey)
             .putString("sheetTabs", s.sheetTabs)

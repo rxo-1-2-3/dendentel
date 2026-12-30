@@ -101,6 +101,9 @@ fun ManageScreen(container: AppContainer) {
                 else -> {
                     BackupSection(container)
                     Spacer(Modifier.height(24.dp))
+                    // 届いた SMS の転送（D-074）
+                    ForwardSection(container)
+                    Spacer(Modifier.height(24.dp))
                     // 毎日の自動バックアップ（D-073）
                     AutoBackupSection(container)
                     Spacer(Modifier.height(24.dp))
