@@ -101,6 +101,9 @@ fun ManageScreen(container: AppContainer) {
                 else -> {
                     BackupSection(container)
                     Spacer(Modifier.height(24.dp))
+                    // 毎日の自動バックアップ（D-073）
+                    AutoBackupSection(container)
+                    Spacer(Modifier.height(24.dp))
                     // 名寄せ用の書き出し（D-064）。データの出し入れなので同じタブに置く
                     MergeExportSection(container)
                     Spacer(Modifier.height(24.dp))
