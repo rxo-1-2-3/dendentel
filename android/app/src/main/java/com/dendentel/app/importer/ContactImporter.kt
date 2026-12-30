@@ -53,6 +53,9 @@ class ContactImporter(
     private val resolver: ContentResolver get() = context.contentResolver
     private val customerIds = com.dendentel.app.customers.CustomerIdStore(db)
 
+    /** このインストールの印（D-072）。取り込みごとに「どのインストールが入れたか」を残すため。 */
+    private val install by lazy { com.dendentel.app.install.InstallIdentity(context) }
+
     fun hasPermission() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
@@ -509,20 +512,20 @@ class ContactImporter(
      * - 取り消し用の記録（import_records）はまとまりごとに保存する。途中でアプリが止まっても、登録済みの分は取り消せる。
      * - 最後に、登録した全件が端末内にあるかを確かめ、端末内以外に入ったものがあれば件数を返す（画面で削除を案内する）。
      */
-    suspend fun import(rows: List<ImportPlanner.Row>, consentAllowed: Boolean = false, groupName: String? = null, toApp: Boolean = true, layoutId: String = "", onProgress: (Int) -> Unit = {}): Result =
-        importCore(rows, rows.map { it.contact.phones }, { block -> rows.chunked(APP_CHUNK).forEach { c -> block(c.map { it.contact }) } }, consentAllowed, groupName, toApp, layoutId, onProgress)
+    suspend fun import(rows: List<ImportPlanner.Row>, consentAllowed: Boolean = false, groupName: String? = null, toApp: Boolean = true, layoutId: String = "", sourceName: String = "", onProgress: (Int) -> Unit = {}): Result =
+        importCore(rows, rows.map { it.contact.phones }, { block -> rows.chunked(APP_CHUNK).forEach { c -> block(c.map { it.contact }) } }, consentAllowed, groupName, toApp, layoutId, sourceName, onProgress)
 
     /**
      * 取り込み計画の「新規登録」の行を、アプリの中に登録する（10 万件対応・D-038）。
      * 全項目は圧縮した一時ファイルから 500 件ずつ読み出して保存する（メモリには 500 件分だけ）。終わったら一時ファイルを消す。
      */
-    suspend fun import(plan: ImportPlanner.Plan, consentAllowed: Boolean = false, groupName: String? = null, layoutId: String = "", onProgress: (Int) -> Unit = {}): Result {
+    suspend fun import(plan: ImportPlanner.Plan, consentAllowed: Boolean = false, groupName: String? = null, layoutId: String = "", sourceName: String = "", onProgress: (Int) -> Unit = {}): Result {
         val news = plan.toImport
         return try {
             importCore(
                 news, news.map { it.contact.phones },
                 { block -> plan.forEachFull(APP_CHUNK, { it.status == ImportPlanner.Status.NEW }) { c -> block(c.map { it.contact }) } },
-                consentAllowed, groupName, true, layoutId, onProgress,
+                consentAllowed, groupName, true, layoutId, sourceName, onProgress,
             )
         } finally {
             plan.stage?.delete()
@@ -537,6 +540,7 @@ class ContactImporter(
         groupName: String?,
         toApp: Boolean,
         layoutId: String,
+        sourceName: String,
         onProgress: (Int) -> Unit,
     ): Result = withContext(Dispatchers.IO) {
         val total = rows.size
@@ -725,7 +729,44 @@ class ContactImporter(
                 (if (notLocal > 0) "・端末内以外 $notLocal 件" else "") +
                 (lastError?.let { "・エラー種別 ${it.javaClass.simpleName}" } ?: ""),
         )
+        // 取り込み 1 回分の記録（D-072）。どのインストールが・いつ・どのファイルから入れたか。
+        // 1 件も入らなかったときは記録を作らない（空の行が溜まらないように）。
+        if (created > 0) {
+            runCatching { noteBatch(batchId, sourceName, created) }
+                .onFailure { ErrorLogger.report("取り込みの記録", it) }
+        }
         Result(batchId, created, failed, error, notLocal, groups, newCustomerIds)
+    }
+
+    /**
+     * 取り込み 1 回分と、このインストールの存在を記録する（D-072）。
+     * 失敗しても取り込みそのものは成功として扱う（記録は後から付けられるため）。
+     */
+    private suspend fun noteBatch(batchId: String, sourceName: String, rowCount: Int) {
+        val now = System.currentTimeMillis()
+        val id = install.id
+        val label = install.label
+        db.importBatches().put(
+            com.dendentel.app.data.ImportBatch(
+                batchId = batchId,
+                installId = id,
+                installLabel = label,
+                createdAt = now,
+                sourceName = sourceName,
+                rowCount = rowCount,
+                appVersion = install.appVersion,
+            ),
+        )
+        val seen = db.installs().byId(id)
+        db.installs().put(
+            com.dendentel.app.data.InstallRecord(
+                installId = id,
+                label = label,
+                firstSeenAt = seen?.firstSeenAt ?: install.firstSeenAt.takeIf { it > 0 } ?: now,
+                lastSeenAt = now,
+                isSelf = true,
+            ),
+        )
     }
 
     /** 複数の連絡先を 1 回の applyBatch で端末内に登録し、それぞれの raw contact ID を返す。 */

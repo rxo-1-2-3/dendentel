@@ -106,6 +106,9 @@ fun ManageScreen(container: AppContainer) {
                     Spacer(Modifier.height(24.dp))
                     // Google 連絡先とのやりとり（D-069）
                     GoogleContactsSection(container)
+                    Spacer(Modifier.height(24.dp))
+                    // インストールごとの印と取り込みの記録（D-072）
+                    InstallSection(container)
                 }
             }
             Spacer(Modifier.height(24.dp))

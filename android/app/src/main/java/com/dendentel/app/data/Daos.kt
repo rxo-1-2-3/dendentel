@@ -544,3 +544,42 @@ interface ReportDao {
     @Query("DELETE FROM report_tags WHERE section = :section AND label = :label")
     suspend fun deleteTagByLabel(section: String, label: String)
 }
+
+/** 取り込み 1 回分の記録（D-072）。 */
+@Dao
+interface ImportBatchDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(batch: ImportBatch)
+
+    @Query("SELECT * FROM import_batches WHERE batchId = :batchId")
+    suspend fun byId(batchId: String): ImportBatch?
+
+    @Query("SELECT * FROM import_batches ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<ImportBatch>>
+
+    @Query("SELECT * FROM import_batches ORDER BY createdAt DESC")
+    suspend fun all(): List<ImportBatch>
+
+    @Query("DELETE FROM import_batches WHERE batchId = :batchId")
+    suspend fun delete(batchId: String)
+
+    /** 実際に残っている連絡先の件数で数え直す（取り消しなどで減ったとき用）。 */
+    @Query("UPDATE import_batches SET rowCount = (SELECT COUNT(*) FROM app_contacts WHERE app_contacts.batchId = import_batches.batchId) WHERE batchId = :batchId")
+    suspend fun recount(batchId: String)
+}
+
+/** 見たことのあるインストールの一覧（D-072）。 */
+@Dao
+interface InstallDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(record: InstallRecord)
+
+    @Query("SELECT * FROM install_records WHERE installId = :id")
+    suspend fun byId(id: String): InstallRecord?
+
+    @Query("SELECT * FROM install_records ORDER BY isSelf DESC, lastSeenAt DESC")
+    fun observeAll(): Flow<List<InstallRecord>>
+
+    @Query("SELECT * FROM install_records ORDER BY isSelf DESC, lastSeenAt DESC")
+    suspend fun all(): List<InstallRecord>
+}

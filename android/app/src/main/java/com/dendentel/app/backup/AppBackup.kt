@@ -28,7 +28,8 @@ import javax.crypto.SecretKey
  *
  * - 入るもの：アプリの DB の全部の表（一括登録した連絡先・通話とメッセージの記録・アポイント・タグとメモ・連絡許可・グループ・
  *   テンプレート・お客さんの詳細・SMS の送信予約・顧客ID・取り込みの列構成・操作ログ）と設定。
- * - 入らないもの：端末の電話帳そのもの・端末の通話履歴・SMS。パスワードなしで保存したときはスプレッドシートの合言葉（[EXCLUDED_SETTINGS]）も入れない。
+ * - 入らないもの：端末の電話帳そのもの・端末の通話履歴・SMS・**インストールの印**（[com.dendentel.app.install.InstallIdentity]。
+ *   専用の設定ファイルに置いてあり、ここでは読み書きしない。印が端末をまたいで同じになると出どころが分からなくなるため）。パスワードなしで保存したときはスプレッドシートの合言葉（[EXCLUDED_SETTINGS]）も入れない。
  * - パスワードは付けない（2026-12-10 ユーザー選択 D-059）。開けば中身を読めるので、画面で置き場所の注意を出す。
  *   ファイルの形はパスワード付き（[BackupFormat.MODE_PASSWORD]）にも対応していて、戻すほうはどちらも読める。
  * - 保存先は利用者がファイルの選択画面で選ぶ。アプリが自分でクラウドなどへ送ることはない（INTERNET は使わない）。
@@ -39,6 +40,7 @@ import javax.crypto.SecretKey
  *   ① 予約中の SMS は送らない（「止まりました」にする）。戻した直後に勝手に送らないため。
  *   ② 端末の電話帳の人に付けたタグ・メモ・連絡許可・グループは [DeviceLinks] で同じ人か確かめ、確かめられないものは戻さない。
  *   ③ 一括登録の取り消し記録のうち、端末の電話帳を指すものは、このアプリの印がある連絡先だけ残す（別の人の連絡先を取り消しで消さないため）。
+ *   ④ 戻したインストールの一覧（`install_records`）は、どれも「この端末自身」ではない印にする（D-072）。
  */
 class AppBackup(
     private val context: Context,
@@ -250,6 +252,17 @@ class AppBackup(
                             put("doneAt", now())
                         },
                         "status = ?", arrayOf(ScheduledStatus.PENDING),
+                    )
+                }
+                // ④ 戻したインストールの一覧は、どれも「この端末自身」ではない印に直す（D-072）。
+                //    バックアップを作った端末では自分の印が isSelf=1 で入っているので、
+                //    そのまま戻すと「2 つのインストールがどちらも自分」になってしまう。
+                //    自分の分は次に取り込んだときに isSelf=1 で入れ直される。
+                if ("install_records" in existingSet) {
+                    sdb.update(
+                        "install_records", 0,
+                        android.content.ContentValues().apply { put("isSelf", 0) },
+                        null, null,
                     )
                 }
                 m

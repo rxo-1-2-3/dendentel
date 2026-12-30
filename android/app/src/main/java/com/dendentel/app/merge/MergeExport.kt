@@ -37,6 +37,8 @@ object MergeExport {
         "親キー", "枝キー", "顧客ID", "氏名", "フリガナ", "会社", "部署",
         "電話番号", "番号の位置", "メール", "住所", "メモ",
         "取込リスト", "取込日時", "同番号の最古からの日数", "行ID",
+        // ここから D-072。どの端末のどのインストールが入れた行かを肥し側で見分けるため。
+        "インストールID", "インストール表示名", "インストール記号",
     )
 
     data class Row(
@@ -56,11 +58,23 @@ object MergeExport {
         val createdAt: Long,
         val daysFromOldest: Long,
         val rowId: Long,
+        /**
+         * この行を入れたインストールの印（D-072）。**照合はこの値の全体で行う**。
+         * 空＝この機能より前に取り込んだ分で、どのインストールか分からない。
+         */
+        val installId: String = "",
+        /** 取り込んだ時点の端末の名前（「営業1号機」など）。空でもよい。 */
+        val installLabel: String = "",
     ) {
+        /** 人が見分けるための短い記号。キーではない（[installId] を使うこと）。 */
+        val installShortCode: String
+            get() = if (installId.isBlank()) "" else com.dendentel.app.install.InstallIdentity.shortCodeOf(installId)
+
         fun cells(stamp: (Long) -> String): List<String> = listOf(
             parentKey, branchKey, customerNo, name, furigana, company, department,
             number, numberIndex.toString(), emails, address, memo,
             batchId, stamp(createdAt), daysFromOldest.toString(), rowId.toString(),
+            installId, installLabel, installShortCode,
         )
     }
 
@@ -98,8 +112,14 @@ object MergeExport {
      *
      * @param contacts `app_contacts` の全件
      * @param customerIds `customer_ids`（番号の正規形 → 顧客番号）
+     * @param batches `import_batches`（取込リスト → どのインストールが入れたか・D-072）。
+     *   渡さないとインストールの列は空になる。
      */
-    fun rows(contacts: List<AppContact>, customerIds: Map<String, Int>): List<Row> {
+    fun rows(
+        contacts: List<AppContact>,
+        customerIds: Map<String, Int>,
+        batches: Map<String, com.dendentel.app.data.ImportBatch> = emptyMap(),
+    ): List<Row> {
         // まず「番号ごとの最古の取込日時」を出す（日数の列に使う）
         val oldest = HashMap<String, Long>()
         contacts.forEach { c ->
@@ -118,13 +138,13 @@ object MergeExport {
             val mails = unpack(c.emails).joinToString(";")
             if (numbers.isEmpty()) {
                 // 番号が無い行も落とさない（データを失わせない）。親キーは空のまま出し、外側で弾く
-                out += row(c, "", "", 0, mails, 0L, customerIds)
+                out += row(c, "", "", 0, mails, 0L, customerIds, batches[c.batchId])
                 return@forEach
             }
             numbers.forEachIndexed { i, raw ->
                 val key = ImportPlanner.numberKey(raw)
                 val days = oldest[key]?.let { (c.createdAt - it) / DAY_MS } ?: 0L
-                out += row(c, key, raw, i + 1, mails, days, customerIds)
+                out += row(c, key, raw, i + 1, mails, days, customerIds, batches[c.batchId])
             }
         }
         return out
@@ -138,6 +158,7 @@ object MergeExport {
         mails: String,
         days: Long,
         customerIds: Map<String, Int>,
+        batch: com.dendentel.app.data.ImportBatch? = null,
     ) = Row(
         parentKey = key,
         branchKey = if (key.isEmpty()) "" else branchKey(key, c.name),
@@ -155,6 +176,8 @@ object MergeExport {
         createdAt = c.createdAt,
         daysFromOldest = days,
         rowId = c.id,
+        installId = batch?.installId.orEmpty(),
+        installLabel = batch?.installLabel.orEmpty(),
     )
 
     /**

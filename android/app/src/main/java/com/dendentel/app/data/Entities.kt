@@ -625,3 +625,45 @@ data class ReportTag(
     val label: String,
     val position: Int = 0,
 )
+
+/**
+ * 取り込み 1 回分の記録（2026-12-29 ユーザー要望 D-072）。
+ *
+ * 「いつ・どのインストールが・どのファイルから・何件」入れたのかを 1 行で残す。
+ * [AppContact.batchId] と [ImportRecord.batchId] から、この行に辿れる。
+ *
+ * `[事実]` [installId] が空の行は「この機能より前に取り込んだ分」。
+ * 当時は記録していないので**どのインストールか分からない**。推測で埋めない。
+ */
+@Entity(tableName = "import_batches", indices = [Index(value = ["installId"]), Index(value = ["createdAt"])])
+data class ImportBatch(
+    /** 取り込みごとの ID（[AppContact.batchId] と同じ値）。 */
+    @PrimaryKey val batchId: String,
+    /** 取り込んだインストールの印（[com.dendentel.app.install.InstallIdentity.id]）。空＝不明。 */
+    val installId: String,
+    /** 取り込んだ時点の端末の名前。後で名前を変えても当時の呼び名が残るよう、ここにも写しておく。 */
+    val installLabel: String = "",
+    val createdAt: Long,
+    /** 取り込んだファイルの名前（分かるときだけ）。 */
+    val sourceName: String = "",
+    /** 入れた件数。 */
+    val rowCount: Int = 0,
+    /** 取り込んだ時点のアプリの版（例：0.9.36）。 */
+    val appVersion: String = "",
+)
+
+/**
+ * 見たことのあるインストールの一覧（D-072）。
+ * 自分の分と、バックアップを戻して入ってきた他のインストールの分が並ぶ。
+ */
+@Entity(tableName = "install_records")
+data class InstallRecord(
+    @PrimaryKey val installId: String,
+    val label: String = "",
+    /** このデータベースで最初に見た時刻。 */
+    val firstSeenAt: Long,
+    /** このデータベースで最後に見た時刻。 */
+    val lastSeenAt: Long,
+    /** この端末自身のインストールか。復元で入ってきた他のインストールは false。 */
+    val isSelf: Boolean = false,
+)
