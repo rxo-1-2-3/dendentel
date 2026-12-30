@@ -107,7 +107,7 @@ data class Features(
     val scheduledSms: Boolean = true,    // SCHEDULE_EXACT_ALARM：SMS の送信予約を時刻どおりに送る（D-027）
     val callbackReminders: Boolean = true, // SCHEDULE_EXACT_ALARM＋通知：再コール予約の時刻を知らせる（D-061）
     val voiceRecorder: Boolean = true,   // RECORD_AUDIO：録音とノイズ抑制（D-062）。通話の相手の声は録れない
-    val smsForward: Boolean = false,    // RECEIVE_SMS：届いた SMS の転送（D-074）。既定は切
+    val smsForward: Boolean = false,    // RECEIVE_SMS：転送のしくみ全体（D-074 の SMS・D-076 の通知）。既定は切
 )
 
 class SettingsRepository(context: Context) {

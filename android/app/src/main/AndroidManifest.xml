@@ -95,6 +95,23 @@
             流し込まれて勝手に転送してしまわないようにするため）。
             既定では転送の大元のスイッチが切なので、受け取っても何もしない。
         -->
+        <!--
+            他アプリの通知を読んで転送する（D-076）。
+            BIND_NOTIFICATION_LISTENER_SERVICE は OS だけが持てる権限で、これを付けることで
+            「この service を呼べるのは OS だけ」になる。利用者が設定画面で許すまで何も読めない。
+            許したあとも、転送の大元のスイッチ・通知の転送のスイッチ・見張るアプリの選択の
+            3 つがそろって初めて 1 件目が流れる。通知を消すことと、通知内のボタンを押すことはしない。
+        -->
+        <service
+            android:name=".forward.NotificationForwardService"
+            android:exported="false"
+            android:label="すごい電話帳（通知の転送）"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".forward.SmsForwardReceiver"
             android:exported="true"

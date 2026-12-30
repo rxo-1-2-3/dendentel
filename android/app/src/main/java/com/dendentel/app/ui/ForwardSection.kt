@@ -138,7 +138,7 @@ fun ForwardSection(container: AppContainer) {
                     Text("  " + r.name.ifBlank { "（名前なし）" }, style = MaterialTheme.typography.bodyLarge)
                 }
                 Text(
-                    "対象：" + describe(r),
+                    ForwardRule.sourceLabel(r.source) + "：" + describe(r),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
@@ -171,6 +171,10 @@ fun ForwardSection(container: AppContainer) {
             },
         )
     }
+
+    // ---- 他アプリの通知（D-076） ----
+    Spacer(Modifier.height(20.dp))
+    NotificationForwardSection()
 
     // ---- インターネット経由の転送先（D-075） ----
     Spacer(Modifier.height(20.dp))
@@ -215,6 +219,7 @@ private fun RuleEditor(rule: ForwardRule, onCancel: () -> Unit, onSave: (Forward
     var keyword by remember(rule.id) { mutableStateOf(rule.keyword) }
     var dest by remember(rule.id) { mutableStateOf(rule.destination) }
     var kind by remember(rule.id) { mutableStateOf(rule.kind) }
+    var source by remember(rule.id) { mutableStateOf(rule.source) }
     var template by remember(rule.id) { mutableStateOf(rule.template) }
 
     Card(Modifier.fillMaxWidth()) {
@@ -248,6 +253,27 @@ private fun RuleEditor(rule: ForwardRule, onCancel: () -> Unit, onSave: (Forward
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(8.dp))
+            Text("何を転送するか", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(ForwardRule.SOURCE_SMS, ForwardRule.SOURCE_NOTIFICATION).forEach { s ->
+                    FilterChip(
+                        selected = source == s,
+                        onClick = { source = s },
+                        label = { Text(ForwardRule.sourceLabel(s)) },
+                        modifier = Modifier.testTag("forward_edit_source_$s"),
+                    )
+                }
+            }
+            if (source == ForwardRule.SOURCE_NOTIFICATION) {
+                Text(
+                    "「送信元」にはアプリの名前が入ります。見張るアプリは下の「他アプリの通知の転送」で選んでください。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             Spacer(Modifier.height(8.dp))
             Text("転送の種類", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(4.dp))
@@ -307,6 +333,7 @@ private fun RuleEditor(rule: ForwardRule, onCancel: () -> Unit, onSave: (Forward
                                 name = name.trim().ifBlank { "ルール" },
                                 senderPattern = sender.trim(), keyword = keyword.trim(),
                                 kind = kind,
+                                source = source,
                                 destination = if (ForwardRule.needsDestination(kind)) dest.trim() else "",
                                 template = template,
                                 createdAt = if (rule.createdAt > 0) rule.createdAt else System.currentTimeMillis(),
