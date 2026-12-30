@@ -43,6 +43,12 @@ object ForwardPolicy {
         val receivedAt: Long,
         /** 電話帳で引けた名前（引けなければ空）。 */
         val senderName: String = "",
+        /**
+         * この 1 通がどこから来たか（D-076）。
+         * [ForwardRule.SOURCE_SMS] か [ForwardRule.SOURCE_NOTIFICATION]。
+         * ルールは同じ出どころの物だけに当たる。
+         */
+        val source: String = ForwardRule.SOURCE_SMS,
     )
 
     /** [decide] の答え。 */
@@ -74,7 +80,7 @@ object ForwardPolicy {
         if (incoming.body.isBlank()) return Decision.Skip("本文が空のため転送しません。")
 
         val senderKey = digits(incoming.sender)
-        if (senderKey.isNotEmpty() && myNumbers.any { digits(it) == senderKey }) {
+        if (incoming.source == ForwardRule.SOURCE_SMS && senderKey.isNotEmpty() && myNumbers.any { digits(it) == senderKey }) {
             return Decision.Skip("自分の番号から届いたため転送しません（転送が往復するのを防ぎます）。")
         }
 
@@ -85,7 +91,7 @@ object ForwardPolicy {
             }
         }
 
-        val rule = rules.firstOrNull { it.enabled && matches(it, incoming) }
+        val rule = rules.firstOrNull { it.enabled && it.source == incoming.source && matches(it, incoming) }
             ?: return Decision.Skip("当てはまるルールがありません。")
 
         val to = rule.destination.trim()

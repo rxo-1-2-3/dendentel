@@ -695,11 +695,25 @@ data class ForwardRule(
     val destination: String = "",
     /** 文面。空なら既定の文面を使う。 */
     val template: String = "",
+    /** 何を転送するか。[SOURCE_SMS]＝届いた SMS／[SOURCE_NOTIFICATION]＝他アプリの通知（D-076）。 */
+    val source: String = SOURCE_SMS,
     /** 上から順に見て最初に当たったものを使う。 */
     val sortOrder: Int = 0,
     val createdAt: Long = 0,
 ) {
     companion object {
+        /** 届いた SMS を転送する。 */
+        const val SOURCE_SMS = "sms"
+
+        /** 他アプリの通知を転送する（D-076）。 */
+        const val SOURCE_NOTIFICATION = "notification"
+
+        fun sourceLabel(source: String): String = when (source) {
+            SOURCE_SMS -> "届いた SMS"
+            SOURCE_NOTIFICATION -> "他アプリの通知"
+            else -> source
+        }
+
         const val KIND_SMS = "sms"
         const val KIND_MAIL = "mail"
         const val KIND_TELEGRAM = "telegram"

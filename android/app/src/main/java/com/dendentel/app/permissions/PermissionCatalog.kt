@@ -89,7 +89,7 @@ object PermissionCatalog {
         Entry(P + "READ_SMS", "SMS の読み取り", Kind.NOT_USED, note = "将来（SMS 受信履歴）：制限付き。受信管理は標準 SMS アプリ置換（未確定 Q-043）と合わせて検討"),
         Entry(
             P + "RECEIVE_SMS", "SMS 受信の検知", Kind.OPTIONAL, runtime = true, featureKey = "smsForward",
-            note = "届いた SMS の転送（D-074）。この機能と、転送画面の大元のスイッチの両方が入のときだけ転送します。",
+            note = "転送のしくみ全体の入切（D-074・D-076）。届いた SMS の転送にはこの権限が要ります。他アプリの通知の転送にもこのスイッチが要りますが、通知側はこの権限ではなく「通知アクセス」の許可を使います。いずれも転送画面の大元のスイッチと両方が入のときだけ動きます。",
         ),
         Entry(P + "RECEIVE_MMS", "MMS 受信", Kind.NOT_USED, note = "将来：MMS の受信は標準 SMS アプリ用（MMS の送信は、画像と本文を入れてメッセージアプリを開く方式で権限なし・D-027）"),
         Entry(P + "RECEIVE_WAP_PUSH", "WAP Push 受信", Kind.NOT_USED, note = "将来：標準 SMS アプリ用"),
