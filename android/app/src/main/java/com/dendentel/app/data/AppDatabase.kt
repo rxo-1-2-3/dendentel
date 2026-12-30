@@ -30,8 +30,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ErrorEvent::class,
         ImportBatch::class,
         InstallRecord::class,
+        ForwardRule::class,
+        ForwardLogEntry::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -60,6 +62,12 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** 見たことのあるインストールの一覧（D-072）。 */
     abstract fun installs(): InstallDao
+
+    /** SMS の転送ルール（D-074）。 */
+    abstract fun forwardRules(): ForwardRuleDao
+
+    /** 転送の記録（D-074）。 */
+    abstract fun forwardLog(): ForwardLogDao
 
     companion object {
         /** データベースの file の名前。 */
@@ -186,6 +194,27 @@ abstract class AppDatabase : RoomDatabase() {
          * 分からないため。推測して自分の印を入れると、後で端末をまたいで集めたときに
          * 嘘の出どころになる。画面では「不明（この機能より前）」と出す。
          */
+        /** v17 → v18：SMS の転送ルールと記録を追加（D-074）。 */
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `forward_rules` (" +
+                        "`id` INTEGER NOT NULL, `name` TEXT NOT NULL, `enabled` INTEGER NOT NULL, " +
+                        "`senderPattern` TEXT NOT NULL, `keyword` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`destination` TEXT NOT NULL, `template` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_forward_rules_sortOrder` ON `forward_rules` (`sortOrder`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `forward_log` (" +
+                        "`id` INTEGER NOT NULL, `at` INTEGER NOT NULL, `sender` TEXT NOT NULL, `body` TEXT NOT NULL, " +
+                        "`ruleName` TEXT NOT NULL, `destination` TEXT NOT NULL, `forwarded` INTEGER NOT NULL, " +
+                        "`note` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_forward_log_at` ON `forward_log` (`at`)")
+            }
+        }
+
         val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -301,7 +330,7 @@ abstract class AppDatabase : RoomDatabase() {
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, name)
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18).build()
         }
     }
 }

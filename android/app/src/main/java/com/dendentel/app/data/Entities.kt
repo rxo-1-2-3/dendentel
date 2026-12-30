@@ -667,3 +667,55 @@ data class InstallRecord(
     /** この端末自身のインストールか。復元で入ってきた他のインストールは false。 */
     val isSelf: Boolean = false,
 )
+
+/**
+ * SMS の転送ルール（2026-12-31 ユーザー要望 D-074）。
+ *
+ * [senderPattern] も [keyword] も空なら「届いた SMS を全部」。
+ * 判断は [com.dendentel.app.forward.ForwardPolicy] が行う。
+ */
+@Entity(tableName = "forward_rules", indices = [Index(value = ["sortOrder"])])
+data class ForwardRule(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** 画面に出す名前。 */
+    val name: String = "",
+    /** 既定は無効。入にするまで転送しない。 */
+    val enabled: Boolean = false,
+    /** 送信元の指定。空＝どの送信元でも。数字だけなら番号として末尾で比べる。 */
+    val senderPattern: String = "",
+    /** 本文に含む語。空＝どんな本文でも。 */
+    val keyword: String = "",
+    /** 転送の種類。今は SMS のみ（`sms`）。第 2 段階でメール等が増える。 */
+    val kind: String = KIND_SMS,
+    /** 転送先（SMS なら電話番号）。 */
+    val destination: String = "",
+    /** 文面。空なら既定の文面を使う。 */
+    val template: String = "",
+    /** 上から順に見て最初に当たったものを使う。 */
+    val sortOrder: Int = 0,
+    val createdAt: Long = 0,
+) {
+    companion object {
+        const val KIND_SMS = "sms"
+    }
+}
+
+/**
+ * 転送した・しなかったの記録（D-074）。
+ * 相手にお金と通知が飛ぶ動作なので、何をしたかを必ず残す。
+ */
+@Entity(tableName = "forward_log", indices = [Index(value = ["at"])])
+data class ForwardLogEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val sender: String,
+    /** 届いた本文。転送しなかった分も含め、何が来たか分かるように残す。 */
+    val body: String,
+    /** 使ったルールの名前（当たらなかったときは空）。 */
+    val ruleName: String = "",
+    val destination: String = "",
+    /** 転送したか。 */
+    val forwarded: Boolean,
+    /** しなかった理由、または送信の結果。 */
+    val note: String = "",
+)

@@ -87,7 +87,10 @@ object PermissionCatalog {
         Entry(P + "BIND_TELECOM_CONNECTION_SERVICE", "通話サービスの接続", Kind.NOT_USED, note = "サービス保護（VoIP 用）：VoIP は技術検証待ち"),
         Entry(P + "ADD_VOICEMAIL", "留守番電話の追加", Kind.NOT_USED, note = "不要：留守番電話機能は仕様外"),
         Entry(P + "READ_SMS", "SMS の読み取り", Kind.NOT_USED, note = "将来（SMS 受信履歴）：制限付き。受信管理は標準 SMS アプリ置換（未確定 Q-043）と合わせて検討"),
-        Entry(P + "RECEIVE_SMS", "SMS 受信の検知", Kind.NOT_USED, note = "将来（SMS 受信履歴）：同上"),
+        Entry(
+            P + "RECEIVE_SMS", "SMS 受信の検知", Kind.OPTIONAL, runtime = true, featureKey = "smsForward",
+            note = "届いた SMS の転送（D-074）。この機能と、転送画面の大元のスイッチの両方が入のときだけ転送します。",
+        ),
         Entry(P + "RECEIVE_MMS", "MMS 受信", Kind.NOT_USED, note = "将来：MMS の受信は標準 SMS アプリ用（MMS の送信は、画像と本文を入れてメッセージアプリを開く方式で権限なし・D-027）"),
         Entry(P + "RECEIVE_WAP_PUSH", "WAP Push 受信", Kind.NOT_USED, note = "将来：標準 SMS アプリ用"),
         Entry(P + "BROADCAST_SMS", "SMS 配信の保護", Kind.NOT_USED, note = "サービス保護（標準 SMS アプリ用）：システムが付ける保護。アプリが許可を求めるものではない"),
@@ -175,6 +178,7 @@ object PermissionCatalog {
         "sheetSync" -> features.sheetSync
         "scheduledSms" -> features.scheduledSms
         "voiceRecorder" -> features.voiceRecorder
+        "smsForward" -> features.smsForward
         else -> error("unknown feature $key")
     }
 
@@ -191,6 +195,7 @@ object PermissionCatalog {
         "sheetSync" -> features.copy(sheetSync = on)
         "scheduledSms" -> features.copy(scheduledSms = on)
         "voiceRecorder" -> features.copy(voiceRecorder = on)
+        "smsForward" -> features.copy(smsForward = on)
         else -> error("unknown feature $key")
     }
 
