@@ -149,6 +149,9 @@ class CommunicationApp : Application() {
         // 落ちたときは小さなファイルに書き置きしてから、元の処理に渡す（D-067）。
         // データベースへの書き込みを待つと、落ちる途中で固まることがあるため。
         container.errors.installCrashHandler()
+        // 毎日の自動バックアップの予定を確かめる（D-073）。既に予定があればそのまま。
+        // WorkManager の予定は端末の再起動をまたいで残るが、アプリを入れ直したときなどに備えてここで確かめる。
+        runCatching { com.dendentel.app.backup.AutoBackup.reschedule(this) }
     }
 }
 
