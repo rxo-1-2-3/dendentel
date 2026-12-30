@@ -106,6 +106,40 @@ class UpgradeFromV11Test {
     }
 
     /**
+     * v17（D-072）で足した「取り込みの記録」が、古い DB からでも埋まること。
+     *
+     * 既に入っている取り込みは **`installId` が空**になる。当時は記録していないので、
+     * どのインストールが入れたのか分からないため。自分の印で埋めると、後で端末をまたいで
+     * 集めたときに嘘の出どころになる。
+     */
+    @Test
+    fun fillsTheImportRecordsFromWhatIsAlreadyThere() {
+        openV11(
+            extra = listOf(
+                "INSERT INTO app_contacts (batchId, name, furigana, company, department, phones, emails, address, memo, createdAt, sheetStatus, extras, rawRow, layoutId) " +
+                    "VALUES ('batch-A', '架空 太郎', '', '', '', '09000000001', '', '', '', 1000, '', '', '', '')",
+                "INSERT INTO app_contacts (batchId, name, furigana, company, department, phones, emails, address, memo, createdAt, sheetStatus, extras, rawRow, layoutId) " +
+                    "VALUES ('batch-A', '架空 花子', '', '', '', '09000000002', '', '', '', 2000, '', '', '', '')",
+                "INSERT INTO app_contacts (batchId, name, furigana, company, department, phones, emails, address, memo, createdAt, sheetStatus, extras, rawRow, layoutId) " +
+                    "VALUES ('batch-B', '架空 次郎', '', '', '', '09000000003', '', '', '', 5000, '', '', '', '')",
+            ),
+        ).use { it.version = 11 }
+
+        val room = AppDatabase.create(context, inMemory = false, name = name)
+        runBlocking {
+            val all = room.importBatches().all()
+            assertEquals("取り込みの記録が 2 件できる", 2, all.size)
+            val a = all.first { it.batchId == "batch-A" }
+            assertEquals("件数が入る", 2, a.rowCount)
+            assertEquals("いちばん古い時刻が入る", 1000L, a.createdAt)
+            assertEquals("どのインストールかは不明のまま", "", a.installId)
+            assertEquals(1, all.count { it.batchId == "batch-B" && it.rowCount == 1 })
+            assertTrue("インストールの一覧は空から始まる", room.installs().all().isEmpty())
+        }
+        room.close()
+    }
+
+    /**
      * 以前の 11 → 12 が作ってしまった索引が付いたままの DB も開けること。
      * （その状態の端末を v15 → v16 で直す）
      */

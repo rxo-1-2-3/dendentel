@@ -66,7 +66,8 @@ fun MergeExportSection(container: AppContainer) {
                 val text = withContext(Dispatchers.IO) {
                     val contacts = container.db.appContacts().all()
                     val ids = container.db.customerIds().all().associate { it.numberKey to it.customerNo }
-                    val rows = MergeExport.rows(contacts, ids)
+                    val batches = container.db.importBatches().all().associateBy { it.batchId }
+                    val rows = MergeExport.rows(contacts, ids, batches)
                     MergeExport.csv(rows, cellStamp) to rows.size
                 }
                 withContext(Dispatchers.IO) {

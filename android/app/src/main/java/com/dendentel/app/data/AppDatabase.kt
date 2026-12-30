@@ -28,8 +28,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReportTag::class,
         CallbackReservation::class,
         ErrorEvent::class,
+        ImportBatch::class,
+        InstallRecord::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -52,6 +54,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun customerIds(): CustomerIdDao
     abstract fun reports(): ReportDao
     abstract fun callbacks(): CallbackDao
+
+    /** 取り込み 1 回分の記録（D-072）。 */
+    abstract fun importBatches(): ImportBatchDao
+
+    /** 見たことのあるインストールの一覧（D-072）。 */
+    abstract fun installs(): InstallDao
 
     companion object {
         /** データベースの file の名前。 */
@@ -170,6 +178,42 @@ abstract class AppDatabase : RoomDatabase() {
          * エンティティは宣言していないので、付いたままだと Room の照合に落ちる。
          * 付いていなければ何もしない（新しく入れた端末はこちら）。
          */
+        /**
+         * v16 → v17：取り込み 1 回分の記録と、インストールの一覧を追加（D-072）。
+         *
+         * 既にある取り込みは `import_records` から batchId・時刻・件数を拾って埋める。
+         * **`installId` は空にする**。当時は記録していないので、どのインストールが入れたのか
+         * 分からないため。推測して自分の印を入れると、後で端末をまたいで集めたときに
+         * 嘘の出どころになる。画面では「不明（この機能より前）」と出す。
+         */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `import_batches` (" +
+                        "`batchId` TEXT NOT NULL, `installId` TEXT NOT NULL, `installLabel` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `sourceName` TEXT NOT NULL, `rowCount` INTEGER NOT NULL, " +
+                        "`appVersion` TEXT NOT NULL, PRIMARY KEY(`batchId`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_import_batches_installId` ON `import_batches` (`installId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_import_batches_createdAt` ON `import_batches` (`createdAt`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `install_records` (" +
+                        "`installId` TEXT NOT NULL, `label` TEXT NOT NULL, `firstSeenAt` INTEGER NOT NULL, " +
+                        "`lastSeenAt` INTEGER NOT NULL, `isSelf` INTEGER NOT NULL, PRIMARY KEY(`installId`))",
+                )
+                // 端末の電話帳に入れた分（import_records）から埋める
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `import_batches` (`batchId`, `installId`, `installLabel`, `createdAt`, `sourceName`, `rowCount`, `appVersion`) " +
+                        "SELECT `batchId`, '', '', MIN(`createdAt`), '', COUNT(*), '' FROM `import_records` GROUP BY `batchId`",
+                )
+                // アプリの中だけに入れた分（app_contacts）から埋める
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `import_batches` (`batchId`, `installId`, `installLabel`, `createdAt`, `sourceName`, `rowCount`, `appVersion`) " +
+                        "SELECT `batchId`, '', '', MIN(`createdAt`), '', COUNT(*), '' FROM `app_contacts` WHERE `batchId` <> '' GROUP BY `batchId`",
+                )
+            }
+        }
+
         val MIGRATION_15_16 = object : Migration(15, 16) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("DROP INDEX IF EXISTS `index_report_entries_day`")
@@ -257,7 +301,7 @@ abstract class AppDatabase : RoomDatabase() {
             } else {
                 Room.databaseBuilder(context, AppDatabase::class.java, name)
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build()
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).build()
         }
     }
 }

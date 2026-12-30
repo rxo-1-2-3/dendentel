@@ -509,7 +509,7 @@ fun ImportScreen(container: AppContainer, onClose: () -> Unit) {
                                 return@launch
                             }
                             // 新規の行は、圧縮した一時ファイルから 500 件ずつ読み出して保存する（10 万件対応・D-038）
-                            val r = container.importer.import(p, consentAllowed = allowConsent, groupName = groupName, layoutId = layoutId) { n -> progress = n }
+                            val r = container.importer.import(p, consentAllowed = allowConsent, groupName = groupName, layoutId = layoutId, sourceName = fileInfo.substringBefore("（")) { n -> progress = n }
                             plan = null
                             fills = emptyList()
                             info = cmdText + (if (filled > 0) "登録済みの $filled 人に空欄のメールを追加しました。\n" else "") +

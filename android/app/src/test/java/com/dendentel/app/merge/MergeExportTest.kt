@@ -184,4 +184,67 @@ class MergeExportTest {
     fun namesTheFileByTheTimeItWasMade() {
         assertEquals("nayose_20261226_0900.csv", MergeExport.fileName("20261226_0900"))
     }
+
+    // ---- どのインストールが入れた行か（D-072） ----
+
+    private fun batch(
+        batchId: String = "batch1",
+        installId: String = "7f3a4b2c-1111-2222-3333-444455556666",
+        label: String = "営業1号機",
+    ) = com.dendentel.app.data.ImportBatch(
+        batchId = batchId, installId = installId, installLabel = label,
+        createdAt = 1_000_000_000_000, sourceName = "list.csv", rowCount = 1, appVersion = "0.9.36",
+    )
+
+    @Test
+    fun carriesTheInstallThatImportedTheRow() {
+        val rows = MergeExport.rows(
+            listOf(contact(batchId = "batch1")),
+            emptyMap(),
+            mapOf("batch1" to batch()),
+        )
+        assertEquals("7f3a4b2c-1111-2222-3333-444455556666", rows[0].installId)
+        assertEquals("営業1号機", rows[0].installLabel)
+        assertEquals(
+            com.dendentel.app.install.InstallIdentity.shortCodeOf("7f3a4b2c-1111-2222-3333-444455556666"),
+            rows[0].installShortCode,
+        )
+    }
+
+    @Test
+    fun theInstallColumnsAreEmptyWhenThereIsNoRecord() {
+        // この機能より前に取り込んだ分。推測で埋めない
+        val rows = MergeExport.rows(listOf(contact(batchId = "old")), emptyMap())
+        assertEquals("", rows[0].installId)
+        assertEquals("", rows[0].installLabel)
+        assertEquals("", rows[0].installShortCode)
+    }
+
+    @Test
+    fun twoDevicesCanBeToldApartInTheSameFile() {
+        val rows = MergeExport.rows(
+            listOf(
+                contact(id = 1, name = "架空 太郎", phones = "090-0000-0001", batchId = "a"),
+                contact(id = 2, name = "架空 花子", phones = "090-0000-0002", batchId = "b"),
+            ),
+            emptyMap(),
+            mapOf(
+                "a" to batch("a", "11111111-0000-0000-0000-000000000000", "営業1号機"),
+                "b" to batch("b", "22222222-0000-0000-0000-000000000000", "営業2号機"),
+            ),
+        )
+        assertEquals(2, rows.map { it.installId }.toSet().size)
+        assertEquals(listOf("営業1号機", "営業2号機"), rows.map { it.installLabel })
+    }
+
+    @Test
+    fun theNewColumnsAreAtTheEndSoOldMappingsStillLineUp() {
+        // 並びを変えると肥し側の対応付けが狂うため、足すのは必ず末尾
+        assertEquals(
+            listOf("インストールID", "インストール表示名", "インストール記号"),
+            MergeExport.COLUMNS.takeLast(3),
+        )
+        assertEquals("行ID", MergeExport.COLUMNS[MergeExport.COLUMNS.size - 4])
+        assertEquals(MergeExport.COLUMNS.size, MergeExport.rows(listOf(contact()), emptyMap())[0].cells(stamp).size)
+    }
 }
